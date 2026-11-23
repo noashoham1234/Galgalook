@@ -1,0 +1,176 @@
+import { Menu, UserCircle2 } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigation } from 'react-router';
+import { DemoBadge } from '../components/DemoBadge.tsx';
+import { Modal } from '../components/Modal.tsx';
+import { OfflineBanner } from '../components/OfflineBanner.tsx';
+import { APP_NAME_HE } from '../config.ts';
+import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
+
+function Logo({ className = '' }: { className?: string }) {
+  return <img src="/icons/favicon.svg" alt="" aria-hidden="true" className={`size-9 rounded-lg ${className}`} />;
+}
+
+function PhaseTag({ phase }: { phase: number }) {
+  if (phase <= 1) return null;
+  return (
+    <span className="ms-auto rounded bg-white/10 px-1.5 py-0.5 text-xs text-navy-100">שלב {phase}</span>
+  );
+}
+
+function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const Icon = item.icon;
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === '/'}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        `flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-base transition-colors ${
+          isActive ? 'bg-teal-600 font-semibold text-white' : 'text-navy-100 hover:bg-white/10 hover:text-white'
+        }`
+      }
+    >
+      <Icon aria-hidden="true" className="size-5 shrink-0" />
+      <span>{item.label}</span>
+      <PhaseTag phase={item.phase} />
+    </NavLink>
+  );
+}
+
+function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <>
+      <div className="flex items-center gap-3 px-4 py-5">
+        <Logo />
+        <div>
+          <p className="text-xl font-bold text-white">{APP_NAME_HE}</p>
+          <p className="text-sm text-navy-200">ניהול כיסאות גלגלים</p>
+        </div>
+      </div>
+      <nav aria-label="ניווט ראשי" className="flex-1 space-y-6 px-3 pb-6">
+        {navGroups.map((group) => (
+          <div key={group.label}>
+            <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-navy-300">{group.label}</p>
+            <ul className="space-y-1">
+              {group.items.map((item) => (
+                <li key={item.to}>
+                  <SideNavLink item={item} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const items = mobilePrimaryPaths.map((p) => allNavItems.find((i) => i.to === p)!);
+  return (
+    <nav
+      aria-label="ניווט מהיר"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      <ul className="grid grid-cols-5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                end={item.to === '/'}
+                className={({ isActive }) =>
+                  `flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-xs ${
+                    isActive ? 'font-semibold text-teal-700' : 'text-navy-600'
+                  }`
+                }
+              >
+                <Icon aria-hidden="true" className="size-6" />
+                <span className="text-center leading-tight">{item.label}</span>
+              </NavLink>
+            </li>
+          );
+        })}
+        <li>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
+          >
+            <Menu aria-hidden="true" className="size-6" />
+            <span>עוד</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+export function AppShell() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const location = useLocation();
+  const navigation = useNavigation();
+
+  return (
+    <div className="min-h-dvh lg:flex">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:shadow"
+      >
+        דילוג לתוכן הראשי
+      </a>
+
+      {/* Desktop sidebar (on the right in RTL) */}
+      <aside className="hidden w-72 shrink-0 flex-col bg-navy-900 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto">
+        <SideNavContent />
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <OfflineBanner />
+        {navigation.state === 'loading' ? (
+          <div role="progressbar" aria-label="טוען עמוד" className="fixed inset-x-0 top-0 z-50 h-1 animate-pulse bg-teal-500" />
+        ) : null}
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100 bg-white/95 px-4 py-3 backdrop-blur pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-8">
+          <div className="flex items-center gap-2 lg:hidden">
+            <Logo className="size-8" />
+            <span className="text-lg font-bold text-navy-900">{APP_NAME_HE}</span>
+          </div>
+          <div className="ms-auto flex items-center gap-3">
+            <DemoBadge />
+            <span className="hidden items-center gap-2 text-sm text-navy-700 sm:flex">
+              <UserCircle2 aria-hidden="true" className="size-6 text-navy-400" />
+              משתמש/ת הדגמה
+            </span>
+          </div>
+        </header>
+
+        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 pb-28 outline-none sm:px-6 lg:px-8 lg:pb-10">
+          {/* key resets scroll-sensitive state between pages */}
+          <div key={location.pathname} className="mx-auto w-full max-w-7xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      <BottomNav onOpenMenu={() => setMenuOpen(true)} />
+
+      <Modal open={menuOpen} onClose={closeMenu} title="תפריט" placement="side">
+        <div className="flex min-h-full flex-col bg-navy-900">
+          <SideNavContent onNavigate={closeMenu} />
+          <div className="px-3 pb-6">
+            <button
+              type="button"
+              onClick={closeMenu}
+              className="min-h-11 w-full rounded-lg border border-white/20 text-white hover:bg-white/10"
+            >
+              סגירת התפריט
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

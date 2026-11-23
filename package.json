@@ -1,0 +1,36 @@
+{
+  "name": "galgalook",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GalgaLook (גלגלוק) - wheelchair inventory and assignment system",
+  "workspaces": [
+    "packages/shared",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @galgalook/web",
+    "build": "npm run build -w @galgalook/web",
+    "preview": "npm run preview -w @galgalook/web",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @galgalook/web",
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "icons": "npm run icons -w @galgalook/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.26",
+    "globals": "^16.5.0",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^3.2.7"
+  }
+}

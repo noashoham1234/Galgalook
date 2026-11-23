@@ -1,6 +1,6 @@
-# WheelCare — Master Prompt for Claude Code
+# GalgaLook — Master Prompt for Claude Code
 
-You are a senior full-stack engineer, product designer, database architect, and security-conscious technical lead. Build **WheelCare**, a production-minded, Hebrew-first wheelchair inventory and assignment web application for **one nursing home with multiple departments and storage rooms**.
+You are a senior full-stack engineer, product designer, database architect, and security-conscious technical lead. Build **GalgaLook** (Hebrew name: **גלגלוק**; formerly called "WheelCare" in early drafts), a production-minded, Hebrew-first wheelchair inventory and assignment web application for **one nursing home with multiple departments and storage rooms**.
 
 ## Working agreement
 1. First inspect the repository and summarize what exists. If empty, propose a clear architecture and implementation plan.
@@ -14,7 +14,7 @@ You are a senior full-stack engineer, product designer, database architect, and 
 9. Create and maintain a `CLAUDE.md` file at the repo root summarizing this working agreement, the architecture, conventions and current phase status, so future sessions follow the same rules.
 
 ## Platform: one system — website + installable app (PWA)
-- WheelCare is **one web application** served from one backend. There is **no separate native app** and no App Store / Google Play release at this stage.
+- GalgaLook is **one web application** served from one backend. There is **no separate native app** and no App Store / Google Play release at this stage.
 - On **desktop** (Windows, Chrome/Edge) staff use it as a website.
 - On **phones** (Android and iPhone) staff can open the same site and use **"Add to Home Screen"** to install it as a **Progressive Web App (PWA)**: own icon, opens full-screen without browser bars, Hebrew app name.
 - Desktop and phone always show the **same live data** because they are the same system talking to the same server. No sync logic between "app" and "site" is needed.
@@ -29,10 +29,29 @@ You are a senior full-stack engineer, product designer, database architect, and 
   - Do not add Capacitor or any store-publishing work until I explicitly start that phase.
 
 ## Product purpose and scope
-WheelCare replaces scattered paper/spreadsheets used by a physiotherapy department to track wheelchairs. Staff must quickly identify each physical chair, find an available chair with specific dimensions/features, see its last reported location, assign it to a patient, return it to storage, track maintenance, receive orders, and analyze demand. The system is initially for one institution; design entities cleanly but do not build multi-tenant complexity now.
+GalgaLook replaces scattered paper/spreadsheets used by a physiotherapy department to track wheelchairs. Staff must quickly identify each physical chair, find an available chair with specific dimensions/features, see its last reported location, assign it to a patient, return it to storage, track maintenance, receive orders, and analyze demand. The system is initially for one institution; design entities cleanly but do not build multi-tenant complexity now.
 
-### Users and permissions
-The exact staff roles are not yet decided. Build flexible role-based authorization with an initial configurable set: Administrator, Physiotherapist, Storekeeper, Department Viewer, and Management Viewer. Restrict patient-identifiable data to authorized roles. Enforce permissions on the server, not just by hiding buttons. Record who changed what and when. Allow a single user to have multiple roles if appropriate.
+### Users and permissions (final roles for Phase 2)
+These three roles **replace** the earlier draft list (Administrator, Physiotherapist, Storekeeper, Department Viewer, Management Viewer). Each user has exactly one role.
+
+| Permission | Physiotherapist (`physiotherapist`, פיזיותרפיסט/ית) | Physio manager (`physio_manager`, מנהל/ת פיזיותרפיה) | Management (`management`, הנהלה) |
+|---|---|---|---|
+| View all screens except reports (chairs, departments, assignments, dashboard, quantities) | ✅ | ✅ | ✅ (view only) |
+| See patient names on assignments | ✅ | ✅ | ✅ |
+| View reports | ❌ | ✅ | ✅ |
+| Add / edit chairs | ✅ | ✅ | ❌ |
+| Assign chairs and return them | ✅ | ✅ | ❌ |
+| Move a chair to "בתיקון" (in repair) and back to "תקין" (ready) | ✅ | ✅ | ❌ |
+| Print QR labels | ✅ | ✅ | ❌ |
+| Retire a chair ("הוצא משימוש") | ❌ | ✅ | ❌ |
+| Any other change to chairs, assignments or inventory (orders, receiving, stocktake, locations) | ✅ except retiring | ✅ | ❌ |
+| Manage users and permissions | ❌ | ✅ | ✅ (the only action allowed to management) |
+
+Rules:
+- **Permissions are enforced on the server** for every endpoint, not only in the UI. In the UI, an action the user is not allowed to perform is either hidden or shown disabled (grey) with a short Hebrew explanation.
+- **Every change to users and permissions is written to the audit log**: who made the change, which user was affected, what changed (before/after), and when. Other data changes are audited as well (who changed what and when).
+- Repairs are done physically by the physiotherapists, so they update the repair status themselves. **There is no separate technician or storekeeper role.**
+- **Bootstrap:** the first user in the system is a physio manager (created by a one-time setup step or seed, never with a hard-coded password in Git). That user adds all other users.
 
 ### Patient data source
 The integration with the institution's existing patient system is undecided. For the MVP provide minimal manual patient records with internal patient ID, display name, department, active/inactive status. Isolate patient import/sync behind a service interface for future API/CSV integration. Do not invent or store unnecessary medical information.
@@ -40,7 +59,7 @@ The integration with the institution's existing patient system is undecided. For
 ## Functional modules and requirements
 
 ### 1. Wheelchair inventory
-- Each physical wheelchair is a unique asset with an immutable internal UUID and a human-readable unique asset code (e.g. WC-000124).
+- Each physical wheelchair is a unique asset with an immutable internal UUID and a human-readable unique chair code (Hebrew UI label: 'קוד כיסא'; e.g. WC-000124). Searching by a number alone ("5", "0005", "WC-5", "wc5") lists every chair whose number contains those digits, ignoring leading zeros (e.g. WC-000005, WC-000015, WC-000025, WC-000050); the exact match is always shown first, followed by the rest in the selected sort order. Text search (model, manufacturer, serial number) remains a substring search.
 - Fields: model, manufacturer, chair category (manual, tilt-in-space, reclining, transport, other; configurable), seat width cm, seat depth cm, footrest type, armrest type, purchase/acquisition date, optional serial number, accessories (multiple), notes, photo(s), condition, lifecycle state, current reported location, timestamps.
 - Model and accessory/type catalogs should be configurable rather than hard-coded.
 - Support create, edit, view, archive/retire (not destructive deletion), and full change history.
@@ -53,11 +72,11 @@ The integration with the institution's existing patient system is undecided. For
 - The system creates a unique QR code for every chair and supports reprinting the same label if damaged.
 - QR encodes an HTTPS deep link with a non-guessable public token to the chair route; never embed patient data, names, or medical details in the QR.
 - After scanning with a phone camera, open the wheelchair detail page; require authentication and authorization before showing sensitive data.
-- Provide a print screen accessible from an individual chair and bulk inventory selection.
-- **Default print settings: A4, 6 labels per page, 2 columns × 3 rows; show the name 'WheelCare' and the visible asset code on each label.**
+- Provide a print screen accessible from an individual chair and from bulk selection in the wheelchair list (checkbox per chair, 'select all on page', 'נבחרו X כיסאות' counter, 'הדפסת מדבקות QR' button; selection is kept across pages and passed to the print screen).
+- **Default print settings: A4, 6 labels per page, 2 columns × 3 rows; show the app name 'גלגלוק' (GalgaLook) and the visible chair code on each label.**
 - Generate an actual vector-quality, scannable QR PDF (not a decorative placeholder). Support multi-page PDFs, print preview, correct margins, consistent label dimensions, and 100% scale printing. Allow future configuration for specific commercial sticker sheet templates and calibration.
 - Test uniqueness of QR links, PDF page counts, label placement and scan readability. Include instructions for placing durable stickers on a non-removable part of the wheelchair frame.
-- If a label is compromised, administrators can rotate the QR token and invalidate the old link.
+- If a label is compromised, a physio manager can rotate the QR token and invalidate the old link.
 
 ### 3. Departments, storage, locations
 - One institution has multiple departments and storage rooms. Maintain named locations with type (department/storage/maintenance/other), active status and optional description.
@@ -70,24 +89,24 @@ The integration with the institution's existing patient system is undecided. For
 - A wheelchair can have at most one active patient assignment at a time. Default: one primary active wheelchair per patient; make exceptions an explicit future policy, not silent behavior.
 - Assignment flow: select patient and chair -> verify availability and maintenance state -> show current assignments and warnings -> authorized user confirms -> persist transaction atomically -> log event.
 - Support unassign, return to storage, replace chair, and view assignment history.
-- Return workflow: end assignment -> choose destination -> set condition to 'pending inspection' -> complete cleaning/safety checklist per institution policy -> mark available only after approval.
+- Return workflow: end assignment -> choose destination -> the system asks one question: **'הכיסא תקין'** (chair is fine -> status returns to 'זמין' / available) or **'צריך תיקון'** (needs repair -> status becomes 'בתיקון' / in repair). There is no separate 'pending inspection' status.
 - Provide a desktop drag-and-drop assignment board, plus accessible keyboard/mobile selection controls. Dragging alone must never save without validation and confirmation.
 - Chair matching: optional patient requirement profile (seat width/depth, footrest/armrest requirements, accessories) entered/approved by qualified staff; show candidate chairs as decision support, not automatic clinical recommendations.
 
 ### 5. Maintenance and retirement
-- Report faults, attach notes/photos, set condition (ready / pending inspection / out of service), assign responsible staff, track inspections and repairs.
+- Report faults, attach notes/photos, set condition (ready / in repair), assign responsible staff, track repairs. The only statuses are: available (זמין), assigned (משויך), in repair (בתיקון), retired (הוצא משימוש).
 - An out-of-service or retired chair cannot be assigned.
 - Retirement requires reason, actor, date and confirmation. Keep the chair, QR identity, history, orders and assignments in historical reporting. Avoid hard deletion.
 
 ### 6. Orders and receiving
 - Create suppliers, purchase orders, order line items (model/specification, quantity, optional price, requested/delivered quantities, status).
 - Support manual entry and future automatic supplier imports via API/CSV **only when an actual integration is available**; build a clean import interface and a CSV example, but do not fabricate working supplier APIs.
-- Receiving N physical chairs creates N unique asset records, each with its own asset code and QR label, with an optional batch-print workflow.
+- Receiving N physical chairs creates N unique asset records, each with its own chair code and QR label, with an optional batch-print workflow.
 - Support partial deliveries, duplicates/idempotency checks, corrections and audit history.
 - Track unfulfilled wheelchair requests separately from purchase orders to measure unmet demand.
 
 ### 7. Dashboard, analytics and reports
-- Show total active chairs, available, assigned, pending inspection, out of service, retired, recent moves, pending orders and unmet requests.
+- Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned; chairs in repair and retired chairs are not counted), then available, assigned, in repair, retired, recent moves, pending orders and unmet requests.
 - Reports by department, storage room, chair category, seat width/depth, age, maintenance state, orders over time, and unmet demand.
 - Differentiate counts of chairs **physically reported in a department** from counts **assigned to patients in that department**.
 - Date-range filters, clear definitions, export to CSV and optionally Excel.
@@ -108,11 +127,11 @@ The integration with the institution's existing patient system is undecided. For
 
 ## Data model (initial proposal)
 Use PostgreSQL with Prisma. Propose tables and relationships for:
-- users, roles, user_roles, departments, locations
+- users (with a single `role`: physiotherapist | physio_manager | management), departments, locations
 - patients, patient_requirement_profiles
 - wheelchair_models, wheelchairs, accessory_types, wheelchair_accessories
 - assignments, location_events
-- maintenance_records, inspection_checklists
+- maintenance_records
 - suppliers, orders, order_items, receiving_batches
 - wheelchair_requests
 - audit_logs
@@ -163,7 +182,7 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - **Stop after Phase 1 for review; do not claim backend persistence or working QR/PDF yet.**
 
 ### Phase 2 — Database, auth and core inventory
-- Implement database schema, migrations, auth/RBAC, CRUD for chairs/departments/locations/patients, server-side search and audit logs.
+- Implement database schema, migrations, auth and server-enforced RBAC with the three final roles (physiotherapist, physio_manager, management – see "Users and permissions"), user management screen (physio_manager and management only), first-user bootstrap as physio_manager, CRUD for chairs/departments/locations/patients, server-side search and audit logs (including every user/permission change).
 - Replace mock data with seeded test data through real APIs.
 - Acceptance: reload retains data, invalid inputs are rejected, permissions are enforced.
 
@@ -172,7 +191,7 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - Acceptance: six different chairs yield six distinct scannable codes; reprint retains identity; unauthorized scans do not expose patient details; multiple pages print correctly.
 
 ### Phase 4 — Assignments, returns, maintenance
-- Transaction-safe assignment and return flows, mobile-friendly selection, drag-and-drop with confirmation, inspections and maintenance.
+- Transaction-safe assignment and return flows, mobile-friendly selection, drag-and-drop with confirmation and maintenance (repair records).
 - Acceptance: no double assignment; faulty chairs cannot be assigned; history remains intact.
 
 ### Phase 5 — Orders, receiving and requests

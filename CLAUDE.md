@@ -1,0 +1,87 @@
+# CLAUDE.md – GalgaLook (גלגלוק)
+
+Guidance for Claude Code sessions in this repository. Full product spec: [WheelCare_Claude_Code_Prompt.md](WheelCare_Claude_Code_Prompt.md) (the app was renamed from "WheelCare" to **GalgaLook / גלגלוק**).
+
+## Product name
+- Hebrew name: **גלגלוק** (used in the UI, page title, PWA manifest, and future QR labels).
+- English name: **GalgaLook** (capital G and L) in code identifiers, docs and English text. Technical package names stay lowercase: `@galgalook/*`.
+- Do not use "WheelCare" in new code or UI.
+
+## Working agreement (must follow)
+1. **Plan before code.** At the start of every phase, present the plan and stop until the user explicitly approves.
+2. Ask only questions that block safe implementation; otherwise document assumptions and proceed.
+3. Small, testable phases. Never implement future phases early.
+4. The user is a beginner: explain each step simply, **in Hebrew**, with exact commands for the VS Code terminal (PowerShell) and what to expect.
+5. Run `npm run check` (lint + typecheck + unit tests) and, when UI changed, `npm run test:e2e`. Fix failures before reporting.
+6. **Never** use real patient information. Never commit secrets. **No git commit or push without explicit user approval.** At the end of a phase, suggest a commit and wait.
+7. All end-user text: natural Hebrew, RTL. Code and technical docs: English.
+8. Keep this file updated (architecture, conventions, phase status).
+
+## Architecture
+- One web app (React) served by one backend (NestJS, from Phase 2). Phones install it as a **PWA**. A future store app (Phase 7, only on request) will wrap the same frontend with Capacitor.
+- npm-workspaces monorepo:
+  - `apps/web` – React + TypeScript + Vite + Tailwind CSS v4, React Router v7 (data router, lazy pages), TanStack Query, React Hook Form + Zod, Recharts, lucide-react icons, vite-plugin-pwa.
+  - `apps/api` – placeholder for the NestJS + Prisma + PostgreSQL API (Phase 2).
+  - `packages/shared` – domain types, Zod schemas (Hebrew error messages), pure business rules (status derivation, age, asset codes). Exported as TS source; no build step.
+- **Data access**: screens use hooks in `apps/web/src/api/hooks.ts`, which call the `GalgaLookApi` interface (`api/types.ts`). Phase 1 implementation: `api/mockApi.ts` (in-memory, resets on refresh). Phase 2 adds an HTTP implementation using `VITE_API_BASE_URL`; screens should not change.
+- **Device adapters** (`apps/web/src/adapters/`): QR scanner and file output/print interfaces, so native implementations can replace browser ones later.
+- **PWA**: app-shell caching only (`workbox.runtimeCaching: []`). Never cache API/patient data. Offline → Hebrew banner (`OfflineBanner`). New SW version → user prompt (`PwaUpdatePrompt`).
+
+## Domain rules (enforce everywhere)
+- Wheelchair: immutable UUID `id` + unique human code `WC-000123` (`formatAssetCode`; field `assetCode`). In the UI it is always called **"קוד כיסא"** (never "קוד נכס"). QR token (Phase 3) is separate from the primary key.
+- **Statuses (final, only these four)**: available `זמין`, assigned `משויך`, in repair `בתיקון`, retired `הוצא משימוש`. There is **no** "pending inspection" status.
+- **Status is derived, never stored**: `deriveWheelchairStatus(lifecycle, condition, hasActiveAssignment)` → retired > in_repair > assigned > available. Conditions: `ready` | `in_repair`. New chairs default to `ready`.
+- **Return flow (Phase 4)**: ending an assignment asks one question – "הכיסא תקין" (→ available) or "צריך תיקון" (→ in repair).
+- **"Operational" chairs** (`OPERATIONAL_STATUSES`) = available + assigned. The dashboard headline card "סה״כ כיסאות תקינים" counts only these.
+- **Age is computed** from `acquisitionDate` (`ageInYears`), never stored.
+- Location = **last reported** location (+ timestamp), not real-time. Assignment and location are independent. Location changes create `LocationEvent`s.
+- At most one active assignment per chair. Retirement is never a hard delete.
+- Patient data: minimal (internal ID, display name, department, active). No medical details. From Phase 2, visible only to logged-in users with one of the roles below (server-enforced).
+
+## Roles and permissions (final, Phase 2)
+Three roles, one per user. They replace the draft list in early spec versions (Administrator, Storekeeper, Department Viewer, …). Full matrix: spec → "Users and permissions".
+- **`physiotherapist`** (פיזיותרפיסט/ית): views every screen except reports, including patient names. Can add/edit chairs, assign and return, move chairs to "בתיקון" and back to "תקין", print QR labels. **Cannot** retire a chair, view reports, or manage users.
+- **`physio_manager`** (מנהל/ת פיזיותרפיה): everything, including retiring chairs, reports, user and permission management, and QR token rotation.
+- **`management`** (הנהלה): **read-only** on everything (chairs, departments, assignments incl. patient names, dashboard, quantities, reports). No change to chairs, assignments or inventory. The **only** allowed action is user and permission management.
+- No technician or storekeeper role: physiotherapists do the repairs and update repair status themselves.
+- **Enforced on the server** (every endpoint), not only in the UI. In the UI, a forbidden action is hidden or shown disabled with a short Hebrew explanation.
+- **Audit log**: every user/permission change records who, which user, what changed (before/after) and when. Other data changes are audited too.
+- **Bootstrap**: the first user is a `physio_manager` (one-time setup/seed, no hard-coded password in Git), who then adds the other users.
+
+## Conventions
+- RTL: use logical Tailwind utilities (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `border-s`), never `ml/mr/left/right` for layout. Wrap codes/numbers/dates in `.ltr-nums`.
+- Hebrew enum labels live in `apps/web/src/i18n/he.ts`. Sort options are phrased per field ("מהקטן לגדול", "מהחדש לישן"), never "עולה/יורד" (`sortOptions`).
+- Catalog names (categories etc.) are Hebrew only – no English in parentheses.
+- **Chair search**: a number alone ("5", "0005", "WC-5", "wc5") lists every chair whose number contains those digits, ignoring leading zeros (5 → WC-000005, 15, 25, 50…; `parseChairCodeQuery` + `chairCodeContainsNumber`). The exact match (WC-000005) is always first; the rest follow the selected sort. Other text (model, manufacturer, serial number) is a substring search. The Phase 2 API must implement the same rule.
+- **Wheelchair list layout**: search, 4 status toggles and sort are always visible; category/location/width/depth/age/accessories are behind "סינון מתקדם". Every active filter is a removable tag (`lib/activeFilters.ts`) with "ניקוי הכול".
+- **Multi-select** in the list: checkbox per chair, "בחר הכול בעמוד", sticky bar "נבחרו X כיסאות" + "הדפסת מדבקות QR". Selection survives paging/filtering, resets on leaving the screen. Phase 1 shows a "Phase 3" toast; Phase 3 must pass the selected ids to the print screen.
+- Dates: `formatDate` → `DD/MM/YYYY`, time zone Asia/Jerusalem (`lib/format.ts`).
+- Every data view handles loading / empty / error states (`components/States.tsx`); success via toast (`useToast`); irreversible actions via `ConfirmDialog`.
+- Accessibility: labels on every control (`Field` component), visible focus, skip link, keyboard-operable dialogs, status shown with text + color, charts have an sr-only table.
+- Brand colors: navy (`navy-900` = `#1b3354`) + Tailwind `teal`. Background `#f8fafc`.
+- Demo data is fictional only (`apps/web/src/mocks/data.ts`, "מטופל/ת הדגמה NN", "יצרן הדגמה"). Screens with mock data show the "נתוני הדגמה" badge.
+- Icon: replace `apps/web/public/icons/favicon.svg`, then run `npm run icons` to regenerate PNGs.
+
+## Commands (run from repo root, PowerShell)
+| Command | What it does |
+|---|---|
+| `npm install` | install dependencies |
+| `npm run dev` | dev server at http://localhost:5173 |
+| `npm run check` | lint + typecheck + unit tests |
+| `npm run test:e2e` | Playwright smoke tests (desktop + phone); builds and serves on port 4173 |
+| `npm run build` / `npm run preview` | production build / serve the build (PWA works here) |
+| `npm run icons` | regenerate PWA icons from the SVG |
+
+## Phase status
+- [x] **Phase 1 – Foundation & clickable UI** (frontend only, mock data). Review rounds applied (statuses, chair code wording, sort wording, smart search, simplified filters with tags, multi-select). Approved and committed.
+- [ ] Phase 2 – Database, auth/RBAC with the 3 final roles + user management + audit log, core inventory API (NestJS + Prisma + PostgreSQL)
+- [ ] Phase 3 – QR tokens, phone scanning, A4 6-label PDF (label shows "גלגלוק" + chair code; opened from a chair or from list multi-select)
+- [ ] Phase 4 – Assignments, returns, maintenance
+- [ ] Phase 5 – Orders, receiving, unmet requests
+- [ ] Phase 6 – Analytics, stocktake, exports, hardening
+- [ ] Phase 7 – Store apps via Capacitor (only on explicit request)
+
+### Open items noted in Phase 1
+- Auth approach for Phase 2 (roles above) must also work inside a native shell (token-based with secure storage) – explain trade-offs to the user before implementing.
+- `/c/:token` route is reserved as the QR deep-link target (Phase 3).
+- Patient search in the wheelchair list is deferred to Phase 2 (requires authorization).

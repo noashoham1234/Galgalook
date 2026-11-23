@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Heebo Variable', 'Segoe UI', 'Arial', system-ui, sans-serif;
+
+  /* Deep navy brand palette (900 is the primary brand color). */
+  --color-navy-50: #f2f5f9;
+  --color-navy-100: #e1e8f1;
+  --color-navy-200: #c4d2e4;
+  --color-navy-300: #9ab2cf;
+  --color-navy-400: #6a8bb5;
+  --color-navy-500: #4a6d9b;
+  --color-navy-600: #39567f;
+  --color-navy-700: #2f4667;
+  --color-navy-800: #263b58;
+  --color-navy-900: #1b3354;
+  --color-navy-950: #12223a;
+
+  --color-surface: #f8fafc;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-surface);
+    color: var(--color-navy-950);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+  }
+
+  /* Clear, consistent keyboard focus everywhere. */
+  :focus-visible {
+    outline: 3px solid var(--color-teal-500);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* When a field gets focus (e.g. first invalid field), keep it clear of the
+     sticky header and the sticky form action bar / mobile bottom nav. */
+  input,
+  select,
+  textarea {
+    scroll-margin-top: 6rem;
+    scroll-margin-bottom: 12rem;
+  }
+
+  /* Numbers, codes and dates should stay left-to-right inside RTL text. */
+  .ltr-nums {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
