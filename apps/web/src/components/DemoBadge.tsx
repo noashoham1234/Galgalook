@@ -6,10 +6,11 @@ export function DemoBadge() {
   return (
     <span
       title={common.demoDataExplanation}
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 ring-1 ring-amber-300 ring-inset"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-900 ring-1 ring-amber-300 ring-inset sm:px-3"
     >
       <FlaskConical aria-hidden="true" className="size-4" />
-      {common.demoData}
+      {/* Phones: icon only (the page also shows the full demo notice). */}
+      <span className="sr-only sm:not-sr-only">{common.demoData}</span>
     </span>
   );
 }

@@ -76,6 +76,16 @@ describe('AppShell', () => {
     expect(screen.queryByRole('dialog', { name: 'תפריט' })).not.toBeInTheDocument();
   });
 
+  it('on phones, the logo and app name in the top bar open the full menu', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: /גלגלוק – פתיחת התפריט/ }));
+    const dialog = screen.getByRole('dialog', { name: 'תפריט' });
+    expect(within(dialog).getByRole('navigation', { name: 'ניווט ראשי' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'תפריט' })).not.toBeInTheDocument();
+  });
+
   it('provides a skip link to the main content', () => {
     renderShell();
     expect(screen.getByRole('link', { name: 'דילוג לתוכן הראשי' })).toHaveAttribute('href', '#main');

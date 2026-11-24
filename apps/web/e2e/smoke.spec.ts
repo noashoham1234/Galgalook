@@ -16,7 +16,9 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
 
   // Dashboard with the visible demo-data badge
   await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
-  await expect(page.getByText('נתוני הדגמה').first()).toBeVisible();
+  // Demo badge (icon only on phones, with the explanation as a tooltip) + the full notice.
+  await expect(page.getByTitle(/הנתונים במסך זה בדויים/).first()).toBeVisible();
+  await expect(page.getByText(/כל הנתונים במסך זה בדויים/).first()).toBeVisible();
 
   // Inventory list
   await page.goto('/wheelchairs');

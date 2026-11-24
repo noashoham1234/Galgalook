@@ -120,3 +120,21 @@ test('"זכור אותי במכשיר הזה" keeps the login for 14 days', asyn
   expect(daysLeft).toBeGreaterThan(13.9);
   expect(cookie.httpOnly).toBe(true);
 });
+
+test('phone: the logo in the top bar opens the full menu; the bottom bar stays', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout only');
+  await page.goto('/login');
+  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
+  await page.getByRole('button', { name: 'כניסה' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+
+  await expect(page.getByRole('navigation', { name: 'ניווט מהיר' })).toBeVisible();
+  await page.getByRole('button', { name: /פתיחת התפריט/ }).click();
+  const menu = page.getByRole('dialog', { name: 'תפריט' });
+  await expect(menu.getByRole('link', { name: /כיסאות גלגלים/ })).toBeVisible();
+  await expect(menu.getByRole('region', { name: 'החשבון שלי' })).toBeVisible();
+  await menu.getByRole('link', { name: /כיסאות גלגלים/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'ניווט מהיר' })).toBeVisible();
+});

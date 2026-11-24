@@ -135,7 +135,7 @@ The integration with the institution's existing patient system is undecided. For
 ## UI / UX requirements
 - Hebrew-first, fully RTL, responsive web application (installable as a PWA, see "Platform") optimized for staff using Windows desktops and phone cameras.
 - Clean, trustworthy healthcare visual identity: white/off-white backgrounds, deep navy and teal accents, accessible contrast, generous spacing, clear large buttons and labels.
-- Persistent desktop navigation and compact mobile navigation.
+- Persistent desktop navigation and compact mobile navigation: on phones a bottom bar with the main screens + "עוד"; tapping the logo / app name at the top right also opens the full menu. The top bar shows the user's name and role; tapping it opens "החלפת סיסמה" and "יציאה".
 - Pages: login, dashboard, wheelchair list, wheelchair detail/edit, QR scanner, print labels, patient list/detail, assignment board, locations, orders/receiving, maintenance, reports, administration.
 - Every data operation needs clear loading, empty, error, confirmation and success states.
 - Avoid unnecessary medical imagery or excessive decoration. Prioritize fast daily workflows.

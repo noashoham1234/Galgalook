@@ -136,10 +136,17 @@ export function AppShell() {
           <div role="progressbar" aria-label="טוען עמוד" className="fixed inset-x-0 top-0 z-50 h-1 animate-pulse bg-teal-500" />
         ) : null}
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100 bg-white/95 px-4 py-3 backdrop-blur pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-8">
-          <div className="flex items-center gap-2 lg:hidden">
+          {/* Phones/tablets: the logo + name opens the full side menu (same as "עוד"). */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-haspopup="dialog"
+            className="-ms-2 flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-navy-50 lg:hidden"
+          >
             <Logo className="size-8" />
             <span className="text-lg font-bold text-navy-900">{APP_NAME_HE}</span>
-          </div>
+            <span className="sr-only"> – פתיחת התפריט</span>
+          </button>
           <div className="ms-auto flex items-center gap-3">
             <DemoBadge />
             <HeaderUserMenu />
