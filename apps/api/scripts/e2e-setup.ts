@@ -23,6 +23,11 @@ try {
   await prisma.user.createMany({
     data: [
       { username: 'e2e.admin', fullName: 'מנהלת בדיקות', role: 'physio_manager', passwordHash },
+      { username: 'e2e.physio', fullName: 'פיזיותרפיסט בדיקות', role: 'physiotherapist', passwordHash },
+      { username: 'e2e.board', fullName: 'הנהלת בדיקות', role: 'management', passwordHash },
+      // One per browser project: logs out of all devices (tests run in parallel).
+      { username: 'e2e.all.desktop', fullName: 'יציאה כללית מחשב', role: 'physiotherapist', passwordHash },
+      { username: 'e2e.all.phone', fullName: 'יציאה כללית טלפון', role: 'physiotherapist', passwordHash },
       // One user with a temporary password per browser project (tests run in parallel).
       { username: 'e2e.temp.desktop', fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
       { username: 'e2e.temp.phone', fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },

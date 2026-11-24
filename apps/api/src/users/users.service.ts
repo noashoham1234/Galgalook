@@ -1,0 +1,290 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  normalizeUsername,
+  type ManagedUser,
+  type TemporaryPasswordResponse,
+  type UserAuditPage,
+  type UserRole,
+} from '@galgalook/shared';
+import { writeAudit } from '../audit/write-audit.ts';
+import { hashPassword } from '../auth/password.ts';
+import type { Prisma, User } from '../generated/prisma/client.ts';
+import { PrismaService } from '../prisma/prisma.service.ts';
+import { generateTemporaryPassword } from './temporary-password.ts';
+
+export const USER_MESSAGES = {
+  notFound: 'המשתמש לא נמצא.',
+  usernameTaken: 'שם המשתמש כבר קיים. בחרו שם אחר.',
+  selfRole: 'אי אפשר לשנות את התפקיד של עצמך.',
+  selfDeactivate: 'אי אפשר להשבית את עצמך.',
+  selfReset: 'כדי לשנות את הסיסמה שלך, השתמשו ב"החלפת סיסמה".',
+  lastManager: 'חייב להישאר לפחות מנהל/ת פיזיותרפיה פעיל/ה אחד/ת.',
+} as const;
+
+/** Actions shown in the user-changes log ("יומן שינויים"). */
+export const USER_AUDIT_ACTIONS = [
+  'user.bootstrap',
+  'user.created',
+  'user.updated',
+  'user.deactivated',
+  'user.reactivated',
+  'user.password_reset',
+  'user.sessions_revoked',
+  'auth.password_changed',
+  'auth.logout_all',
+] as const;
+
+type Tx = Prisma.TransactionClient;
+
+export interface UserListQuery {
+  q?: string;
+  role?: UserRole;
+  status?: 'active' | 'inactive' | 'all';
+}
+
+const conflict = (message: string, path?: string) =>
+  new ConflictException({ statusCode: 409, message, errors: path ? [{ path, message }] : [] });
+
+export function toManagedUser(user: User, now = new Date()): ManagedUser {
+  return {
+    id: user.id,
+    username: user.username,
+    fullName: user.fullName,
+    role: user.role as UserRole,
+    active: user.active,
+    mustChangePassword: user.mustChangePassword,
+    locked: !!user.lockedUntil && user.lockedUntil > now,
+    lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
+/** Ends every open session of a user (all devices). Returns how many were ended. */
+export async function revokeAllSessions(tx: Tx, userId: string, reason: string): Promise<number> {
+  const { count } = await tx.session.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date(), revokeReason: reason },
+  });
+  return count;
+}
+
+@Injectable()
+export class UsersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * User changes run one at a time (advisory lock), so two administrators can
+   * never together remove the last active physio manager.
+   */
+  private serialized<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:users'))`;
+      return work(tx);
+    });
+  }
+
+  private async findOrThrow(tx: Tx, id: string): Promise<User> {
+    const user = await tx.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException(USER_MESSAGES.notFound);
+    return user;
+  }
+
+  /** Throws if `user` is the last active physio manager. */
+  private async assertNotLastManager(tx: Tx, user: User) {
+    if (user.role !== 'physio_manager' || !user.active) return;
+    const others = await tx.user.count({ where: { role: 'physio_manager', active: true, id: { not: user.id } } });
+    if (others === 0) throw conflict(USER_MESSAGES.lastManager);
+  }
+
+  async list(query: UserListQuery): Promise<ManagedUser[]> {
+    const q = query.q?.trim();
+    const status = query.status ?? 'all';
+    const users = await this.prisma.user.findMany({
+      where: {
+        ...(query.role ? { role: query.role } : {}),
+        ...(status === 'all' ? {} : { active: status === 'active' }),
+        ...(q
+          ? {
+              OR: [
+                { fullName: { contains: q, mode: 'insensitive' } },
+                { username: { contains: normalizeUsername(q) } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ active: 'desc' }, { fullName: 'asc' }],
+    });
+    const now = new Date();
+    return users.map((u) => toManagedUser(u, now));
+  }
+
+  async create(actorId: string, input: { fullName: string; username: string; role: UserRole }): Promise<TemporaryPasswordResponse> {
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+    const user = await this.serialized(async (tx) => {
+      if (await tx.user.findUnique({ where: { username: input.username } })) {
+        throw conflict(USER_MESSAGES.usernameTaken, 'username');
+      }
+      const created = await tx.user.create({
+        data: { fullName: input.fullName, username: input.username, role: input.role, passwordHash, mustChangePassword: true },
+      });
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.created',
+        entityType: 'user',
+        entityId: created.id,
+        targetUserId: created.id,
+        after: { fullName: created.fullName, username: created.username, role: created.role },
+      });
+      return created;
+    });
+    return { user: toManagedUser(user), temporaryPassword };
+  }
+
+  async update(actorId: string, id: string, input: { fullName?: string; role?: UserRole }): Promise<ManagedUser> {
+    const user = await this.serialized(async (tx) => {
+      const current = await this.findOrThrow(tx, id);
+      const roleChanges = input.role !== undefined && input.role !== current.role;
+      if (roleChanges && id === actorId) throw conflict(USER_MESSAGES.selfRole, 'role');
+      if (roleChanges) await this.assertNotLastManager(tx, current);
+
+      const data: Prisma.UserUpdateInput = {};
+      const before: Record<string, string> = {};
+      const after: Record<string, string> = {};
+      if (input.fullName !== undefined && input.fullName !== current.fullName) {
+        data.fullName = input.fullName;
+        before.fullName = current.fullName;
+        after.fullName = input.fullName;
+      }
+      if (roleChanges) {
+        data.role = input.role;
+        before.role = current.role;
+        after.role = input.role!;
+      }
+      if (Object.keys(data).length === 0) return current;
+
+      const saved = await tx.user.update({ where: { id }, data });
+      await writeAudit(tx, { actorId, action: 'user.updated', entityType: 'user', entityId: id, targetUserId: id, before, after });
+      return saved;
+    });
+    return toManagedUser(user);
+  }
+
+  /** Deactivates (never deletes) and logs the user out everywhere. */
+  async deactivate(actorId: string, id: string): Promise<ManagedUser> {
+    const user = await this.serialized(async (tx) => {
+      const current = await this.findOrThrow(tx, id);
+      if (id === actorId) throw conflict(USER_MESSAGES.selfDeactivate);
+      if (!current.active) return current;
+      await this.assertNotLastManager(tx, current);
+      const saved = await tx.user.update({ where: { id }, data: { active: false } });
+      const sessions = await revokeAllSessions(tx, id, 'user_deactivated');
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.deactivated',
+        entityType: 'user',
+        entityId: id,
+        targetUserId: id,
+        before: { active: true },
+        after: { active: false, sessionsEnded: sessions },
+      });
+      return saved;
+    });
+    return toManagedUser(user);
+  }
+
+  async reactivate(actorId: string, id: string): Promise<ManagedUser> {
+    const user = await this.serialized(async (tx) => {
+      const current = await this.findOrThrow(tx, id);
+      if (current.active) return current;
+      const saved = await tx.user.update({ where: { id }, data: { active: true, failedLoginCount: 0, lockedUntil: null } });
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.reactivated',
+        entityType: 'user',
+        entityId: id,
+        targetUserId: id,
+        before: { active: false },
+        after: { active: true },
+      });
+      return saved;
+    });
+    return toManagedUser(user);
+  }
+
+  /** New temporary password (shown once), must be changed at next login; ends all sessions; unlocks. */
+  async resetPassword(actorId: string, id: string): Promise<TemporaryPasswordResponse> {
+    if (id === actorId) throw conflict(USER_MESSAGES.selfReset);
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+    const user = await this.serialized(async (tx) => {
+      await this.findOrThrow(tx, id);
+      const saved = await tx.user.update({
+        where: { id },
+        data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null },
+      });
+      const sessions = await revokeAllSessions(tx, id, 'password_reset');
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.password_reset',
+        entityType: 'user',
+        entityId: id,
+        targetUserId: id,
+        // Never the password itself.
+        after: { mustChangePassword: true, sessionsEnded: sessions },
+      });
+      return saved;
+    });
+    return { user: toManagedUser(user), temporaryPassword };
+  }
+
+  /** "ניתוק מכל המכשירים" for another user. */
+  async revokeSessions(actorId: string, id: string): Promise<{ sessionsEnded: number }> {
+    return this.serialized(async (tx) => {
+      await this.findOrThrow(tx, id);
+      const sessions = await revokeAllSessions(tx, id, 'revoked_by_admin');
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.sessions_revoked',
+        entityType: 'user',
+        entityId: id,
+        targetUserId: id,
+        after: { sessionsEnded: sessions },
+      });
+      return { sessionsEnded: sessions };
+    });
+  }
+
+  /** The user-changes log, newest first, 50 at a time. Optionally for one user. */
+  async audit(options: { userId?: string; before?: string }): Promise<UserAuditPage> {
+    const limit = 50;
+    const before = options.before ? new Date(options.before) : undefined;
+    const rows = await this.prisma.auditLog.findMany({
+      where: {
+        action: { in: [...USER_AUDIT_ACTIONS] },
+        ...(options.userId ? { targetUserId: options.userId } : {}),
+        ...(before && !Number.isNaN(before.getTime()) ? { at: { lt: before } } : {}),
+      },
+      include: {
+        actor: { select: { id: true, fullName: true } },
+        targetUser: { select: { id: true, fullName: true } },
+      },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+    const page = rows.slice(0, limit);
+    return {
+      items: page.map((r) => ({
+        id: r.id,
+        at: r.at.toISOString(),
+        action: r.action,
+        actor: r.actor,
+        target: r.targetUser,
+        before: (r.before as Record<string, unknown> | null) ?? null,
+        after: (r.after as Record<string, unknown> | null) ?? null,
+      })),
+      nextCursor: rows.length > limit ? page[page.length - 1]!.at.toISOString() : null,
+    };
+  }
+}
+

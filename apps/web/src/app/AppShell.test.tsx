@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAuthStateForTests } from '../auth/session.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
 import { AppShell } from './AppShell.tsx';
 
 function renderShell(path = '/') {
@@ -19,7 +20,11 @@ function renderShell(path = '/') {
     ],
     { initialEntries: [path] },
   );
-  return render(<RouterProvider router={router} />);
+  return render(
+    <ToastProvider>
+      <RouterProvider router={router} />
+    </ToastProvider>,
+  );
 }
 
 const manager = { id: 'u1', username: 'dana', fullName: 'דנה הדגמה', role: 'physio_manager', mustChangePassword: false } as const;
@@ -57,6 +62,24 @@ describe('AppShell', () => {
     await user.keyboard('{Escape}');
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveFocus();
+  });
+
+  it('shows menu items by role: physiotherapists see no reports or user management', () => {
+    setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physiotherapist' } });
+    const { unmount } = renderShell();
+    let nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(within(nav).queryByRole('link', { name: /דוחות/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: /ניהול משתמשים/ })).not.toBeInTheDocument();
+    unmount();
+
+    for (const role of ['physio_manager', 'management'] as const) {
+      setAuthStateForTests({ status: 'authenticated', user: { ...manager, role } });
+      const view = renderShell();
+      nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+      expect(within(nav).getByRole('link', { name: /דוחות/ })).toBeInTheDocument();
+      expect(within(nav).getByRole('link', { name: /ניהול משתמשים/ })).toHaveAttribute('href', '/admin/users');
+      view.unmount();
+    }
   });
 
   it('renders the main navigation with Hebrew labels and marks the current page', () => {

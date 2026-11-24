@@ -10,7 +10,7 @@ import { ApiError, rawRequest, type RawRequestOptions } from '../api/http.ts';
  */
 export type AuthState =
   | { status: 'loading' }
-  | { status: 'anonymous'; reason?: 'expired' | 'logged-out' }
+  | { status: 'anonymous'; reason?: 'expired' | 'logged-out' | 'logged-out-all' }
   | { status: 'authenticated'; user: AuthUser };
 
 let state: AuthState = { status: 'loading' };
@@ -91,6 +91,14 @@ export async function logout(): Promise<void> {
   accessToken = null;
   await refreshTokenStore.set(null);
   setState({ status: 'anonymous', reason: 'logged-out' });
+}
+
+/** "יציאה מכל המכשירים": ends every session of this user (this device too). */
+export async function logoutAll(): Promise<void> {
+  await authedRequest('/auth/logout-all', { method: 'POST' });
+  accessToken = null;
+  await refreshTokenStore.set(null);
+  setState({ status: 'anonymous', reason: 'logged-out-all' });
 }
 
 /** The session ended on the server (expired, logged out elsewhere, deactivated). */

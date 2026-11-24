@@ -198,6 +198,25 @@ export class AuthService {
     });
   }
 
+  /** "יציאה מכל המכשירים": ends every session of the user, including this one. */
+  async logoutAll(userId: string): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date(), revokeReason: 'logout_all' },
+      });
+      await writeAudit(tx, {
+        actorId: userId,
+        action: 'auth.logout_all',
+        entityType: 'user',
+        entityId: userId,
+        targetUserId: userId,
+        after: { sessionsEnded: count },
+      });
+      return count;
+    });
+  }
+
   async me(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     return toAuthUser(user);

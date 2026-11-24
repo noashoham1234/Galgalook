@@ -57,6 +57,7 @@ export function LoginPage() {
       {serverError ? <FormAlert kind="error">{serverError}</FormAlert> : null}
       {!serverError && auth.reason === 'expired' ? <FormAlert kind="info">החיבור הסתיים. יש להתחבר מחדש.</FormAlert> : null}
       {!serverError && auth.reason === 'logged-out' ? <FormAlert kind="info">יצאת מהמערכת.</FormAlert> : null}
+      {!serverError && auth.reason === 'logged-out-all' ? <FormAlert kind="info">יצאת מכל המכשירים.</FormAlert> : null}
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <Field label="שם משתמש" error={errors.username?.message}>

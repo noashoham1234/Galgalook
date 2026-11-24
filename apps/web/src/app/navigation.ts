@@ -6,21 +6,24 @@ import {
   MapPin,
   Printer,
   ScanLine,
-  Settings,
   SquareKanban,
   Truck,
+  UserCog,
   Users,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import type { Permission } from '@galgalook/shared';
 
 export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** Phase in which the screen becomes functional (1 = available now). */
+  /** Phase in which the screen becomes functional (1 = available now, no phase tag). */
   phase: number;
   description: string;
+  /** Shown only to users with this permission (server enforces it too). */
+  permission?: Permission;
 }
 
 export interface NavGroup {
@@ -42,18 +45,18 @@ export const navGroups: NavGroup[] = [
     label: 'ניהול שוטף',
     items: [
       { to: '/patients', label: 'מטופלים', icon: Users, phase: 2, description: 'רשומות מטופלים מינימליות ופרופיל דרישות' },
-      { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 2, description: 'מחלקות, מחסנים וחדרי תחזוקה' },
+      { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 2, description: '10 המחלקות ו-3 המחסנים' },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 4, description: 'דיווח תקלות, בדיקות ותיקונים' },
-      { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש, קליטת כיסאות ובקשות שלא נענו' },
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 3, description: 'הדפסת מדבקות QR בגיליון A4' },
+      { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים' },
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 3, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים' },
     ],
   },
   {
     label: 'דוחות ומערכת',
     items: [
-      { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, קטגוריה, גיל ותחזוקה' },
+      { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, דגם, מידה, גיל ותחזוקה', permission: 'reports.view' },
       { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardList, phase: 6, description: 'ספירה וסריקה של כיסאות במחלקה או במחסן' },
-      { to: '/admin', label: 'ניהול מערכת', icon: Settings, phase: 2, description: 'משתמשים, תפקידים, הרשאות וקטלוגים' },
+      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, phase: 1, description: 'משתמשים, תפקידים, סיסמאות ויומן שינויים', permission: 'users.manage' },
     ],
   },
 ];

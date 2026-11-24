@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { ChangePasswordPage } from '../auth/ChangePasswordPage.tsx';
 import { LoginPage } from '../auth/LoginPage.tsx';
 import { RequireAuth } from '../auth/RequireAuth.tsx';
+import { RequirePermission } from '../auth/permissions.tsx';
 import { LoadingState } from '../components/States.tsx';
 import { ComingSoonPage } from '../pages/ComingSoonPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
@@ -12,7 +13,23 @@ import { allNavItems } from './navigation.ts';
 const dashboard = () => import('../pages/DashboardPage.tsx').then((m) => ({ Component: m.DashboardPage }));
 const list = () => import('../pages/wheelchairs/WheelchairListPage.tsx').then((m) => ({ Component: m.WheelchairListPage }));
 const detail = () => import('../pages/wheelchairs/WheelchairDetailPage.tsx').then((m) => ({ Component: m.WheelchairDetailPage }));
-const form = () => import('../pages/wheelchairs/WheelchairFormPage.tsx').then((m) => ({ Component: m.WheelchairFormPage }));
+// Pages that need a permission are wrapped, so a direct link shows "אין הרשאה" (the server refuses anyway).
+const form = () =>
+  import('../pages/wheelchairs/WheelchairFormPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="chairs.edit">
+        <m.WheelchairFormPage />
+      </RequirePermission>
+    ),
+  }));
+const users = () =>
+  import('../pages/admin/UsersPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="users.manage">
+        <m.UsersPage />
+      </RequirePermission>
+    ),
+  }));
 
 const plannedPages: RouteObject[] = allNavItems
   .filter((item) => item.phase > 1)
@@ -37,6 +54,7 @@ export const routes: RouteObject[] = [
       { path: 'wheelchairs/new', lazy: form },
       { path: 'wheelchairs/:id', lazy: detail },
       { path: 'wheelchairs/:id/edit', lazy: form },
+      { path: 'admin/users', lazy: users },
       // Target of QR deep links in Phase 3: /c/<public-token>
       {
         path: 'c/:token',

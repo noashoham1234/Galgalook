@@ -1,7 +1,10 @@
-import { ChevronDown, KeyRound, LogOut, UserCircle2 } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, MonitorOff, UserCircle2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { logout } from '../auth/session.ts';
+import { logout, logoutAll } from '../auth/session.ts';
+import { ConfirmDialog } from '../components/Modal.tsx';
+import { useToast } from '../components/toast-context.ts';
+import { ApiError } from '../api/http.ts';
 import { useAuth } from '../auth/useAuth.ts';
 import { roleLabels } from '../i18n/he.ts';
 
@@ -57,6 +60,19 @@ export function HeaderUserMenu() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const firstItemRef = useRef<HTMLAnchorElement>(null);
   const menuId = useId();
+  const [confirmAll, setConfirmAll] = useState(false);
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const signOutEverywhere = async () => {
+    setConfirmAll(false);
+    try {
+      await logoutAll();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      toast.show(error instanceof ApiError ? error.message : 'היציאה נכשלה. נסו שוב.', 'error');
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -117,8 +133,28 @@ export function HeaderUserMenu() {
             <LogOut aria-hidden="true" className="size-5 text-navy-500" />
             יציאה
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              setConfirmAll(true);
+            }}
+            className={itemClass}
+          >
+            <MonitorOff aria-hidden="true" className="size-5 text-navy-500" />
+            יציאה מכל המכשירים
+          </button>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirmAll}
+        title="לצאת מכל המכשירים?"
+        message="החיבור שלך יינתק בכל המחשבים והטלפונים, כולל כאן. בכל מכשיר תצטרכו להתחבר שוב עם הסיסמה."
+        confirmLabel="יציאה מכל המכשירים"
+        cancelLabel="ביטול"
+        onCancel={() => setConfirmAll(false)}
+        onConfirm={() => void signOutEverywhere()}
+      />
     </div>
   );
 }

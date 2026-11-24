@@ -80,6 +80,15 @@ export class AuthController {
     this.clearCookie(res);
   }
 
+  /** "יציאה מכל המכשירים" – this device and every other one. */
+  @AllowPendingPasswordChange()
+  @Post('logout-all')
+  @HttpCode(204)
+  async logoutAll(@CurrentAuth() auth: AuthContext, @Res({ passthrough: true }) res: Response): Promise<void> {
+    await this.auth.logoutAll(auth.userId);
+    this.clearCookie(res);
+  }
+
   @AllowPendingPasswordChange()
   @Get('me')
   me(@CurrentAuth() auth: AuthContext): Promise<AuthUser> {

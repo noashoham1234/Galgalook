@@ -2,9 +2,10 @@
 
 Hebrew-first wheelchair inventory and assignment system for a single nursing home with multiple departments and storage rooms. One web application that staff use on Windows desktops and install on phones as a PWA.
 
-> **Current status: Phase 2c – login.**
-> The app requires a login (users are stored in PostgreSQL). The inventory screens still use fictional
-> in-browser demo data (changes disappear on refresh) until Phase 2e. No QR scanning or PDF printing yet.
+> **Current status: Phase 2d – login, roles and user management.**
+> The app requires a login; users, roles and the audit log are stored in PostgreSQL. A physio manager or
+> management adds users in "ניהול משתמשים". The inventory screens still use fictional in-browser demo data
+> (changes disappear on refresh) until Phase 2e. No QR scanning or PDF printing yet.
 
 ## Requirements (Windows)
 

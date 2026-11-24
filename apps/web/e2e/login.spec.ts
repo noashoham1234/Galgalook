@@ -36,7 +36,7 @@ test('login: redirect, wrong password, success, reload, logout', async ({ page }
   const account = page.getByRole('region', { name: 'החשבון שלי' }).filter({ visible: true });
   await expect(account).toContainText(ADMIN.fullName);
   await expect(account).toContainText('מנהל/ת פיזיותרפיה');
-  await account.getByRole('button', { name: 'יציאה' }).click();
+  await account.getByRole('button', { name: 'יציאה', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
   await expect(page.getByText('יצאת מהמערכת.')).toBeVisible();
 
@@ -102,7 +102,7 @@ test('logout from the top-bar user menu', async ({ page }) => {
   await menuButton.click();
   const menu = page.locator(`[id="${await menuButton.getAttribute('aria-controls')}"]`);
   await expect(menu.getByRole('link', { name: 'החלפת סיסמה' })).toBeVisible();
-  await menu.getByRole('button', { name: 'יציאה' }).click();
+  await menu.getByRole('button', { name: 'יציאה', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
 });
 

@@ -1,5 +1,5 @@
 import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
-import type { UserRole } from '@galgalook/shared';
+import type { Permission, UserRole } from '@galgalook/shared';
 import type { Request } from 'express';
 
 /** The authenticated caller, attached to the request by AuthGuard. */
@@ -27,3 +27,10 @@ export const CurrentAuth = createParamDecorator((_: unknown, ctx: ExecutionConte
   if (!request.auth) throw new Error('CurrentAuth used on a public endpoint');
   return request.auth;
 });
+
+export const REQUIRED_PERMISSION = 'galgalook:requiredPermission';
+/**
+ * The caller's role must have this permission (see PERMISSIONS in @galgalook/shared).
+ * Checked by AuthGuard after the login check; answers 403 with a Hebrew message.
+ */
+export const RequirePermission = (permission: Permission) => SetMetadata(REQUIRED_PERMISSION, permission);

@@ -3,6 +3,7 @@ import { ArrowLeftRight, Plus, Warehouse } from 'lucide-react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useDashboard } from '../api/hooks.ts';
+import { GuardedLink } from '../auth/permissions.tsx';
 import type { LocationCount } from '../api/types.ts';
 import { DemoNotice } from '../components/DemoBadge.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
@@ -129,10 +130,10 @@ export function DashboardPage() {
         title="לוח בקרה"
         description="תמונת מצב של מלאי כיסאות הגלגלים"
         actions={
-          <Link to="/wheelchairs/new" className={buttonClass('primary')}>
+          <GuardedLink permission="chairs.edit" to="/wheelchairs/new" className={buttonClass('primary')}>
             <Plus aria-hidden="true" className="size-5" />
             הוספת כיסא
-          </Link>
+          </GuardedLink>
         }
       />
       <div className="mb-6">

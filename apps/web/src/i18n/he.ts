@@ -78,3 +78,10 @@ export const roleLabels: Record<UserRole, string> = {
   physio_manager: 'מנהל/ת פיזיותרפיה',
   management: 'הנהלה',
 };
+
+/** What each role means, shown when choosing a role. */
+export const roleDescriptions: Record<UserRole, string> = {
+  physiotherapist: 'עבודה שוטפת: כיסאות, שיוכים, מטופלים ומדבקות. בלי דוחות ובלי ניהול משתמשים.',
+  physio_manager: 'הכול, כולל הוצאת כיסא משימוש, דוחות וניהול משתמשים.',
+  management: 'צפייה בלבד בכל המסכים והדוחות. הפעולה היחידה: ניהול משתמשים.',
+};

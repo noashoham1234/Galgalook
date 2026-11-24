@@ -3,6 +3,7 @@ import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound, Wrench
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchair } from '../../api/hooks.ts';
+import { GuardedLink } from '../../auth/permissions.tsx';
 import { NotFoundError } from '../../api/types.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -102,10 +103,10 @@ export function WheelchairDetailPage() {
         description={[model?.name, seatSize ? `מידה ${formatSeatSize(seatSize)}` : null].filter(Boolean).join(' · ')}
         actions={
           <>
-            <Link to={`/wheelchairs/${w.id}/edit`} className={buttonClass('primary')}>
+            <GuardedLink permission="chairs.edit" to={`/wheelchairs/${w.id}/edit`} className={buttonClass('primary')}>
               <Pencil aria-hidden="true" className="size-5" />
               עריכה
-            </Link>
+            </GuardedLink>
             <PlannedAction icon={<Printer aria-hidden="true" className="size-5" />} label="הדפסת מדבקה" phase={3} />
             <PlannedAction icon={<Wrench aria-hidden="true" className="size-5" />} label="דיווח תקלה" phase={4} />
           </>

@@ -3,6 +3,8 @@ import { ChevronLeft, Plus, QrCode, Search, SlidersHorizontal, X } from 'lucide-
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
+import { GuardedLink } from '../../auth/permissions.tsx';
+import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import type { WheelchairListItem } from '../../api/types.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { Pagination } from '../../components/Pagination.tsx';
@@ -101,6 +103,8 @@ function SelectionBar({ selection }: { selection: Selection }) {
   const toast = useToast();
   const count = selection.selected.size;
 
+  const canPrint = useCan('labels.print');
+  const deniedHint = useDeniedHint();
   const printLabels = () => {
     // Phase 3: navigate to the label print screen with these ids, e.g.
     // navigate('/qr-labels', { state: { wheelchairIds: [...selection.selected] } }).
@@ -117,10 +121,16 @@ function SelectionBar({ selection }: { selection: Selection }) {
         <X aria-hidden="true" className="size-5" />
         ניקוי בחירה
       </button>
-      <button type="button" className={buttonClass('primary')} onClick={printLabels}>
+      <button type="button" className={buttonClass('primary')} onClick={printLabels} disabled={!canPrint}>
         <QrCode aria-hidden="true" className="size-5" />
         הדפסת מדבקות QR
+        {canPrint ? null : <span className="sr-only"> – {deniedHint}</span>}
       </button>
+      {canPrint ? null : (
+        <p aria-hidden="true" className="w-full text-end text-xs text-navy-600">
+          {deniedHint}
+        </p>
+      )}
     </div>
   );
 }
@@ -210,10 +220,10 @@ export function WheelchairListPage() {
         title="כיסאות גלגלים"
         description="חיפוש, סינון וצפייה בכל הכיסאות במלאי"
         actions={
-          <Link to="/wheelchairs/new" className={buttonClass('primary')}>
+          <GuardedLink permission="chairs.edit" to="/wheelchairs/new" className={buttonClass('primary')}>
             <Plus aria-hidden="true" className="size-5" />
             הוספת כיסא
-          </Link>
+          </GuardedLink>
         }
       />
 

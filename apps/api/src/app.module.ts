@@ -3,6 +3,7 @@ import { AuthModule } from './auth/auth.module.ts';
 import { APP_CONFIG, type AppConfig } from './config/env.ts';
 import { HealthController } from './health/health.controller.ts';
 import { PrismaModule } from './prisma/prisma.module.ts';
+import { UsersModule } from './users/users.module.ts';
 
 @Global()
 @Module({})
@@ -22,7 +23,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule],
       controllers: [HealthController],
     };
   }

@@ -5,6 +5,8 @@ import { DemoBadge } from '../components/DemoBadge.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
 import { APP_NAME_HE } from '../config.ts';
+import { can } from '@galgalook/shared';
+import { useAuth } from '../auth/useAuth.ts';
 import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
 import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
 
@@ -39,7 +41,17 @@ function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
   );
 }
 
+/** Menu groups without the items this user may not open (e.g. reports for physiotherapists). */
+function useVisibleNavGroups() {
+  const auth = useAuth();
+  const role = auth.status === 'authenticated' ? auth.user.role : null;
+  return navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || can(role, item.permission)) }))
+    .filter((group) => group.items.length > 0);
+}
+
 function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
+  const groups = useVisibleNavGroups();
   return (
     <>
       <div className="flex items-center gap-3 px-4 py-5">
@@ -50,7 +62,7 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       <nav aria-label="ניווט ראשי" className="flex-1 space-y-6 px-3 pb-6">
-        {navGroups.map((group) => (
+        {groups.map((group) => (
           <div key={group.label}>
             <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-navy-300">{group.label}</p>
             <ul className="space-y-1">
