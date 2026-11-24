@@ -1,0 +1,220 @@
+import {
+  formatAssetCode,
+  INITIAL_DEPARTMENTS,
+  INITIAL_MODELS,
+  INITIAL_SEAT_SIZES,
+  INITIAL_STORAGE_ROOMS,
+} from '@galgalook/shared';
+import { createDemoData } from '@galgalook/shared/demo';
+import type { PrismaClient } from '../generated/prisma/client.ts';
+
+/**
+ * Database seed. Two independent parts:
+ *
+ * 1. `seedCatalogs` – the institution's REAL starting catalogs (10 departments,
+ *    each also a location; 3 storage rooms; 6 models; 5 seat sizes). Runs in
+ *    every environment. Only creates what is missing; never changes or deletes
+ *    existing rows, so edits made later in the app are kept.
+ * 2. `seedDemoData` – FICTIONAL patients, chairs, assignments and movement
+ *    history (development only). Runs only when the database has no chairs yet,
+ *    so it never mixes with or overwrites real data.
+ */
+
+export interface CatalogSummary {
+  departments: number;
+  locations: number;
+  models: number;
+  seatSizes: number;
+}
+
+async function counts(prisma: PrismaClient): Promise<CatalogSummary> {
+  const [departments, locations, models, seatSizes] = await Promise.all([
+    prisma.department.count(),
+    prisma.location.count(),
+    prisma.wheelchairModel.count(),
+    prisma.seatSize.count(),
+  ]);
+  return { departments, locations, models, seatSizes };
+}
+
+/** Creates missing catalog rows. Returns how many rows of each kind were added. */
+export async function seedCatalogs(prisma: PrismaClient): Promise<CatalogSummary> {
+  const before = await counts(prisma);
+
+  for (const [i, d] of INITIAL_DEPARTMENTS.entries()) {
+    const department = await prisma.department.upsert({
+      where: { name: d.name },
+      update: {},
+      create: { name: d.name, sortOrder: i + 1 },
+    });
+    // Every department is also a location.
+    const location = await prisma.location.findUnique({ where: { departmentId: department.id } });
+    if (!location) {
+      await prisma.location.create({
+        data: { name: d.name, type: 'department', departmentId: department.id, sortOrder: i + 1 },
+      });
+    }
+  }
+
+  for (const [i, room] of INITIAL_STORAGE_ROOMS.entries()) {
+    await prisma.location.upsert({
+      where: { name: room.name },
+      update: {},
+      create: { name: room.name, type: 'storage', sortOrder: 100 + i + 1 },
+    });
+  }
+
+  for (const [i, m] of INITIAL_MODELS.entries()) {
+    await prisma.wheelchairModel.upsert({ where: { name: m.name }, update: {}, create: { name: m.name, sortOrder: i + 1 } });
+  }
+
+  for (const size of INITIAL_SEAT_SIZES) {
+    await prisma.seatSize.upsert({
+      where: { widthCm_depthCm: { widthCm: size.widthCm, depthCm: size.depthCm } },
+      update: {},
+      create: { widthCm: size.widthCm, depthCm: size.depthCm },
+    });
+  }
+
+  const after = await counts(prisma);
+  return {
+    departments: after.departments - before.departments,
+    locations: after.locations - before.locations,
+    models: after.models - before.models,
+    seatSizes: after.seatSizes - before.seatSizes,
+  };
+}
+
+export type DemoSummary =
+  | { skipped: true; reason: 'chairs-exist' }
+  | { skipped: false; patients: number; wheelchairs: number; assignments: number; events: number };
+
+/** Builds a lookup from demo slug ids to database ids. */
+function mapIds<T extends { id: string }>(
+  demoItems: T[],
+  dbItems: Array<{ id: string }>,
+  match: (demo: T, db: never) => boolean,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const item of demoItems) {
+    const found = dbItems.find((row) => match(item, row as never));
+    if (!found) throw new Error(`Seed: no database row for demo item ${item.id} – run the catalog seed first`);
+    map.set(item.id, found.id);
+  }
+  return map;
+}
+
+const required = (map: Map<string, string>, key: string | null | undefined): string => {
+  const value = key ? map.get(key) : undefined;
+  if (!value) throw new Error(`Seed: unmapped demo id ${key}`);
+  return value;
+};
+
+/**
+ * Inserts the fictional demo dataset (same generator as the in-browser demo).
+ * Requires `seedCatalogs` to have run. Does nothing if any chair exists.
+ */
+export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
+  if ((await prisma.wheelchair.count()) > 0) return { skipped: true, reason: 'chairs-exist' };
+
+  const demo = createDemoData();
+
+  // Demo-only accessories (the real accessories catalog starts empty).
+  for (const a of demo.accessories) {
+    await prisma.accessoryType.upsert({ where: { name: a.name }, update: {}, create: { name: a.name } });
+  }
+
+  const [departments, locations, models, seatSizes, accessories] = await Promise.all([
+    prisma.department.findMany(),
+    prisma.location.findMany(),
+    prisma.wheelchairModel.findMany(),
+    prisma.seatSize.findMany(),
+    prisma.accessoryType.findMany(),
+  ]);
+  type Named = { name: string };
+  const byName = (demoItem: Named, row: Named) => demoItem.name === row.name;
+  const departmentIds = mapIds(demo.departments, departments, byName);
+  const locationIds = mapIds(demo.locations, locations, byName);
+  const modelIds = mapIds(demo.models, models, byName);
+  const accessoryIds = mapIds(demo.accessories, accessories, byName);
+  type Size = { widthCm: number; depthCm: number };
+  const seatSizeIds = mapIds(demo.seatSizes, seatSizes, (d: Size, row: Size) => d.widthCm === row.widthCm && d.depthCm === row.depthCm);
+
+  return prisma.$transaction(async (tx) => {
+    const patientIds = new Map<string, string>();
+    for (const p of demo.patients) {
+      const row = await tx.patient.upsert({
+        where: { internalId: p.internalId },
+        update: {},
+        create: {
+          internalId: p.internalId,
+          displayName: p.displayName,
+          departmentId: required(departmentIds, p.departmentId),
+          active: p.active,
+        },
+      });
+      patientIds.set(p.id, row.id);
+    }
+
+    for (const w of demo.wheelchairs) {
+      const assetNumber = Number(w.assetCode.replace(/\D/g, ''));
+      if (formatAssetCode(assetNumber) !== w.assetCode) throw new Error(`Seed: bad demo chair code ${w.assetCode}`);
+      await tx.wheelchair.create({
+        data: {
+          id: w.id,
+          assetNumber,
+          modelId: required(modelIds, w.modelId),
+          seatSizeId: required(seatSizeIds, w.seatSizeId),
+          storageLocationId: w.storageLocationId ? required(locationIds, w.storageLocationId) : null,
+          manufacturer: w.manufacturer,
+          serialNumber: w.serialNumber,
+          acquisitionDate: w.acquisitionDate ? new Date(`${w.acquisitionDate}T00:00:00Z`) : null,
+          footrestType: w.footrestType,
+          armrestType: w.armrestType,
+          notes: w.notes,
+          condition: w.condition,
+          lifecycle: w.lifecycle,
+          retiredAt: w.lifecycle === 'retired' ? new Date(w.updatedAt) : null,
+          retirementReason: w.lifecycle === 'retired' ? 'הוצא משימוש (נתוני הדגמה)' : null,
+          createdAt: new Date(w.createdAt),
+          accessories: { create: w.accessoryIds.map((id) => ({ accessoryTypeId: required(accessoryIds, id) })) },
+        },
+      });
+    }
+
+    for (const a of demo.assignments) {
+      await tx.assignment.create({
+        data: {
+          wheelchairId: a.wheelchairId,
+          patientId: required(patientIds, a.patientId),
+          startedAt: new Date(a.startedAt),
+          endedAt: a.endedAt ? new Date(a.endedAt) : null,
+        },
+      });
+    }
+
+    for (const e of demo.locationEvents) {
+      await tx.locationEvent.create({
+        data: {
+          wheelchairId: e.wheelchairId,
+          fromLocationId: e.fromLocationId ? required(locationIds, e.fromLocationId) : null,
+          toLocationId: required(locationIds, e.toLocationId),
+          at: new Date(e.at),
+          reason: e.reason,
+        },
+      });
+    }
+
+    // Explicit chair numbers were inserted: move the number sequence past them,
+    // so the next chair added in the app gets the next free code.
+    await tx.$executeRaw`SELECT setval(pg_get_serial_sequence('wheelchairs', 'asset_number'), (SELECT MAX(asset_number) FROM wheelchairs))`;
+
+    return {
+      skipped: false,
+      patients: demo.patients.length,
+      wheelchairs: demo.wheelchairs.length,
+      assignments: demo.assignments.length,
+      events: demo.locationEvents.length,
+    };
+  });
+}

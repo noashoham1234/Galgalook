@@ -85,27 +85,41 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 | `npm install` | install dependencies |
 | `npm run setup:env` | create/complete the root `.env` with random secrets (safe to re-run) |
 | `npm run db:up` / `npm run db:stop` | start (and wait for) / stop PostgreSQL in Docker |
+| `npm run db:migrate` | apply pending migrations to the dev DB (`prisma migrate deploy`; never deletes data) |
+| `npm run db:seed` | add missing catalogs + (dev, empty DB only) fictional demo data; safe to re-run |
 | `npm run db:studio` | Prisma Studio (view tables in the browser) |
 | `npm run dev` | web (http://localhost:5173) + API (http://localhost:3000/api/v1) together; `dev:web` / `dev:api` for one |
 | `npm run dev:phone` | like `dev`, but the web server is opened to the local network (`vite --host`) and prints the Wi-Fi address for a phone (`apps/web/scripts/lanAddress.ts`) |
 | `npm run build:api` | compile the API to `apps/api/dist` |
-| `npm run check` | lint + typecheck + unit tests |
+| `npm run check` | lint + typecheck + unit tests + DB tests (`test:db`, needs Docker) |
 | `npm run test:e2e` | Playwright smoke tests (desktop + phone); builds and serves on port 4173 |
 | `npm run build` / `npm run preview` | production build / serve the build (PWA works here) |
 | `npm run icons` | regenerate PWA icons from the SVG |
+
+## Technical decisions (Phase 2)
+- **Database**: PostgreSQL 18 (Docker). Prisma 7 with `prisma-client` generator (TS output in `apps/api/src/generated/prisma`, git-ignored) and `@prisma/adapter-pg`. All primary keys UUID v7 (`@db.Uuid`); snake_case tables/columns; `created_at`/`updated_at` timestamptz.
+- **Never delete**: every foreign key is `ON DELETE RESTRICT`; retirement/deactivation are flags. Migrations are created with `npx prisma migrate dev --create-only` (from `apps/api`), reviewed, then applied. Never run `migrate reset` on the dev DB.
+- **Rules in SQL** (hand-written at the end of the init migration): partial unique indexes – one active assignment per chair and per patient; CHECKs – assignment ends after start, department location ⇔ department_id, positive seat sizes, positive asset numbers, retired ⇒ retired_at.
+- **Chair code**: only `asset_number` (autoincrement, unique) is stored; "WC-000123" is formatted with `formatAssetCode`. Number search = `asset_number::text LIKE '%digits%'`.
+- **Location**: `wheelchairs.storage_location_id` is set only while the chair is unassigned (enforced by the API in transactions); the shown location is derived.
+- **Catalogs**: real starting catalogs live in `packages/shared/src/catalogs.ts`; demo generator in `packages/shared/src/demo.ts` (`@galgalook/shared/demo`), shared by the web mock and the DB seed. Demo slug ids are mapped to DB ids by natural keys.
+- **Seed** (`npm run db:seed` → `apps/api/scripts/seed.ts`): catalogs are upserted with `update: {}` (create missing, never change existing); demo data only when the `wheelchairs` table is empty and `NODE_ENV` ≠ production (or `--catalogs-only`).
+- **Scripts run TS directly** with Node type stripping (`node scripts/x.ts`, Node ≥ 22.18), importing `src/` files that have no decorators. The API server itself is compiled by `tsc` (decorator metadata).
+- **Tests**: `npm run test` = unit tests (no DB). `npm run test:db` = Vitest against `galgalook_test` (`apps/api/vitest.db.config.ts`): global setup runs `prisma migrate deploy` there; each file truncates tables via `clearTestDatabase`, which refuses any DB whose name does not end with `_test`. `npm run check` includes `test:db`, so **Docker must be running** for `check`.
 
 ## Phase status
 - [x] **Phase 1 – Foundation & clickable UI** (frontend only, mock data). Review rounds applied (statuses, chair code wording, sort wording, smart search, simplified filters with tags, multi-select). Approved and committed.
 - [ ] Phase 2 – Database, auth/RBAC with the 3 final roles + user management + audit log, core inventory API (NestJS + Prisma + PostgreSQL). Approved plan, sub-phases (user reviews after each):
   - [x] 2a – Infrastructure: Docker PostgreSQL, NestJS skeleton, Prisma connection, `/api/v1/health`, `setup:env`, combined `npm run dev`.
   - [x] Domain revision before 2b (approved): real departments + 3 storage rooms, location derived from assignment, merged model catalog, seat-size catalog, chair titles, simplified list/filters, dashboard per department + per storage room. Applied to shared types/rules/schemas, demo data, mock API, screens and tests.
-  - [ ] 2b – Schema + migrations + seed (`db:seed`), Prisma Studio. Build on the revised model: `departments`, `locations` (type department|storage, unique departmentId), `wheelchair_models` (name, sort_order, active), `seat_sizes` (width_cm, depth_cm unique pair, active), `wheelchairs` (model_id, seat_size_id, storage_location_id nullable, optional manufacturer/serial/acquisition_date/footrest/armrest; no category, no width/depth columns, no last-reported location), `assignments` (partial unique: one active per chair), `location_events`. Seed the real catalogs (10 departments, 3 storage rooms, 6 models, 5 sizes) + fictional patients/chairs.
+  - [x] 2b – Prisma schema + first migration (`apps/api/prisma`), seed (`npm run db:seed`), DB integration tests (`npm run test:db`, test DB `galgalook_test`).
   - [ ] 2c – Auth: access token (15 min, memory) + rotating refresh token (12 h; httpOnly cookie on web, secure storage in native later; stored hashed server-side, revocable), argon2id, login rate limit, `setup:first-admin` CLI (only when no users exist, hidden password prompt), forced password change, login/change-password screens.
   - [ ] 2d – Server RBAC per spec matrix, user management screen (no delete; can't change/deactivate self; ≥1 active physio_manager always), user audit log tab.
   - [ ] 2e – Chairs API (smart search, filters, paging, retire = manager only, dashboard) + HTTP `GalgaLookApi`; shared Zod validation on server.
   - [ ] 2f – Departments, locations, patients API + simple screens; patient search in the chair list.
   - [ ] 2g – Per-role tests (API + e2e against `galgalook_test`), docs, commit suggestion.
   - Approved assumptions: username login (no email), management may appoint physio managers, session ≤ 12 h, password ≥ 10 chars, audit all changes (patient read-audit deferred to Phase 6). Dev demo users' password comes from local `.env`; seed refuses production.
+  - User decisions (2026-11-24): usernames may contain **Hebrew and English** letters (plus digits, `.`, `-`, `_`), case-insensitive; **no inactivity logout** (session ends only after 12 h or logout); after **5 wrong passwords → 5-minute wait**; the real **accessories catalog starts empty** (the 7 accessory names are demo-only).
 - [ ] Phase 3 – QR tokens, phone scanning, A4 6-label PDF (label shows "גלגלוק" + chair code; opened from a chair or from list multi-select)
 - [ ] Phase 4 – Assignments, returns, maintenance
 - [ ] Phase 5 – Orders, receiving, unmet requests

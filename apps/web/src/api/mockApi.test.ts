@@ -1,6 +1,7 @@
 import { compareSeatSizes, type WheelchairFormValues } from '@galgalook/shared';
 import { describe, expect, it } from 'vitest';
-import { createMockDb, DEPARTMENT_NAMES } from '../mocks/data.ts';
+import { INITIAL_DEPARTMENTS } from '@galgalook/shared';
+import { createMockDb } from '../mocks/data.ts';
 import { chairTitle } from '../lib/chairTitle.ts';
 import { createMockApi, MockValidationError } from './mockApi.ts';
 import { NotFoundError, type WheelchairListItem } from './types.ts';
@@ -11,7 +12,7 @@ const all = async (query = {}) => (await makeApi().listWheelchairs({ ...query, p
 describe('mock data – catalogs', () => {
   it('has the 10 departments, each also a location, plus exactly 3 storage rooms', async () => {
     const catalogs = await makeApi().getCatalogs();
-    expect(catalogs.departments.map((d) => d.name)).toEqual(DEPARTMENT_NAMES.map(([, name]) => name));
+    expect(catalogs.departments.map((d) => d.name)).toEqual(INITIAL_DEPARTMENTS.map((d) => d.name));
     expect(catalogs.departments.map((d) => d.name)).toContain('אחלמה');
     const departmentLocations = catalogs.locations.filter((l) => l.type === 'department');
     expect(departmentLocations.map((l) => l.departmentId).sort()).toEqual(catalogs.departments.map((d) => d.id).sort());
@@ -96,7 +97,7 @@ describe('mock API – wheelchair list', () => {
 
   it('location filter: a department lists the chairs of its patients (also in repair)', async () => {
     const everything = await all();
-    for (const [slug, name] of DEPARTMENT_NAMES) {
+    for (const { key: slug, name } of INITIAL_DEPARTMENTS) {
       const items = await all({ locationId: `loc-${slug}` });
       expect(items.every((i) => i.patient?.departmentName === name)).toBe(true);
       expect(items).toHaveLength(everything.filter((i) => i.patient?.departmentName === name).length);

@@ -14,7 +14,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "prisma": "prisma",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "node scripts/seed.ts",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   "dependencies": {
     "@galgalook/shared": "*",

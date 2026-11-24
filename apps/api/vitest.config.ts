@@ -16,5 +16,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    // Database tests run separately: npm run test:db
+    exclude: ['**/*.db.test.ts', '**/node_modules/**'],
   },
 });

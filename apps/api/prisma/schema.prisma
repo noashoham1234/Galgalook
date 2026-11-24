@@ -1,5 +1,7 @@
 // GalgaLook database schema (PostgreSQL).
-// Phase 2a: connection only. Tables are added in Phase 2b.
+// Conventions: UUID v7 primary keys, snake_case table/column names, created_at/updated_at.
+// Rules that Prisma cannot express (partial unique indexes, CHECK constraints)
+// are added as raw SQL in the migration files – see prisma/migrations.
 
 generator client {
   provider               = "prisma-client"
@@ -11,4 +13,211 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum LocationType {
+  department
+  storage
+}
+
+enum Condition {
+  ready
+  in_repair
+}
+
+enum Lifecycle {
+  active
+  retired
+}
+
+enum FootrestType {
+  swing_away
+  elevating
+  fixed
+  none
+}
+
+enum ArmrestType {
+  fixed
+  removable
+  flip_up
+  height_adjustable
+}
+
+// ---------- Places ----------
+
+model Department {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  name      String    @unique
+  sortOrder Int       @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  location  Location?
+  patients  Patient[]
+
+  @@map("departments")
+}
+
+/// A department location (exactly one per department) or a storage room.
+/// CHECK (SQL): department_id is set if and only if type = 'department'.
+model Location {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  name          String        @unique
+  type          LocationType
+  departmentId  String?       @unique @map("department_id") @db.Uuid
+  department    Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  sortOrder     Int           @map("sort_order")
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  storedChairs  Wheelchair[]
+  eventsFrom    LocationEvent[] @relation("EventFrom")
+  eventsTo      LocationEvent[] @relation("EventTo")
+
+  @@map("locations")
+}
+
+// ---------- Catalogs ----------
+
+/// The chair model ("דגם") catalog.
+model WheelchairModel {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  name        String       @unique
+  sortOrder   Int          @map("sort_order")
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  wheelchairs Wheelchair[]
+
+  @@map("wheelchair_models")
+}
+
+/// Seat size ("מידה") catalog, width X depth in cm. CHECK (SQL): both positive.
+model SeatSize {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  widthCm     Int          @map("width_cm")
+  depthCm     Int          @map("depth_cm")
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  wheelchairs Wheelchair[]
+
+  @@unique([widthCm, depthCm])
+  @@map("seat_sizes")
+}
+
+model AccessoryType {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  name        String                @unique
+  active      Boolean               @default(true)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  wheelchairs WheelchairAccessory[]
+
+  @@map("accessory_types")
+}
+
+// ---------- People ----------
+
+/// Minimal patient record. No medical details.
+model Patient {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  /// Internal institution identifier – never a national ID number.
+  internalId   String       @unique @map("internal_id")
+  displayName  String       @map("display_name")
+  departmentId String       @map("department_id") @db.Uuid
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  assignments  Assignment[]
+
+  @@index([departmentId])
+  @@map("patients")
+}
+
+// ---------- Assets ----------
+
+/// A physical wheelchair. The chair code "WC-000123" is formatted from asset_number
+/// (formatAssetCode) and never stored separately. Status and location are derived:
+/// - status from lifecycle + condition + active assignment;
+/// - location = patient's department when assigned, else storage_location_id
+///   (which is null while the chair is assigned).
+model Wheelchair {
+  id                String                @id @default(uuid(7)) @db.Uuid
+  assetNumber       Int                   @unique @default(autoincrement()) @map("asset_number")
+  modelId           String                @map("model_id") @db.Uuid
+  model             WheelchairModel       @relation(fields: [modelId], references: [id])
+  seatSizeId        String                @map("seat_size_id") @db.Uuid
+  seatSize          SeatSize              @relation(fields: [seatSizeId], references: [id])
+  storageLocationId String?               @map("storage_location_id") @db.Uuid
+  storageLocation   Location?             @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+  manufacturer      String?
+  serialNumber      String?               @map("serial_number")
+  acquisitionDate   DateTime?             @map("acquisition_date") @db.Date
+  footrestType      FootrestType?         @map("footrest_type")
+  armrestType       ArmrestType?          @map("armrest_type")
+  notes             String?
+  condition         Condition             @default(ready)
+  lifecycle         Lifecycle             @default(active)
+  retiredAt         DateTime?             @map("retired_at") @db.Timestamptz(3)
+  retirementReason  String?               @map("retirement_reason")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  accessories       WheelchairAccessory[]
+  assignments       Assignment[]
+  locationEvents    LocationEvent[]
+
+  @@index([modelId])
+  @@index([seatSizeId])
+  @@index([storageLocationId])
+  @@index([lifecycle, condition])
+  @@map("wheelchairs")
+}
+
+model WheelchairAccessory {
+  wheelchairId    String        @map("wheelchair_id") @db.Uuid
+  wheelchair      Wheelchair    @relation(fields: [wheelchairId], references: [id])
+  accessoryTypeId String        @map("accessory_type_id") @db.Uuid
+  accessoryType   AccessoryType @relation(fields: [accessoryTypeId], references: [id])
+
+  @@id([wheelchairId, accessoryTypeId])
+  @@map("wheelchair_accessories")
+}
+
+/// Patient <-> chair. ended_at null = active.
+/// Partial unique indexes (SQL): at most one active assignment per chair, and per patient.
+model Assignment {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  wheelchairId String     @map("wheelchair_id") @db.Uuid
+  wheelchair   Wheelchair @relation(fields: [wheelchairId], references: [id])
+  patientId    String     @map("patient_id") @db.Uuid
+  patient      Patient    @relation(fields: [patientId], references: [id])
+  startedAt    DateTime   @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime?  @map("ended_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([wheelchairId])
+  @@index([patientId])
+  @@map("assignments")
+}
+
+/// Movement history: received -> storage, assigned -> department, returned -> storage, storage -> storage.
+model LocationEvent {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  wheelchairId   String     @map("wheelchair_id") @db.Uuid
+  wheelchair     Wheelchair @relation(fields: [wheelchairId], references: [id])
+  fromLocationId String?    @map("from_location_id") @db.Uuid
+  fromLocation   Location?  @relation("EventFrom", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  toLocationId   String     @map("to_location_id") @db.Uuid
+  toLocation     Location   @relation("EventTo", fields: [toLocationId], references: [id])
+  at             DateTime   @db.Timestamptz(3)
+  reason         String?
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([wheelchairId, at])
+  @@index([at])
+  @@map("location_events")
 }

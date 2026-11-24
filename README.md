@@ -21,10 +21,13 @@ Open the project folder in VS Code, then open the terminal (**View → Terminal*
 npm install
 npm run setup:env
 npm run db:up
+npm run db:migrate
+npm run db:seed
 ```
 
 - `npm run setup:env` creates the local `.env` file with random database passwords. It is never committed to Git. Running it again only adds missing settings.
 - `npm run db:up` starts PostgreSQL in Docker and waits until it is ready (`Container galgalook-db-1 Healthy`). The container restarts automatically with Docker Desktop. Your data is kept in a Docker volume between restarts.
+- `npm run db:migrate` creates/updates the tables. `npm run db:seed` adds the starting catalogs and fictional demo data (safe to run again; it never deletes anything).
 
 To run the browser end-to-end tests, also install the Playwright test browser once:
 
