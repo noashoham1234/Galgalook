@@ -53,16 +53,18 @@ Guidance for Claude Code sessions in this repository. Full product spec: [WheelC
 - **Age is computed** from the optional `acquisitionDate` (`ageInYears`), never stored.
 - **Chair title** (list + chair page, `lib/chairTitle.ts`): assigned+ready "WC-000005 – patient – department"; assigned+in repair "WC-000005 – patient – בתיקון"; unassigned+available "WC-000005 – פנוי – storage"; unassigned+in repair "WC-000005 – בתיקון – storage"; retired "WC-000005 – הוצא משימוש".
 - At most one active assignment per chair. Retirement is never a hard delete.
-- Patient data: minimal (internal ID, display name, department, active). No medical details. From Phase 2, visible only to logged-in users with one of the roles below (server-enforced).
+- Patient data: minimal (internal ID, **first name + last name** in two fields, department, active). No medical details. Visible only to logged-in users (server-enforced). A patient's name is always displayed as **"שם משפחה שם פרטי"** (last name first). Until 2f the code still has a single `displayName`; 2f replaces it.
+- **Moving a patient between departments** (2f): the assigned chair moves with the patient automatically (location is derived); record a chair movement event (department → department) and an audit entry. Physiotherapist + physio manager may add/edit/move patients; management is view-only.
 
 ## Roles and permissions (final, Phase 2)
 Three roles, one per user. They replace the draft list in early spec versions (Administrator, Storekeeper, Department Viewer, …). Full matrix: spec → "Users and permissions".
-- **`physiotherapist`** (פיזיותרפיסט/ית): views every screen except reports, including patient names. Can add/edit chairs, assign and return, move chairs to "בתיקון" and back to "תקין", print QR labels. **Cannot** retire a chair, view reports, or manage users.
-- **`physio_manager`** (מנהל/ת פיזיותרפיה): everything, including retiring chairs, reports, user and permission management, and QR token rotation.
+- **`physiotherapist`** (פיזיותרפיסט/ית): views every screen except reports, including patient names. Can add/edit chairs, assign and return, move chairs to "בתיקון" and back to "תקין", print QR and name labels, add/edit/move patients, create chair requests. **Cannot** retire a chair, view reports, manage chair requests, or manage users.
+- **`physio_manager`** (מנהל/ת פיזיותרפיה): everything, including retiring chairs, reports, user and permission management, QR token rotation, and handling all chair requests (הוזמן / סופק / בוטל).
 - **`management`** (הנהלה): **read-only** on everything (chairs, departments, assignments incl. patient names, dashboard, quantities, reports). No change to chairs, assignments or inventory. The **only** allowed action is user and permission management.
 - No technician or storekeeper role: physiotherapists do the repairs and update repair status themselves.
 - **Enforced on the server** (every endpoint), not only in the UI. In the UI, a forbidden action is hidden or shown disabled with a short Hebrew explanation.
 - **Audit log**: every user/permission change records who, which user, what changed (before/after) and when. Other data changes are audited too.
+- **Sessions of others**: user management has "ניתוק מכל המכשירים" per user (revokes all their sessions); every user has "יציאה מכל המכשירים" in the top-bar menu. Both are audited (2d).
 - **Bootstrap**: the first user is a `physio_manager` (one-time setup/seed, no hard-coded password in Git), who then adds the other users.
 
 ## Conventions
@@ -132,16 +134,16 @@ Three roles, one per user. They replace the draft list in early spec versions (A
   - [x] Domain revision before 2b (approved): real departments + 3 storage rooms, location derived from assignment, merged model catalog, seat-size catalog, chair titles, simplified list/filters, dashboard per department + per storage room. Applied to shared types/rules/schemas, demo data, mock API, screens and tests.
   - [x] 2b – Prisma schema + first migration (`apps/api/prisma`), seed (`npm run db:seed`), DB integration tests (`npm run test:db`, test DB `galgalook_test`).
   - [x] 2c – Login: access token (JWT HS256, 15 min, memory only) + rotating refresh token (12 h session; httpOnly SameSite=Strict cookie on web, body for native), argon2id, 5 wrong passwords → 5-min lock, per-IP login rate limit, `npm run setup:first-admin`, forced password change, login/change-password screens, user panel (name, role, change password, logout). Audit: login, failed login, lock, logout, password change, refresh-token reuse, first-admin bootstrap.
-  - [ ] 2d – Server RBAC per spec matrix, user management screen (no delete; can't change/deactivate self; ≥1 active physio_manager always), user audit log tab.
+  - [ ] 2d – Server RBAC per spec matrix, user management screen (no delete; can't change/deactivate self; ≥1 active physio_manager always), user audit log tab, **"ניתוק מכל המכשירים" per user** in user management and **"יציאה מכל המכשירים"** in the top-bar user menu (both audited).
   - [ ] 2e – Chairs API (smart search, filters, paging, retire = manager only, dashboard) + HTTP `GalgaLookApi`; shared Zod validation on server.
-  - [ ] 2f – Departments, locations, patients API + simple screens; patient search in the chair list.
+  - [ ] 2f – Departments, locations, patients API + screens; patient search in the chair list. **Patients**: replace `display_name` with `first_name` + `last_name` (migration keeps existing rows: split demo names), display "שם משפחה שם פרטי" everywhere (titles, lists, search); add/edit (internal ID, first name, last name, department, active); move between departments (chair follows; location event + audit); physiotherapist + physio manager edit, management view-only.
   - [ ] 2g – Per-role tests (API + e2e against `galgalook_test`), docs, commit suggestion.
   - Approved assumptions: username login (no email), management may appoint physio managers, session 12 h (14 days sliding with "זכור אותי"), password ≥ 10 chars, audit all changes (patient read-audit deferred to Phase 6). Dev demo users' password comes from local `.env`; seed refuses production.
   - User decisions (2026-11-24): usernames may contain **Hebrew and English** letters (plus digits, `.`, `-`, `_`), case-insensitive; **no inactivity logout** (session ends after 12 h, or 14 days after the last use with "זכור אותי", or on logout); after **5 wrong passwords → 5-minute wait**; the real **accessories catalog starts empty** (the 7 accessory names are demo-only).
-- [ ] Phase 3 – QR tokens, phone scanning, A4 6-label PDF (label shows "גלגלוק" + chair code; opened from a chair or from list multi-select)
-- [ ] Phase 4 – Assignments, returns, maintenance
-- [ ] Phase 5 – Orders, receiving, unmet requests
-- [ ] Phase 6 – Analytics, stocktake, exports, hardening
+- [ ] Phase 3 – QR tokens, phone scanning, A4 6-label PDF (label shows "גלגלוק" + chair code; opened from a chair or from list multi-select). **Patient name labels**: PDF with 2 labels per A4 page (half page each): logo + nursing-home name + department at the top, large "שם משפחה שם פרטי" below; no medical info, no ID number; from one patient or a multi-selection; logo + institution name from settings (final design from a sample the user will provide); physiotherapist + physio manager.
+- [ ] Phase 4 – Assignments, returns, maintenance. After assign / replace chair / patient department move: offer "הדפסת מדבקת שם חדשה"; on return to storage: remind to remove the old name label. **Chair requests (waiting list)**: physiotherapist creates "בקשה לכיסא" (patient, model, size, urgency, note); physio manager sees all, grouped by model + size, marks הוזמן / סופק / בוטל. **In-app notifications** (bell + counter): when a matching chair becomes available, notify the requester and the physio manager(s); never auto-assign. Replaces `wheelchair_requests`. Open questions for Phase 4: urgency levels, whether physiotherapists see all requests, whether requesters can cancel.
+- [ ] Phase 5 – Orders, receiving. Chair requests continue: "הוזמן" links to an order; receiving a matching chair into storage notifies requester + physio manager.
+- [ ] Phase 6 – Analytics, stocktake, exports, hardening. Reports include open chair requests per model and size. Later (after HTTPS deployment): push notifications to phones.
 - [ ] Phase 7 – Store apps via Capacitor (only on explicit request)
 
 ### Open items noted in Phase 1

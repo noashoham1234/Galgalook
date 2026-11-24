@@ -42,10 +42,14 @@ These three roles **replace** the earlier draft list (Administrator, Physiothera
 | Add / edit chairs | ✅ | ✅ | ❌ |
 | Assign chairs and return them | ✅ | ✅ | ❌ |
 | Move a chair to "בתיקון" (in repair) and back to "תקין" (ready) | ✅ | ✅ | ❌ |
-| Print QR labels | ✅ | ✅ | ❌ |
+| Print QR labels and patient name labels | ✅ | ✅ | ❌ |
+| Add / edit patients and move them between departments | ✅ | ✅ | ❌ |
+| Create a chair request (waiting list) | ✅ | ✅ | ❌ |
+| See all chair requests and mark them "הוזמן" / "סופק" / "בוטל" | ❌ (own requests) | ✅ | ✅ view only |
 | Retire a chair ("הוצא משימוש") | ❌ | ✅ | ❌ |
 | Any other change to chairs, assignments or inventory (orders, receiving, stocktake, locations) | ✅ except retiring | ✅ | ❌ |
-| Manage users and permissions | ❌ | ✅ | ✅ (the only action allowed to management) |
+| Manage users and permissions (incl. "ניתוק מכל המכשירים" for a user) | ❌ | ✅ | ✅ (the only action allowed to management) |
+| Log out of all my own devices ("יציאה מכל המכשירים") | ✅ | ✅ | ✅ |
 
 Rules:
 - **Permissions are enforced on the server** for every endpoint, not only in the UI. In the UI, an action the user is not allowed to perform is either hidden or shown disabled (grey) with a short Hebrew explanation.
@@ -54,7 +58,7 @@ Rules:
 - **Bootstrap:** the first user in the system is a physio manager (created by a one-time setup step or seed, never with a hard-coded password in Git). That user adds all other users.
 
 ### Patient data source
-The integration with the institution's existing patient system is undecided. For the MVP provide minimal manual patient records with internal patient ID, display name, department, active/inactive status. Isolate patient import/sync behind a service interface for future API/CSV integration. Do not invent or store unnecessary medical information.
+The integration with the institution's existing patient system is undecided. For the MVP provide minimal manual patient records with internal patient ID, **first name and last name (two separate fields)**, department, active/inactive status. Everywhere in the system a patient's name is shown as **"שם משפחה שם פרטי"** (last name, then first name). Isolate patient import/sync behind a service interface for future API/CSV integration. Do not invent or store unnecessary medical information.
 
 ## Functional modules and requirements
 
@@ -88,6 +92,15 @@ The integration with the institution's existing patient system is undecided. For
 - Test uniqueness of QR links, PDF page counts, label placement and scan readability. Include instructions for placing durable stickers on a non-removable part of the wheelchair frame.
 - If a label is compromised, a physio manager can rotate the QR token and invalidate the old link.
 
+#### Patient name labels (Phase 3, together with the QR labels)
+- A printable PDF with **2 labels per A4 page** (each label is half a page).
+- Each label: at the top the **logo and the name of the nursing home**, and the **department name**; below, in large letters, the **patient's name as "שם משפחה שם פרטי"**.
+- Only the name, the department and the logo – **no medical information and no ID number**.
+- Print for a single patient or for a multi-selection of patients.
+- The logo and the institution name come from the **settings** (not from code). The final layout will follow a sample the user will provide.
+- Permission: like QR labels (physiotherapist and physio manager).
+- The name label is stuck **on the chair itself**. Therefore after assigning a chair, replacing a chair, or moving a patient to another department, the system offers **"הדפסת מדבקת שם חדשה"**; when a chair is returned to storage, it reminds the user to **remove the old name label**.
+
 ### 3. Departments, storage, locations
 - The institution has **10 departments**: אודם, אחלמה, לשם, ברקת, יהלום, תרשיש, ספיר, ענבר, טופז, שוהם. **Every department is also a location.**
 - There are exactly **3 storage rooms**: מחסן פיזיותרפיה, מחסן מבואה, מחסן קומת כניסה. These 13 are the only locations (type department or storage). There is no maintenance-room or therapy-room location.
@@ -100,7 +113,10 @@ The integration with the institution's existing patient system is undecided. For
 - Location filter: one "מיקום" filter listing the 10 departments and 3 storage rooms. A department shows the chairs of that department's patients; a storage room shows the unassigned chairs kept there.
 
 ### 4. Patients and assignments
-- Patients have an internal ID, display name, department, status. Patient records may later sync from another system.
+- Patients have an internal ID, first name, last name, department and status (active / inactive). Patient records may later sync from another system.
+- **Patient management (Phase 2f)**: add and edit a patient (internal ID, first name, last name, department, active/inactive). Physiotherapists and physio managers may add, edit and move patients; management is view-only.
+- **Moving a patient to another department**: the assigned chair moves with the patient automatically (its location is derived from the assignment – no separate chair update). The move is recorded in the movement history of the chair (department → department) and in the audit log.
+- A patient's name is always displayed as "שם משפחה שם פרטי".
 - A wheelchair can have at most one active patient assignment at a time. Default: one primary active wheelchair per patient; make exceptions an explicit future policy, not silent behavior.
 - Assignment flow: select patient and chair -> verify availability and maintenance state -> show current assignments and warnings -> authorized user confirms -> persist transaction atomically -> log event.
 - Support unassign, return to storage, replace chair, and view assignment history.
@@ -119,12 +135,21 @@ The integration with the institution's existing patient system is undecided. For
 - Support manual entry and future automatic supplier imports via API/CSV **only when an actual integration is available**; build a clean import interface and a CSV example, but do not fabricate working supplier APIs.
 - Receiving N physical chairs creates N unique asset records, each with its own chair code and QR label, with an optional batch-print workflow.
 - Support partial deliveries, duplicates/idempotency checks, corrections and audit history.
-- Track unfulfilled wheelchair requests separately from purchase orders to measure unmet demand.
+- Chair requests (waiting list, see module 6a) continue here: when an ordered chair is received into storage, the matching requests are notified.
+
+### 6a. Chair requests (waiting list) and in-app notifications (Phase 4, continued in Phase 5)
+This replaces and extends the earlier "unfulfilled wheelchair requests / unmet demand" idea.
+- A physiotherapist who finds no suitable available chair creates a **"בקשה לכיסא"**: patient, model, seat size, urgency, note.
+- The request reaches the physio manager and enters a **waiting list grouped by model and seat size**. The physio manager sees all requests and can mark them **"הוזמן"** (ordered), **"סופק"** (supplied) or **"בוטל"** (cancelled). A new request is open until then.
+- **In-app notifications** (a bell icon with a counter in the top bar): when a chair of the matching model and size becomes available (Phase 4: returned as fine, or repaired) or is received into storage after an order (Phase 5), the physiotherapist who asked and the physio manager(s) get a notification. **The chair is never assigned automatically** – assignment is always manual.
+- Reports (Phase 6) show how many requests are open for each model and size.
+- **Push notifications to phones**: only later, after deployment with HTTPS.
+- To decide in Phase 4: the urgency levels, whether physiotherapists see all requests or only their own, and whether the requester can cancel their own request.
 
 ### 7. Dashboard, analytics and reports
-- Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned-and-ready; chairs in repair, including assigned ones, and retired chairs are not counted), then available, assigned (and ready), in repair (with "of which X are assigned to patients"), retired, recent moves, pending orders and unmet requests.
+- Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned-and-ready; chairs in repair, including assigned ones, and retired chairs are not counted), then available, assigned (and ready), in repair (with "of which X are assigned to patients"), retired, recent moves, pending orders and open chair requests.
 - One chart: number of chairs per department (chairs assigned to that department's patients, including those in repair). Plus the number of chairs in each storage room (unassigned, including those in repair).
-- Reports by department, storage room, model, seat size, age, maintenance state, orders over time, and unmet demand.
+- Reports by department, storage room, model, seat size, age, maintenance state, orders over time, and open chair requests per model and seat size.
 - Date-range filters, clear definitions, export to CSV and optionally Excel.
 - Charts must use real stored data in integrated phases; mock data must be clearly labeled in UI during Phase 1.
 
@@ -144,12 +169,14 @@ The integration with the institution's existing patient system is undecided. For
 ## Data model (initial proposal)
 Use PostgreSQL with Prisma. Propose tables and relationships for:
 - users (with a single `role`: physiotherapist | physio_manager | management), departments, locations (type department | storage; each department has exactly one location)
-- patients, patient_requirement_profiles
+- patients (internal_id, first_name, last_name, department, active), patient_requirement_profiles
 - wheelchair_models (the 'דגם' catalog: name, sort order, active), seat_sizes (width_cm, depth_cm, active), wheelchairs (model, seat size, storage location – null while assigned –, optional manufacturer/serial number/acquisition date/footrest/armrest), accessory_types, wheelchair_accessories
 - assignments, location_events
 - maintenance_records
 - suppliers, orders, order_items, receiving_batches
-- wheelchair_requests
+- chair_requests (patient, model, seat size, urgency, note, status open / ordered / supplied / cancelled, requested by, handled by, timestamps) – replaces wheelchair_requests
+- notifications (user, kind, link to the request / chair, created_at, read_at)
+- settings (institution name and logo for name labels, session lengths, …)
 - audit_logs
 
 Key constraints:
@@ -207,24 +234,28 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - **Stop after Phase 1 for review; do not claim backend persistence or working QR/PDF yet.**
 
 ### Phase 2 — Database, auth and core inventory
-- Implement database schema, migrations, auth and server-enforced RBAC with the three final roles (physiotherapist, physio_manager, management – see "Users and permissions"), user management screen (physio_manager and management only), first-user bootstrap as physio_manager, CRUD for chairs/departments/locations/patients, server-side search and audit logs (including every user/permission change).
+- Implement database schema, migrations, auth and server-enforced RBAC with the three final roles (physiotherapist, physio_manager, management – see "Users and permissions"), user management screen (physio_manager and management only, including "ניתוק מכל המכשירים" per user; every user can also "יציאה מכל המכשירים" from the top-bar menu), first-user bootstrap as physio_manager, CRUD for chairs/departments/locations/patients (patients: first + last name, moving between departments – see module 4), server-side search and audit logs (including every user/permission change).
 - Replace mock data with seeded test data through real APIs.
 - Acceptance: reload retains data, invalid inputs are rejected, permissions are enforced.
 
 ### Phase 3 — QR scanning and label PDFs
 - Generate unique tokens and actual QR links; build phone scanning and 6-label A4 PDF printing.
+- Patient name labels: 2 per A4 page, from a single patient or a multi-selection; logo and institution name from the settings (see module 2).
 - Acceptance: six different chairs yield six distinct scannable codes; reprint retains identity; unauthorized scans do not expose patient details; multiple pages print correctly.
 
 ### Phase 4 — Assignments, returns, maintenance
 - Transaction-safe assignment and return flows (return = choose storage room + 'הכיסא תקין' / 'צריך תיקון'), mobile-friendly selection, drag-and-drop with confirmation and maintenance (repair records; repair never ends an assignment).
+- After assigning / replacing a chair: offer "הדפסת מדבקת שם חדשה"; on return to storage: remind to remove the old name label.
+- Chair requests (waiting list) and in-app notifications (bell with counter) when a matching chair becomes available (module 6a).
 - Acceptance: no double assignment; faulty chairs cannot be assigned; history remains intact.
 
 ### Phase 5 — Orders, receiving and requests
-- Manual purchase orders, receiving with automatic chair IDs/labels, CSV import interface and unmet-demand requests.
+- Manual purchase orders, receiving with automatic chair IDs/labels and CSV import interface. Chair requests continue: "הוזמן" links to an order, and receiving a matching chair notifies the requester and the physio manager (module 6a).
 - Acceptance: partial receipts and duplicate imports do not create duplicate chairs.
 
 ### Phase 6 — Analytics, audits, hardening
-- Accurate dashboard, stocktake sessions, reports, exports, tests, accessibility review and deployment documentation.
+- Accurate dashboard, stocktake sessions, reports (incl. open chair requests per model and size), exports, tests, accessibility review and deployment documentation.
+- Later, after deployment with HTTPS: push notifications to phones for chair requests.
 - Acceptance: report totals reconcile with stored records and are scoped to user permissions.
 
 ### Phase 7 (future, only on my request) — Store apps
