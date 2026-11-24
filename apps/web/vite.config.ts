@@ -81,7 +81,13 @@ export default defineConfig({
     // server forwards those calls to the API. So a phone needs only one address,
     // and login cookies (Phase 2c) stay on the same site.
     proxy: {
-      '/api': { target: API_TARGET },
+      '/api': { target: API_TARGET, xfwd: true },
+    },
+  },
+  // `npm run preview` (and the browser tests) use the same forwarding.
+  preview: {
+    proxy: {
+      '/api': { target: API_TARGET, xfwd: true },
     },
   },
   test: {

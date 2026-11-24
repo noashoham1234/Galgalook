@@ -1,20 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './env.ts';
 
+const valid = {
+  DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+  JWT_ACCESS_SECRET: 'x'.repeat(48),
+};
+
 describe('parseConfig', () => {
-  it('accepts a valid configuration and defaults the port', () => {
-    expect(parseConfig({ DATABASE_URL: 'postgresql://u:p@localhost:5432/db' })).toEqual({
+  it('accepts a valid configuration and applies safe defaults', () => {
+    expect(parseConfig(valid)).toEqual({
       databaseUrl: 'postgresql://u:p@localhost:5432/db',
       port: 3000,
       host: '127.0.0.1',
+      jwtAccessSecret: 'x'.repeat(48),
+      cookieSecure: false,
+      loginRateLimit: 30,
     });
   });
 
-  it('explains how to fix a missing database URL', () => {
-    expect(() => parseConfig({})).toThrow(/DATABASE_URL[\s\S]*npm run setup:env/);
+  it('explains how to fix a missing database URL or secret', () => {
+    expect(() => parseConfig({})).toThrow(/DATABASE_URL[\s\S]*JWT_ACCESS_SECRET[\s\S]*npm run setup:env/);
   });
 
-  it('rejects an invalid port', () => {
-    expect(() => parseConfig({ DATABASE_URL: 'postgresql://x', API_PORT: 'abc' })).toThrow(/API_PORT/);
+  it('rejects a short secret and an invalid port', () => {
+    expect(() => parseConfig({ ...valid, JWT_ACCESS_SECRET: 'short' })).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() => parseConfig({ ...valid, API_PORT: 'abc' })).toThrow(/API_PORT/);
+  });
+
+  it('requires secure cookies in production', () => {
+    expect(() => parseConfig({ ...valid, NODE_ENV: 'production' })).toThrow(/COOKIE_SECURE/);
+    expect(parseConfig({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'true' }).cookieSecure).toBe(true);
   });
 });

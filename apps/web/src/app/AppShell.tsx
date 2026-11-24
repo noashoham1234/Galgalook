@@ -1,4 +1,4 @@
-import { Menu, UserCircle2 } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigation } from 'react-router';
 import { DemoBadge } from '../components/DemoBadge.tsx';
@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
 import { APP_NAME_HE } from '../config.ts';
 import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
+import { HeaderUser, UserPanel } from './UserPanel.tsx';
 
 function Logo({ className = '' }: { className?: string }) {
   return <img src="/icons/favicon.svg" alt="" aria-hidden="true" className={`size-9 rounded-lg ${className}`} />;
@@ -62,6 +63,7 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
+      <UserPanel onNavigate={onNavigate} />
     </>
   );
 }
@@ -140,10 +142,7 @@ export function AppShell() {
           </div>
           <div className="ms-auto flex items-center gap-3">
             <DemoBadge />
-            <span className="hidden items-center gap-2 text-sm text-navy-700 sm:flex">
-              <UserCircle2 aria-hidden="true" className="size-6 text-navy-400" />
-              משתמש/ת הדגמה
-            </span>
+            <HeaderUser />
           </div>
         </header>
 

@@ -1,0 +1,34 @@
+/**
+ * Prepares the TEST database for the browser tests (npm run test:e2e):
+ * empties it, adds the catalogs and creates the test users.
+ * Refuses any database whose name does not end with "_test".
+ *
+ * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users).
+ */
+import { hashPassword } from '../src/auth/password.ts';
+import { createPrismaClient } from '../src/prisma/create-client.ts';
+import { seedCatalogs } from '../src/seed/seed.ts';
+import { assertTestDatabase, clearTestDatabase } from '../test/db.ts';
+
+const url = process.env.DATABASE_URL;
+const password = process.env.E2E_PASSWORD;
+if (!url || !password) throw new Error('DATABASE_URL and E2E_PASSWORD are required');
+assertTestDatabase(url);
+
+const prisma = createPrismaClient(url);
+try {
+  await clearTestDatabase(prisma, url);
+  await seedCatalogs(prisma);
+  const passwordHash = await hashPassword(password);
+  await prisma.user.createMany({
+    data: [
+      { username: 'e2e.admin', fullName: 'מנהלת בדיקות', role: 'physio_manager', passwordHash },
+      // One user with a temporary password per browser project (tests run in parallel).
+      { username: 'e2e.temp.desktop', fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
+      { username: 'e2e.temp.phone', fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },
+    ],
+  });
+  console.log('E2E test database ready');
+} finally {
+  await prisma.$disconnect();
+}

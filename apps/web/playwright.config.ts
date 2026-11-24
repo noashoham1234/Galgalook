@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-
-const PORT = 4173;
+import { E2E_API_PORT, ROOT_DIR, testDatabaseUrl, WEB_PORT } from './e2e/env.ts';
 
 export default defineConfig({
   testDir: './e2e',
+  testMatch: '**/*.spec.ts',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: true,
   // Keep the load modest so tests are stable on ordinary office PCs.
   workers: 2,
@@ -12,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://localhost:${WEB_PORT}`,
     locale: 'he-IL',
     trace: 'retain-on-failure',
   },
@@ -20,11 +21,24 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },
   ],
-  webServer: {
-    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
-    // The production build can take a few minutes on Windows.
-    timeout: 600_000,
-  },
+  webServer: [
+    {
+      // The API on the TEST database (never the development data).
+      command: 'npm run build:api && node apps/api/dist/main.js',
+      cwd: ROOT_DIR,
+      url: `http://127.0.0.1:${E2E_API_PORT}/api/v1/health`,
+      env: { DATABASE_URL: testDatabaseUrl(), API_PORT: String(E2E_API_PORT), LOGIN_RATE_LIMIT: '1000' },
+      reuseExistingServer: false,
+      timeout: 300_000,
+    },
+    {
+      // The production build of the web app; /api is forwarded to the test API.
+      command: `npm run build && npm run preview -- --port ${WEB_PORT} --strictPort`,
+      url: `http://localhost:${WEB_PORT}`,
+      env: { API_PORT: String(E2E_API_PORT) },
+      reuseExistingServer: false,
+      // The production build can take a few minutes on Windows.
+      timeout: 600_000,
+    },
+  ],
 });

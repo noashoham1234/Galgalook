@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setAuthStateForTests } from '../auth/session.ts';
 import { AppShell } from './AppShell.tsx';
 
 function renderShell(path = '/') {
@@ -21,7 +22,21 @@ function renderShell(path = '/') {
   return render(<RouterProvider router={router} />);
 }
 
+const manager = { id: 'u1', username: 'dana', fullName: 'דנה הדגמה', role: 'physio_manager', mustChangePassword: false } as const;
+
 describe('AppShell', () => {
+  afterEach(() => setAuthStateForTests({ status: 'loading' }));
+
+  it('shows the logged-in user with role, and account actions', () => {
+    setAuthStateForTests({ status: 'authenticated', user: manager });
+    renderShell();
+    expect(screen.getAllByText('דנה הדגמה').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/מנהל\/ת פיזיותרפיה/).length).toBeGreaterThan(0);
+    const account = screen.getByRole('region', { name: 'החשבון שלי' });
+    expect(within(account).getByRole('link', { name: 'החלפת סיסמה' })).toHaveAttribute('href', '/change-password');
+    expect(within(account).getByRole('button', { name: 'יציאה' })).toBeInTheDocument();
+  });
+
   it('shows the Hebrew app name and the demo-data badge', () => {
     renderShell();
     expect(screen.getAllByText('גלגלוק').length).toBeGreaterThan(0);

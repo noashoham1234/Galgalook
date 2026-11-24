@@ -2,9 +2,9 @@
 
 Hebrew-first wheelchair inventory and assignment system for a single nursing home with multiple departments and storage rooms. One web application that staff use on Windows desktops and install on phones as a PWA.
 
-> **Current status: Phase 2a – API and database infrastructure.**
-> The API runs and connects to PostgreSQL, but the screens still use fictional in-browser demo data
-> (changes disappear on refresh). There is no login, QR scanning or PDF printing yet.
+> **Current status: Phase 2c – login.**
+> The app requires a login (users are stored in PostgreSQL). The inventory screens still use fictional
+> in-browser demo data (changes disappear on refresh) until Phase 2e. No QR scanning or PDF printing yet.
 
 ## Requirements (Windows)
 
@@ -23,10 +23,12 @@ npm run setup:env
 npm run db:up
 npm run db:migrate
 npm run db:seed
+npm run setup:first-admin
 ```
 
 - `npm run setup:env` creates the local `.env` file with random database passwords. It is never committed to Git. Running it again only adds missing settings.
 - `npm run db:up` starts PostgreSQL in Docker and waits until it is ready (`Container galgalook-db-1 Healthy`). The container restarts automatically with Docker Desktop. Your data is kept in a Docker volume between restarts.
+- `npm run setup:first-admin` creates the first user (physio manager). It asks for a name, a username (Hebrew or English) and a password of at least 10 characters (not shown while typing). It works only once, while there are no users.
 - `npm run db:migrate` creates/updates the tables. `npm run db:seed` adds the starting catalogs and fictional demo data (safe to run again; it never deletes anything).
 
 To run the browser end-to-end tests, also install the Playwright test browser once:

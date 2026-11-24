@@ -1,4 +1,7 @@
 import type { RouteObject } from 'react-router';
+import { ChangePasswordPage } from '../auth/ChangePasswordPage.tsx';
+import { LoginPage } from '../auth/LoginPage.tsx';
+import { RequireAuth } from '../auth/RequireAuth.tsx';
 import { LoadingState } from '../components/States.tsx';
 import { ComingSoonPage } from '../pages/ComingSoonPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
@@ -16,9 +19,17 @@ const plannedPages: RouteObject[] = allNavItems
   .map((item) => ({ path: item.to.slice(1), element: <ComingSoonPage path={item.to} /> }));
 
 export const routes: RouteObject[] = [
+  // Open without login.
+  { path: '/login', element: <LoginPage /> },
+  // Needs a login, but not the full app (also used for a forced password change).
+  { path: '/change-password', element: <ChangePasswordPage /> },
   {
     path: '/',
-    element: <AppShell />,
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
     hydrateFallbackElement: <LoadingState />,
     children: [
       { index: true, lazy: dashboard },
@@ -30,10 +41,6 @@ export const routes: RouteObject[] = [
       {
         path: 'c/:token',
         element: <ComingSoonPage title="פתיחת כיסא מסריקה" phase={3} description="קישור מסריקת מדבקת QR" />,
-      },
-      {
-        path: 'login',
-        element: <ComingSoonPage title="התחברות" phase={2} description="כניסה למערכת עם שם משתמש וסיסמה" />,
       },
       ...plannedPages,
       { path: '*', element: <NotFoundPage /> },

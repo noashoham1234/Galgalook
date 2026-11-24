@@ -84,6 +84,7 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 |---|---|
 | `npm install` | install dependencies |
 | `npm run setup:env` | create/complete the root `.env` with random secrets (safe to re-run) |
+| `npm run setup:first-admin` | create the first user (physio manager); only when there are no users |
 | `npm run db:up` / `npm run db:stop` | start (and wait for) / stop PostgreSQL in Docker |
 | `npm run db:migrate` | apply pending migrations to the dev DB (`prisma migrate deploy`; never deletes data) |
 | `npm run db:seed` | add missing catalogs + (dev, empty DB only) fictional demo data; safe to re-run |
@@ -92,7 +93,7 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 | `npm run dev:phone` | like `dev`, but the web server is opened to the local network (`vite --host`) and prints the Wi-Fi address for a phone (`apps/web/scripts/lanAddress.ts`) |
 | `npm run build:api` | compile the API to `apps/api/dist` |
 | `npm run check` | lint + typecheck + unit tests + DB tests (`test:db`, needs Docker) |
-| `npm run test:e2e` | Playwright smoke tests (desktop + phone); builds and serves on port 4173 |
+| `npm run test:e2e` | Playwright tests (desktop + phone): builds, serves on 4173 + a test API on 3101 (test DB); needs Docker |
 | `npm run build` / `npm run preview` | production build / serve the build (PWA works here) |
 | `npm run icons` | regenerate PWA icons from the SVG |
 
@@ -107,13 +108,25 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 - **Scripts run TS directly** with Node type stripping (`node scripts/x.ts`, Node ≥ 22.18), importing `src/` files that have no decorators. The API server itself is compiled by `tsc` (decorator metadata).
 - **Tests**: `npm run test` = unit tests (no DB). `npm run test:db` = Vitest against `galgalook_test` (`apps/api/vitest.db.config.ts`): global setup runs `prisma migrate deploy` there; each file truncates tables via `clearTestDatabase`, which refuses any DB whose name does not end with `_test`. `npm run check` includes `test:db`, so **Docker must be running** for `check`.
 
+## Authentication (Phase 2c)
+- **Server** (`apps/api/src/auth`): global `AuthGuard` – every endpoint needs `Authorization: Bearer <access token>` unless `@Public()` (health, login, refresh, logout). The guard also loads the session + user from the DB on every request (logout, deactivation, expiry and role changes apply immediately; `request.auth` = `AuthContext`). Users with `must_change_password` may only call endpoints marked `@AllowPendingPasswordChange()` (me, change-password).
+- Endpoints: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password`. Every request must send `x-galgalook-client: web|native` (also the CSRF defence for the cookie endpoints). Web: refresh token in cookie `galgalook_rt` (httpOnly, SameSite=Strict, Path=/api/v1/auth, Secure when `COOKIE_SECURE=true` – required in production). Native: refresh token in the JSON body.
+- Refresh tokens rotate on every use; only SHA-256 hashes are stored (`refresh_tokens`). Re-use of an exchanged token within 30 s (parallel tabs) gets a new token; later re-use revokes the whole session (`auth.refresh_token_reuse`). Password change revokes the user's other sessions.
+- Lockout: 5 wrong passwords → `locked_until` = now + 5 min (`users.failed_login_count`). Plus an in-memory per-IP limit (`LOGIN_RATE_LIMIT`, default 30 / 5 min). Express `trust proxy` = loopback; the Vite proxy sends X-Forwarded-For (`xfwd`).
+- Same message for unknown user and wrong password; a dummy argon2 verify keeps timing equal. Deactivated users get "המשתמש הושבת" only after a correct password.
+- Usernames are normalized (`normalizeUsername`: NFC, trim, lower-case) everywhere; DB also has a unique index on `lower(username)`.
+- **First user**: `npm run setup:first-admin` (`apps/api/scripts/first-admin.ts`) asks name, username and a hidden password; works only while the `users` table is empty (advisory lock + count in one transaction); audit `user.bootstrap`.
+- **Web** (`apps/web/src/auth`): `session.ts` store (access token in memory only; `restoreSession()` from `main.tsx` calls `/auth/refresh` once; `authedRequest()` renews once on 401, otherwise state → anonymous/expired). Refresh calls are de-duplicated. `RequireAuth` wraps the app shell; `/login` and `/change-password` are outside it. `adapters/refreshTokenStore.ts` is the seam for native secure storage. `safeNextPath` only allows in-app redirects.
+- Scripts and files imported by scripts must stay decorator-free (`audit/write-audit.ts`, `auth/auth-user.ts`, `auth/first-admin.ts`, `auth/password.ts`).
+- **Browser tests**: Playwright starts a second API on port 3101 against `galgalook_test` and the preview server proxies `/api` to it. Global setup migrates the test DB and runs `apps/api/scripts/e2e-setup.ts` (catalogs + users `e2e.admin`, `e2e.temp.desktop`, `e2e.temp.phone`; test-only password in `apps/web/e2e/env.ts`). Tests log in with `loginViaApi(page)`. Docker must be running.
+
 ## Phase status
 - [x] **Phase 1 – Foundation & clickable UI** (frontend only, mock data). Review rounds applied (statuses, chair code wording, sort wording, smart search, simplified filters with tags, multi-select). Approved and committed.
 - [ ] Phase 2 – Database, auth/RBAC with the 3 final roles + user management + audit log, core inventory API (NestJS + Prisma + PostgreSQL). Approved plan, sub-phases (user reviews after each):
   - [x] 2a – Infrastructure: Docker PostgreSQL, NestJS skeleton, Prisma connection, `/api/v1/health`, `setup:env`, combined `npm run dev`.
   - [x] Domain revision before 2b (approved): real departments + 3 storage rooms, location derived from assignment, merged model catalog, seat-size catalog, chair titles, simplified list/filters, dashboard per department + per storage room. Applied to shared types/rules/schemas, demo data, mock API, screens and tests.
   - [x] 2b – Prisma schema + first migration (`apps/api/prisma`), seed (`npm run db:seed`), DB integration tests (`npm run test:db`, test DB `galgalook_test`).
-  - [ ] 2c – Auth: access token (15 min, memory) + rotating refresh token (12 h; httpOnly cookie on web, secure storage in native later; stored hashed server-side, revocable), argon2id, login rate limit, `setup:first-admin` CLI (only when no users exist, hidden password prompt), forced password change, login/change-password screens.
+  - [x] 2c – Login: access token (JWT HS256, 15 min, memory only) + rotating refresh token (12 h session; httpOnly SameSite=Strict cookie on web, body for native), argon2id, 5 wrong passwords → 5-min lock, per-IP login rate limit, `npm run setup:first-admin`, forced password change, login/change-password screens, user panel (name, role, change password, logout). Audit: login, failed login, lock, logout, password change, refresh-token reuse, first-admin bootstrap.
   - [ ] 2d – Server RBAC per spec matrix, user management screen (no delete; can't change/deactivate self; ≥1 active physio_manager always), user audit log tab.
   - [ ] 2e – Chairs API (smart search, filters, paging, retire = manager only, dashboard) + HTTP `GalgaLookApi`; shared Zod validation on server.
   - [ ] 2f – Departments, locations, patients API + simple screens; patient search in the chair list.

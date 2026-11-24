@@ -1,0 +1,63 @@
+import { CLIENT_HEADER } from '@galgalook/shared';
+import { refreshTokenStore } from '../adapters/refreshTokenStore.ts';
+import { config } from '../config.ts';
+
+export interface FieldError {
+  path: string;
+  message: string;
+}
+
+/** An error answer from the API, with the Hebrew message to show. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly fieldErrors: FieldError[];
+
+  constructor(status: number, message: string, fieldErrors: FieldError[] = []) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export const NETWORK_ERROR_MESSAGE = 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
+const GENERIC_ERROR_MESSAGE = 'משהו השתבש. נסו שוב.';
+
+export interface RawRequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  body?: unknown;
+  accessToken?: string | null;
+}
+
+/**
+ * One HTTP call to the API (no login handling – see auth/session.ts).
+ * Always sends the client header, which the server requires (CSRF protection).
+ */
+export async function rawRequest<T>(path: string, options: RawRequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { [CLIENT_HEADER]: refreshTokenStore.kind, Accept: 'application/json' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.accessToken) headers.Authorization = `Bearer ${options.accessToken}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${config.apiBaseUrl}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      // Sends/receives the httpOnly refresh cookie (same site only).
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  }
+
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const body = (data ?? {}) as { message?: unknown; errors?: unknown };
+    const message = typeof body.message === 'string' ? body.message : GENERIC_ERROR_MESSAGE;
+    const errors = Array.isArray(body.errors) ? (body.errors as FieldError[]) : [];
+    throw new ApiError(response.status, message, errors);
+  }
+  return data as T;
+}

@@ -1,0 +1,29 @@
+import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
+import type { UserRole } from '@galgalook/shared';
+import type { Request } from 'express';
+
+/** The authenticated caller, attached to the request by AuthGuard. */
+export interface AuthContext {
+  userId: string;
+  sessionId: string;
+  /** Read from the database on every request, so role changes apply at once. */
+  role: UserRole;
+  mustChangePassword: boolean;
+}
+
+export type AuthedRequest = Request & { auth?: AuthContext };
+
+export const IS_PUBLIC = 'galgalook:isPublic';
+/** Endpoint open without login (health, login, refresh, logout). Everything else requires a login. */
+export const Public = () => SetMetadata(IS_PUBLIC, true);
+
+export const ALLOW_PENDING_PASSWORD = 'galgalook:allowPendingPassword';
+/** Endpoint usable before a temporary password was replaced (me, change-password). */
+export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD, true);
+
+/** Injects the AuthContext of the caller. */
+export const CurrentAuth = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthContext => {
+  const request = ctx.switchToHttp().getRequest<AuthedRequest>();
+  if (!request.auth) throw new Error('CurrentAuth used on a public endpoint');
+  return request.auth;
+});

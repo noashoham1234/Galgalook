@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { testDatabaseUrl } from './db.ts';
 
@@ -10,11 +11,12 @@ export default function setup(): void {
   const url = testDatabaseUrl();
   const apiDir = fileURLToPath(new URL('..', import.meta.url));
   try {
-    execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
+    // Run the Prisma CLI with Node directly (no shell).
+    const prismaCli = createRequire(import.meta.url).resolve('prisma/build/index.js');
+    execFileSync(process.execPath, [prismaCli, 'migrate', 'deploy'], {
       cwd: apiDir,
       env: { ...process.env, DATABASE_URL: url },
       stdio: 'pipe',
-      shell: process.platform === 'win32',
     });
   } catch (error) {
     const output = String((error as { stdout?: Buffer }).stdout ?? '') + String((error as { stderr?: Buffer }).stderr ?? '');

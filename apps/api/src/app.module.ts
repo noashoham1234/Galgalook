@@ -1,4 +1,5 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module.ts';
 import { APP_CONFIG, type AppConfig } from './config/env.ts';
 import { HealthController } from './health/health.controller.ts';
 import { PrismaModule } from './prisma/prisma.module.ts';
@@ -21,7 +22,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule],
       controllers: [HealthController],
     };
   }

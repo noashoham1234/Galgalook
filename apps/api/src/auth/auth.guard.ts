@@ -1,0 +1,53 @@
+import { ForbiddenException, Inject, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { UserRole } from '@galgalook/shared';
+import { APP_CONFIG, type AppConfig } from '../config/env.ts';
+import { PrismaService } from '../prisma/prisma.service.ts';
+import { AUTH_MESSAGES } from './auth.service.ts';
+import { ALLOW_PENDING_PASSWORD, IS_PUBLIC, type AuthedRequest } from './decorators.ts';
+import { verifyAccessToken } from './tokens.ts';
+
+export const PASSWORD_CHANGE_REQUIRED = 'יש להחליף את הסיסמה הזמנית לפני שממשיכים.';
+
+/**
+ * Global guard: every endpoint requires a valid access token unless marked @Public().
+ * Besides the token signature it checks the session and user in the database,
+ * so logout, deactivation and expiry take effect immediately.
+ */
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
+
+    const request = context.switchToHttp().getRequest<AuthedRequest>();
+    const header = request.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    const claims = token ? await verifyAccessToken(token, this.config.jwtAccessSecret) : null;
+    if (!claims) throw new UnauthorizedException(AUTH_MESSAGES.sessionEnded);
+
+    const session = await this.prisma.session.findUnique({ where: { id: claims.sessionId }, include: { user: true } });
+    const now = new Date();
+    if (!session || session.userId !== claims.userId || session.revokedAt || session.expiresAt <= now || !session.user.active) {
+      throw new UnauthorizedException(AUTH_MESSAGES.sessionEnded);
+    }
+
+    request.auth = {
+      userId: session.userId,
+      sessionId: session.id,
+      role: session.user.role as UserRole,
+      mustChangePassword: session.user.mustChangePassword,
+    };
+
+    if (request.auth.mustChangePassword && !this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_PASSWORD, targets)) {
+      throw new ForbiddenException(PASSWORD_CHANGE_REQUIRED);
+    }
+    return true;
+  }
+}

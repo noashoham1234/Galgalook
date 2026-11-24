@@ -2,20 +2,40 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  DATABASE_URL: z.string().startsWith('postgresql://', 'must be a postgresql:// connection string'),
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  /**
-   * Network interface to listen on. Default 127.0.0.1: only this computer can
-   * reach the API directly; browsers and phones go through the web dev server.
-   */
-  API_HOST: z.string().min(1).default('127.0.0.1'),
-});
+const booleanFlag = z
+  .enum(['true', 'false', '1', '0'])
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.string().optional(),
+    DATABASE_URL: z.string().startsWith('postgresql://', 'must be a postgresql:// connection string'),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    /**
+     * Network interface to listen on. Default 127.0.0.1: only this computer can
+     * reach the API directly; browsers and phones go through the web dev server.
+     */
+    API_HOST: z.string().min(1).default('127.0.0.1'),
+    /** Secret for signing access tokens (random, created by npm run setup:env). */
+    JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters (run npm run setup:env)'),
+    /** Send the refresh cookie only over HTTPS. Required in production. */
+    COOKIE_SECURE: booleanFlag,
+    /** Login attempts allowed per IP address per 5 minutes. */
+    LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
+    path: ['COOKIE_SECURE'],
+    message: 'must be true in production (HTTPS only)',
+  });
 
 export type AppConfig = {
   databaseUrl: string;
   port: number;
   host: string;
+  jwtAccessSecret: string;
+  cookieSecure: boolean;
+  loginRateLimit: number;
 };
 
 /** DI token for the validated configuration. */
@@ -30,7 +50,15 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
       `Invalid API configuration:\n${problems}\nCreate or complete the root .env file with: npm run setup:env`,
     );
   }
-  return { databaseUrl: result.data.DATABASE_URL, port: result.data.API_PORT, host: result.data.API_HOST };
+  const e = result.data;
+  return {
+    databaseUrl: e.DATABASE_URL,
+    port: e.API_PORT,
+    host: e.API_HOST,
+    jwtAccessSecret: e.JWT_ACCESS_SECRET,
+    cookieSecure: e.COOKIE_SECURE,
+    loginRateLimit: e.LOGIN_RATE_LIMIT,
+  };
 }
 
 /** Loads the repo-root .env (if present) into process.env, then validates it. */

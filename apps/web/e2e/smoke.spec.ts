@@ -1,4 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { loginViaApi } from './fixtures.ts';
+
+// The app is closed without a login (Phase 2c).
+test.beforeEach(async ({ page }) => {
+  await loginViaApi(page);
+});
 
 test('app loads in Hebrew RTL and the main inventory flow works', async ({ page }) => {
   await page.goto('/');

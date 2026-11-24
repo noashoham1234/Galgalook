@@ -3,6 +3,7 @@ import type {
   Condition,
   FootrestType,
   LocationType,
+  UserRole,
   WheelchairSortField,
   WheelchairStatus,
 } from '@galgalook/shared';
@@ -71,3 +72,9 @@ export const common = {
   years: (n: number) => (n === 1 ? 'שנה' : n === 0 ? 'פחות משנה' : `${n} שנים`),
   offline: 'אין חיבור לאינטרנט. הנתונים אינם מתעדכנים, ולא ניתן לשמור שינויים עד שהחיבור יחזור.',
 } as const;
+
+export const roleLabels: Record<UserRole, string> = {
+  physiotherapist: 'פיזיותרפיסט/ית',
+  physio_manager: 'מנהל/ת פיזיותרפיה',
+  management: 'הנהלה',
+};

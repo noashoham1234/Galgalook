@@ -62,18 +62,18 @@ model Department {
 /// A department location (exactly one per department) or a storage room.
 /// CHECK (SQL): department_id is set if and only if type = 'department'.
 model Location {
-  id            String        @id @default(uuid(7)) @db.Uuid
-  name          String        @unique
-  type          LocationType
-  departmentId  String?       @unique @map("department_id") @db.Uuid
-  department    Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  sortOrder     Int           @map("sort_order")
-  active        Boolean       @default(true)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  storedChairs  Wheelchair[]
-  eventsFrom    LocationEvent[] @relation("EventFrom")
-  eventsTo      LocationEvent[] @relation("EventTo")
+  id           String          @id @default(uuid(7)) @db.Uuid
+  name         String          @unique
+  type         LocationType
+  departmentId String?         @unique @map("department_id") @db.Uuid
+  department   Department?     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  sortOrder    Int             @map("sort_order")
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  storedChairs Wheelchair[]
+  eventsFrom   LocationEvent[] @relation("EventFrom")
+  eventsTo     LocationEvent[] @relation("EventTo")
 
   @@map("locations")
 }
@@ -196,6 +196,10 @@ model Assignment {
   patient      Patient    @relation(fields: [patientId], references: [id])
   startedAt    DateTime   @map("started_at") @db.Timestamptz(3)
   endedAt      DateTime?  @map("ended_at") @db.Timestamptz(3)
+  assignedById String?    @map("assigned_by_id") @db.Uuid
+  assignedBy   User?      @relation("AssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedById    String?    @map("ended_by_id") @db.Uuid
+  endedBy      User?      @relation("AssignmentEndedBy", fields: [endedById], references: [id], onDelete: Restrict)
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -215,9 +219,104 @@ model LocationEvent {
   toLocation     Location   @relation("EventTo", fields: [toLocationId], references: [id])
   at             DateTime   @db.Timestamptz(3)
   reason         String?
+  /// null for demo data and setup scripts.
+  actorId        String?    @map("actor_id") @db.Uuid
+  actor          User?      @relation("LocationEventActor", fields: [actorId], references: [id], onDelete: Restrict)
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([wheelchairId, at])
   @@index([at])
   @@map("location_events")
+}
+
+// ---------- Users, sessions, audit (Phase 2c) ----------
+
+enum UserRole {
+  physiotherapist
+  physio_manager
+  management
+}
+
+/// A staff user. Never deleted – deactivated with active = false.
+model User {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  /// Normalized: NFC, trimmed, lower-case. Hebrew or English letters, digits, . - _
+  username           String    @unique
+  fullName           String    @map("full_name")
+  role               UserRole
+  active             Boolean   @default(true)
+  /// argon2id hash. The password itself is never stored.
+  passwordHash       String    @map("password_hash")
+  /// Set when an administrator gave a temporary password.
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  passwordChangedAt  DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(3)
+  failedLoginCount   Int       @default(0) @map("failed_login_count")
+  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions           Session[]
+  auditAsActor       AuditLog[]      @relation("AuditActor")
+  auditAsTarget      AuditLog[]      @relation("AuditTargetUser")
+  assignmentsStarted Assignment[]    @relation("AssignmentAssignedBy")
+  assignmentsEnded   Assignment[]    @relation("AssignmentEndedBy")
+  locationEvents     LocationEvent[] @relation("LocationEventActor")
+
+  @@map("users")
+}
+
+/// One login. Ends at expires_at (12 h after login) or when revoked (logout,
+/// deactivation, password change, refresh-token reuse).
+model Session {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  expiresAt     DateTime       @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt    DateTime       @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  revokedAt     DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  revokeReason  String?        @map("revoke_reason")
+  /// Kind of client: web | native.
+  client        String
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Rotating refresh tokens of a session. Only a SHA-256 hash is stored.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  session   Session   @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  tokenHash String    @unique @map("token_hash")
+  /// When it was exchanged for a new token. Re-use after the grace period revokes the session.
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+/// Who did what, when. User and permission changes record before/after.
+model AuditLog {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  at           DateTime @default(now()) @db.Timestamptz(3)
+  /// null = the system or a setup script.
+  actorId      String?  @map("actor_id") @db.Uuid
+  actor        User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  /// e.g. "user.bootstrap", "auth.login", "auth.password_changed".
+  action       String
+  entityType   String   @map("entity_type")
+  entityId     String?  @map("entity_id")
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  targetUser   User?    @relation("AuditTargetUser", fields: [targetUserId], references: [id], onDelete: Restrict)
+  before       Json?
+  after        Json?
+
+  @@index([at])
+  @@index([targetUserId, at])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }

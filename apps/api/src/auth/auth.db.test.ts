@@ -1,0 +1,236 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createTestApp, createTestUser, TEST_PASSWORD } from '../../test/app.ts';
+import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
+import { createPrismaClient } from '../prisma/create-client.ts';
+import { REFRESH_COOKIE } from './auth.controller.ts';
+
+const url = testDatabaseUrl();
+const prisma = createPrismaClient(url);
+let app: NestExpressApplication;
+
+const web = { 'x-galgalook-client': 'web' };
+const native = { 'x-galgalook-client': 'native' };
+const api = () => request(app.getHttpServer());
+
+/** The refresh cookie value from a response, if set. */
+function refreshCookie(res: request.Response): string | undefined {
+  const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+  const line = cookies.find((c) => c.startsWith(`${REFRESH_COOKIE}=`));
+  const value = line?.split(';')[0]?.slice(REFRESH_COOKIE.length + 1);
+  return value || undefined;
+}
+
+const login = (username: string, password = TEST_PASSWORD, headers = web) =>
+  api().post('/api/v1/auth/login').set(headers).send({ username, password });
+
+beforeAll(async () => {
+  app = await createTestApp();
+});
+beforeEach(() => clearTestDatabase(prisma, url));
+afterAll(async () => {
+  await app.close();
+  await prisma.$disconnect();
+});
+
+describe('login', () => {
+  it('logs in, returns an access token and sets an httpOnly, SameSite=Strict refresh cookie', async () => {
+    await createTestUser(prisma, { username: 'דנה' });
+    const res = await login('  דנה ');
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ username: 'דנה', role: 'physiotherapist', mustChangePassword: false });
+    expect(res.body.accessToken).toEqual(expect.any(String));
+    expect(res.body.refreshToken).toBeUndefined();
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).join(';');
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Strict/i);
+    expect(cookie).toMatch(/Path=\/api\/v1\/auth/i);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.login' } })).toBe(1);
+  });
+
+  it('is case-insensitive for English usernames', async () => {
+    await createTestUser(prisma, { username: 'dana.levi' });
+    expect((await login('Dana.Levi')).status).toBe(200);
+  });
+
+  it('gives the same Hebrew message for a wrong password and an unknown user', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const wrong = await login('dana', 'wrong-password-1');
+    const unknown = await login('nobody', 'wrong-password-1');
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(wrong.body.message).toBe('שם המשתמש או הסיסמה שגויים');
+    expect(unknown.body.message).toBe(wrong.body.message);
+  });
+
+  it('requires the client header (CSRF protection) and validates the body in Hebrew', async () => {
+    expect((await api().post('/api/v1/auth/login').send({ username: 'a', password: 'b' })).status).toBe(400);
+    const empty = await api().post('/api/v1/auth/login').set(web).send({ username: '', password: '' });
+    expect(empty.status).toBe(400);
+    expect(empty.body.message).toBe('יש להזין שם משתמש');
+  });
+
+  it('locks the account for 5 minutes after 5 wrong passwords, even for the right password', async () => {
+    const user = await createTestUser(prisma, { username: 'dana' });
+    for (let i = 0; i < 4; i++) expect((await login('dana', 'wrong-password-1')).status).toBe(401);
+    const fifth = await login('dana', 'wrong-password-1');
+    expect(fifth.status).toBe(429);
+    expect(fifth.body.message).toContain('5 דקות');
+    expect((await login('dana')).status).toBe(429);
+
+    // After the wait, the right password works again.
+    await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+    expect((await login('dana')).status).toBe(200);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.locked' } })).toBe(1);
+  });
+
+  it('refuses a deactivated user with a clear message', async () => {
+    await createTestUser(prisma, { username: 'dana', active: false });
+    const res = await login('dana');
+    expect(res.status).toBe(403);
+    expect(res.body.message).toContain('הושבת');
+  });
+
+  it('limits login attempts per IP address', async () => {
+    const limited = await createTestApp({ LOGIN_RATE_LIMIT: '3' });
+    try {
+      for (let i = 0; i < 3; i++) {
+        await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'x', password: 'y' });
+      }
+      const blocked = await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'x', password: 'y' });
+      expect(blocked.status).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+});
+
+describe('protected endpoints and sessions', () => {
+  it('rejects requests without a valid token', async () => {
+    expect((await api().get('/api/v1/auth/me')).status).toBe(401);
+    expect((await api().get('/api/v1/auth/me').set('Authorization', 'Bearer forged.token.value')).status).toBe(401);
+    expect((await api().get('/api/v1/health')).status).toBe(200);
+  });
+
+  it('returns the current user for a valid token', async () => {
+    await createTestUser(prisma, { username: 'dana', role: 'physio_manager' });
+    const { body } = await login('dana');
+    const me = await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${body.accessToken}`);
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ username: 'dana', role: 'physio_manager' });
+    expect(me.body.passwordHash).toBeUndefined();
+  });
+
+  it('stops accepting the access token right after logout or deactivation', async () => {
+    const user = await createTestUser(prisma, { username: 'dana' });
+    const first = await login('dana');
+    const token = first.body.accessToken;
+    await api().post('/api/v1/auth/logout').set(web).set('Cookie', `${REFRESH_COOKIE}=${refreshCookie(first)}`).expect(204);
+    expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`)).status).toBe(401);
+
+    const second = await login('dana');
+    await prisma.user.update({ where: { id: user.id }, data: { active: false } });
+    expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${second.body.accessToken}`)).status).toBe(401);
+  });
+});
+
+describe('refresh tokens', () => {
+  it('rotates the refresh cookie on every refresh', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const first = refreshCookie(await login('dana'))!;
+    const res = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', `${REFRESH_COOKIE}=${first}`);
+    expect(res.status).toBe(200);
+    const second = refreshCookie(res)!;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    expect(res.body.user.username).toBe('dana');
+  });
+
+  it('tolerates a parallel reuse within the grace period, but revokes the session on later reuse', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const first = refreshCookie(await login('dana'))!;
+    const cookie = `${REFRESH_COOKIE}=${first}`;
+    expect((await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie)).status).toBe(200);
+    // Same token again immediately (e.g. two tabs): still fine.
+    const parallel = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie);
+    expect(parallel.status).toBe(200);
+
+    // Pretend the first use was a minute ago: reuse now means the token was copied.
+    await prisma.refreshToken.updateMany({ where: { usedAt: { not: null } }, data: { usedAt: new Date(Date.now() - 60_000) } });
+    expect((await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie)).status).toBe(401);
+    // The whole session is gone, including the newest token.
+    const newest = refreshCookie(parallel)!;
+    expect((await api().post('/api/v1/auth/refresh').set(web).set('Cookie', `${REFRESH_COOKIE}=${newest}`)).status).toBe(401);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.refresh_token_reuse' } })).toBe(1);
+  });
+
+  it('ends a session after 12 hours', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const cookie = `${REFRESH_COOKIE}=${refreshCookie(await login('dana'))}`;
+    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    const res = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie);
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe('החיבור הסתיים. יש להתחבר מחדש.');
+  });
+
+  it('native apps receive and send the refresh token in the body instead of a cookie', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const res = await login('dana', TEST_PASSWORD, native);
+    expect(res.body.refreshToken).toEqual(expect.any(String));
+    expect(refreshCookie(res)).toBeUndefined();
+    const refreshed = await api().post('/api/v1/auth/refresh').set(native).send({ refreshToken: res.body.refreshToken });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.refreshToken).not.toBe(res.body.refreshToken);
+  });
+});
+
+describe('change password', () => {
+  it('with a temporary password, only "me" and "change password" are allowed until it is changed', async () => {
+    await createTestUser(prisma, { username: 'dana', mustChangePassword: true });
+    const { body } = await login('dana');
+    const bearer = { Authorization: `Bearer ${body.accessToken}` };
+    expect(body.user.mustChangePassword).toBe(true);
+    expect((await api().get('/api/v1/auth/me').set(bearer)).status).toBe(200);
+
+    const wrong = await api()
+      .post('/api/v1/auth/change-password')
+      .set(bearer)
+      .send({ currentPassword: 'nope-nope-nope', newPassword: 'brand-new-pass-1', confirmPassword: 'brand-new-pass-1' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.message).toBe('הסיסמה הנוכחית שגויה');
+
+    const ok = await api()
+      .post('/api/v1/auth/change-password')
+      .set(bearer)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'brand-new-pass-1', confirmPassword: 'brand-new-pass-1' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.mustChangePassword).toBe(false);
+    expect((await login('dana', 'brand-new-pass-1')).status).toBe(200);
+    expect((await login('dana', TEST_PASSWORD)).status).toBe(401);
+  });
+
+  it('ends the other sessions of the user but keeps the current one', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const phone = await login('dana');
+    const desktop = await login('dana');
+    await api()
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${desktop.body.accessToken}`)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'brand-new-pass-1', confirmPassword: 'brand-new-pass-1' })
+      .expect(200);
+    expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${desktop.body.accessToken}`)).status).toBe(200);
+    expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${phone.body.accessToken}`)).status).toBe(401);
+  });
+
+  it('rejects a short new password with the Hebrew message', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const { body } = await login('dana');
+    const res = await api()
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${body.accessToken}`)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'short', confirmPassword: 'short' });
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toContainEqual({ path: 'newPassword', message: 'הסיסמה צריכה להכיל לפחות 10 תווים' });
+  });
+});
