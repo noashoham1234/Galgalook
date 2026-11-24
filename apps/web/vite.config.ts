@@ -1,14 +1,38 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { networkInterfaces } from 'node:os';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { listAddresses, phoneBanner, pickLanAddress } from './scripts/lanAddress.ts';
 
 const APP_NAME = 'גלגלוק';
 const NAVY = '#1b3354';
+const WEB_PORT = 5173;
+/** The API listens on 127.0.0.1 only; the browser reaches it through this dev server. */
+const API_TARGET = `http://127.0.0.1:${process.env.API_PORT ?? 3000}`;
+
+/** With `--host` (npm run dev:phone), print the one address the phone should open. */
+function phoneUrlBanner(): Plugin {
+  return {
+    name: 'galgalook-phone-url',
+    apply: 'serve',
+    configureServer(server) {
+      if (!server.config.server.host) return;
+      server.httpServer?.once('listening', () => {
+        // Printed just after Vite's own address list, so it is the last thing on screen.
+        setTimeout(() => {
+          const address = pickLanAddress(listAddresses(networkInterfaces()));
+          server.config.logger.info(`\n${phoneBanner(address, WEB_PORT)}\n`);
+        }, 300);
+      });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
+    phoneUrlBanner(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -51,14 +75,20 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5173,
+    port: WEB_PORT,
     strictPort: true,
+    // The web app calls the API on the same address (/api/v1/...), and this dev
+    // server forwards those calls to the API. So a phone needs only one address,
+    // and login cookies (Phase 2c) stay on the same site.
+    proxy: {
+      '/api': { target: API_TARGET },
+    },
   },
   test: {
     environment: 'jsdom',
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     css: false,
   },
 });

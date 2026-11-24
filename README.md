@@ -80,7 +80,11 @@ Open <http://localhost:4173>. In Chrome/Edge on the computer, an **install** ico
 ### Testing on a real phone
 Installing to the home screen and (from Phase 3) using the camera require **HTTPS** when the site is not `localhost`. Options during development:
 
-1. **Same Wi-Fi, look only:** `npm run dev -- --host`, then open the "Network" address shown in the terminal on your phone. The UI works, but installation and the camera will not (no HTTPS).
+1. **Same Wi-Fi (daily testing):** run `npm run dev:phone`. The terminal prints a box "📱 כתובת לפתיחה בטלפון" with one address, e.g. `http://10.0.0.252:5173` – type it in the phone's browser. Check the API from the phone at `…:5173/api/v1/health`.
+   - The web app calls the API on the same address (`/api/v1`); the dev server forwards those calls to the API. The API itself listens on `127.0.0.1:3000` only, so only port 5173 is open to the network.
+   - **Firewall:** if Windows asks about *Node.js JavaScript Runtime*, tick **Private networks** only and click **Allow access**. Your home Wi-Fi should be set to *Private* (Settings → Network & internet → Wi-Fi → your network → Network profile type → **Private network**).
+   - The address can change when the computer reconnects to Wi-Fi; always use the one printed in the terminal.
+   - Installation and the camera will not work this way (no HTTPS).
 2. **HTTPS tunnel (recommended for install/camera):** run `npm run preview`, then expose port 4173 with a tunnelling tool such as Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:4173`). Open the `https://…` address on the phone, then:
    - **Android (Chrome):** menu ⋮ → *Add to Home screen* / *Install app*.
    - **iPhone (Safari):** Share button → *Add to Home Screen*.

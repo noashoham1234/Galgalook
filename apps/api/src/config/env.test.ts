@@ -6,6 +6,7 @@ describe('parseConfig', () => {
     expect(parseConfig({ DATABASE_URL: 'postgresql://u:p@localhost:5432/db' })).toEqual({
       databaseUrl: 'postgresql://u:p@localhost:5432/db',
       port: 3000,
+      host: '127.0.0.1',
     });
   });
 

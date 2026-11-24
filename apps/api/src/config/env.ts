@@ -5,11 +5,17 @@ import { z } from 'zod';
 const envSchema = z.object({
   DATABASE_URL: z.string().startsWith('postgresql://', 'must be a postgresql:// connection string'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /**
+   * Network interface to listen on. Default 127.0.0.1: only this computer can
+   * reach the API directly; browsers and phones go through the web dev server.
+   */
+  API_HOST: z.string().min(1).default('127.0.0.1'),
 });
 
 export type AppConfig = {
   databaseUrl: string;
   port: number;
+  host: string;
 };
 
 /** DI token for the validated configuration. */
@@ -24,7 +30,7 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
       `Invalid API configuration:\n${problems}\nCreate or complete the root .env file with: npm run setup:env`,
     );
   }
-  return { databaseUrl: result.data.DATABASE_URL, port: result.data.API_PORT };
+  return { databaseUrl: result.data.DATABASE_URL, port: result.data.API_PORT, host: result.data.API_HOST };
 }
 
 /** Loads the repo-root .env (if present) into process.env, then validates it. */

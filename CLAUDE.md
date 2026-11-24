@@ -17,6 +17,13 @@ Guidance for Claude Code sessions in this repository. Full product spec: [WheelC
 7. All end-user text: natural Hebrew, RTL. Code and technical docs: English.
 8. Keep this file updated (architecture, conventions, phase status).
 
+### Phase 2 delivery rules (user, 2026-11-24 – override rules 1 and 6 for Phase 2 sub-phases)
+- Run sub-phases back to back: **2b → 2c**, stop for review after **2c**; then **2d**, stop; after approval **2e → 2f → 2g** in a row, stop after **2g**.
+- End of every sub-phase: `npm run check` and `npm run test:e2e`. If all pass → commit on `main` and push to GitHub **without asking**. If a failure cannot be fixed → stop and tell the user.
+- A decision that changes what users see or the data structure and is **not defined in the spec** → stop and ask. Technical decisions → decide and record here (see "Technical decisions").
+- Never delete data, never overwrite `.env` (only append missing keys via `setup:env`), never rewrite Git history (no force push).
+- At every stop: short Hebrew summary + a checklist of at most 5 steps.
+
 ## Architecture
 - One web app (React) served by one backend (NestJS, from Phase 2). Phones install it as a **PWA**. A future store app (Phase 7, only on request) will wrap the same frontend with Capacitor.
 - npm-workspaces monorepo:
@@ -26,6 +33,7 @@ Guidance for Claude Code sessions in this repository. Full product spec: [WheelC
   - Env files: root `.env` (DB + API, from `.env.example` via `npm run setup:env`: `__RANDOM__` → random secret, `${NAME}` → reference; never overwrites). Web overrides: `apps/web/.env.example` → `apps/web/.env.local`. Node ≥ 22.18 (runs TS scripts/shared source via type stripping).
   - `packages/shared` – domain types, Zod schemas (Hebrew error messages), pure business rules (status derivation, age, asset codes). Exported as TS source; no build step.
 - **Data access**: screens use hooks in `apps/web/src/api/hooks.ts`, which call the `GalgaLookApi` interface (`api/types.ts`). Phase 1 implementation: `api/mockApi.ts` (in-memory, resets on refresh). Phase 2 adds an HTTP implementation using `VITE_API_BASE_URL`; screens should not change.
+- **API address**: the web app calls `/api/v1` on its own origin (`config.apiBaseUrl` default); the Vite dev server proxies `/api` to the API on `127.0.0.1:3000` (API binds to `API_HOST`, default 127.0.0.1). One address for desktop and phone, same-site cookies for Phase 2c. A native shell (Phase 7) sets an absolute `VITE_API_BASE_URL`.
 - **Device adapters** (`apps/web/src/adapters/`): QR scanner and file output/print interfaces, so native implementations can replace browser ones later.
 - **PWA**: app-shell caching only (`workbox.runtimeCaching: []`). Never cache API/patient data. Offline → Hebrew banner (`OfflineBanner`). New SW version → user prompt (`PwaUpdatePrompt`).
 
@@ -79,6 +87,7 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 | `npm run db:up` / `npm run db:stop` | start (and wait for) / stop PostgreSQL in Docker |
 | `npm run db:studio` | Prisma Studio (view tables in the browser) |
 | `npm run dev` | web (http://localhost:5173) + API (http://localhost:3000/api/v1) together; `dev:web` / `dev:api` for one |
+| `npm run dev:phone` | like `dev`, but the web server is opened to the local network (`vite --host`) and prints the Wi-Fi address for a phone (`apps/web/scripts/lanAddress.ts`) |
 | `npm run build:api` | compile the API to `apps/api/dist` |
 | `npm run check` | lint + typecheck + unit tests |
 | `npm run test:e2e` | Playwright smoke tests (desktop + phone); builds and serves on port 4173 |

@@ -16,6 +16,7 @@
     "dev": "concurrently -k -n web,api -c magenta,cyan \"npm run dev -w @galgalook/web\" \"npm run dev -w @galgalook/api\"",
     "dev:web": "npm run dev -w @galgalook/web",
     "dev:api": "npm run dev -w @galgalook/api",
+    "dev:phone": "concurrently -k -n web,api -c magenta,cyan \"npm run dev -w @galgalook/web -- --host\" \"npm run dev -w @galgalook/api\"",
     "setup:env": "npm run setup:env -w @galgalook/api",
     "db:up": "docker compose up -d --wait",
     "db:stop": "docker compose stop",

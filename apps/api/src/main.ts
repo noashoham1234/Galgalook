@@ -12,7 +12,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule.forRoot(config));
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
-  await app.listen(config.port);
+  await app.listen(config.port, config.host);
   Logger.log(`GalgaLook API ready at http://localhost:${config.port}/${API_PREFIX}`, 'Bootstrap');
 }
 
