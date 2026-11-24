@@ -20,7 +20,10 @@ export class ApiError extends Error {
   }
 }
 
-export const NETWORK_ERROR_MESSAGE = 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
+/** No answer from the server: offline, or the server is restarting / unavailable. */
+export const NETWORK_ERROR_MESSAGE = 'אין חיבור לשרת כרגע. נסו שוב בעוד כמה שניות.';
+/** Answers that mean "the server is not available right now" (proxy/gateway errors). */
+const UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
 const GENERIC_ERROR_MESSAGE = 'משהו השתבש. נסו שוב.';
 
 export interface RawRequestOptions {
@@ -55,6 +58,10 @@ export async function rawRequest<T>(path: string, options: RawRequestOptions = {
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const body = (data ?? {}) as { message?: unknown; errors?: unknown };
+    if (UNAVAILABLE_STATUSES.has(response.status)) {
+      // Treated like "no connection" (status 0): the user stays logged in and can retry.
+      throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+    }
     const message = typeof body.message === 'string' ? body.message : GENERIC_ERROR_MESSAGE;
     const errors = Array.isArray(body.errors) ? (body.errors as FieldError[]) : [];
     throw new ApiError(response.status, message, errors);

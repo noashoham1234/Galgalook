@@ -6,7 +6,7 @@ NestJS 12 (ESM) + Prisma 7 + PostgreSQL 18 (Docker). Status: **Phase 2a** – in
 ## How it runs
 - Source is TypeScript with `.ts` import extensions. `tsc` (`tsconfig.build.json`) compiles `src/` to `dist/`
   (rewriting `.ts` → `.js`) and emits the decorator metadata NestJS dependency injection needs.
-- `npm run dev` = initial build, then `tsc --watch` + `node --watch dist/main.js`.
+- `npm run dev` = initial build, then `tsc --watch` (incremental; build info in `apps/api/.tsbuildinfo`, outside `dist`) + `node --watch-path=dist --watch-path=../../packages/shared/src dist/main.js`. Only compiled API code and shared source trigger a restart – never `node_modules`.
 - `@galgalook/shared` is imported as TS source; Node ≥ 22.18 strips its types at runtime.
 - Tests: Vitest with `unplugin-swc` (decorator metadata). `*.test.ts` next to the code.
 - Configuration: repo-root `.env` (from `npm run setup:env`), validated by `src/config/env.ts`.

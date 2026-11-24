@@ -223,6 +223,18 @@ describe('change password', () => {
     expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${phone.body.accessToken}`)).status).toBe(401);
   });
 
+  it('accepts passwords with Hebrew, English, digits and symbols', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const { body } = await login('dana');
+    const mixed = 'סיסמה-Secret 123!@#';
+    await api()
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${body.accessToken}`)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: mixed, confirmPassword: mixed })
+      .expect(200);
+    expect((await login('dana', mixed)).status).toBe(200);
+  });
+
   it('rejects a short new password with the Hebrew message', async () => {
     await createTestUser(prisma, { username: 'dana' });
     const { body } = await login('dana');

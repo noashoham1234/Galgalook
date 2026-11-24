@@ -69,3 +69,39 @@ test('a temporary password must be changed before using the app', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
   await expect(page.getByText('הסיסמה הוחלפה בהצלחה')).toBeVisible();
 });
+
+test('login fields: right-aligned text, eye on the left inside the password field', async ({ page }) => {
+  await page.goto('/login');
+  const username = page.getByLabel('שם משתמש');
+  const password = page.getByLabel('סיסמה', { exact: true });
+  await password.fill('Secret-123');
+  for (const field of [username, password]) {
+    expect(await field.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
+    expect(await field.evaluate((el) => getComputedStyle(el).textAlign)).toBe('right');
+  }
+  const userBox = (await username.boundingBox())!;
+  const passBox = (await password.boundingBox())!;
+  expect(Math.abs(userBox.width - passBox.width)).toBeLessThan(1);
+  const eye = (await page.getByRole('button', { name: 'הצגת הסיסמה' }).boundingBox())!;
+  expect(eye.x).toBeGreaterThanOrEqual(passBox.x);
+  expect(eye.x + eye.width).toBeLessThan(passBox.x + passBox.width / 2);
+  // Text keeps clear of the eye: the left padding is at least the button width.
+  const paddingLeft = await password.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(paddingLeft).toBeGreaterThanOrEqual(eye.width);
+});
+
+test('logout from the top-bar user menu', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
+  await page.getByRole('button', { name: 'כניסה' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+
+  const menuButton = page.getByRole('button', { name: /תפריט החשבון/ });
+  await expect(menuButton).toBeVisible();
+  await menuButton.click();
+  const menu = page.locator(`[id="${await menuButton.getAttribute('aria-controls')}"]`);
+  await expect(menu.getByRole('link', { name: 'החלפת סיסמה' })).toBeVisible();
+  await menu.getByRole('button', { name: 'יציאה' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
+});

@@ -2,12 +2,25 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useState, type InputHTMLAttributes } from 'react';
 import { inputClass } from '../components/ui.ts';
 
-/** Password field with a "show password" button (helps on phones). */
+/**
+ * Password field with a "show password" button (helps on phones).
+ * The text always starts on the right (RTL), also for English passwords, and the
+ * eye button sits inside the field on the left, with padding so it never covers
+ * the text. Any characters are allowed (Hebrew, English, digits, symbols).
+ */
 export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
-      <input {...props} type={visible ? 'text' : 'password'} dir="ltr" className={`${inputClass} pe-12 text-start`} />
+      <input
+        {...props}
+        type={visible ? 'text' : 'password'}
+        dir="rtl"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        className={`${inputClass} pe-12 text-right`}
+      />
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}

@@ -6,7 +6,7 @@ import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
 import { APP_NAME_HE } from '../config.ts';
 import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
-import { HeaderUser, UserPanel } from './UserPanel.tsx';
+import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
 
 function Logo({ className = '' }: { className?: string }) {
   return <img src="/icons/favicon.svg" alt="" aria-hidden="true" className={`size-9 rounded-lg ${className}`} />;
@@ -142,7 +142,7 @@ export function AppShell() {
           </div>
           <div className="ms-auto flex items-center gap-3">
             <DemoBadge />
-            <HeaderUser />
+            <HeaderUserMenu />
           </div>
         </header>
 

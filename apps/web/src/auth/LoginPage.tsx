@@ -52,8 +52,8 @@ export function LoginPage() {
             <input
               {...p}
               {...register('username')}
-              className={inputClass}
-              dir="auto"
+              className={`${inputClass} text-right`}
+              dir="rtl"
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"

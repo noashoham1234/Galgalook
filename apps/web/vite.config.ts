@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { networkInterfaces } from 'node:os';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -11,6 +11,26 @@ const NAVY = '#1b3354';
 const WEB_PORT = 5173;
 /** The API listens on 127.0.0.1 only; the browser reaches it through this dev server. */
 const API_TARGET = `http://127.0.0.1:${process.env.API_PORT ?? 3000}`;
+/** Shown by the web app when the API cannot be reached (e.g. while it restarts). */
+const API_UNAVAILABLE = 'אין חיבור לשרת כרגע. נסו שוב בעוד כמה שניות.';
+
+/**
+ * Forwards /api to the API. If the API is down or restarting, answer with a
+ * clear 503 + Hebrew message instead of a bare proxy error.
+ */
+const apiProxy: Record<string, ProxyOptions> = {
+  '/api': {
+    target: API_TARGET,
+    xfwd: true,
+    configure(proxy) {
+      proxy.on('error', (_error, _req, res) => {
+        if (!('writeHead' in res) || res.headersSent || res.writableEnded) return;
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ statusCode: 503, message: API_UNAVAILABLE }));
+      });
+    },
+  },
+};
 
 /** With `--host` (npm run dev:phone), print the one address the phone should open. */
 function phoneUrlBanner(): Plugin {
@@ -80,15 +100,11 @@ export default defineConfig({
     // The web app calls the API on the same address (/api/v1/...), and this dev
     // server forwards those calls to the API. So a phone needs only one address,
     // and login cookies (Phase 2c) stay on the same site.
-    proxy: {
-      '/api': { target: API_TARGET, xfwd: true },
-    },
+    proxy: apiProxy,
   },
   // `npm run preview` (and the browser tests) use the same forwarding.
   preview: {
-    proxy: {
-      '/api': { target: API_TARGET, xfwd: true },
-    },
+    proxy: apiProxy,
   },
   test: {
     environment: 'jsdom',

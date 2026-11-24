@@ -43,6 +43,22 @@ describe('AppShell', () => {
     expect(screen.getByText('נתוני הדגמה')).toBeInTheDocument();
   });
 
+  it('top-bar user menu: opens with change password and logout, closes with Escape', async () => {
+    const user = userEvent.setup();
+    setAuthStateForTests({ status: 'authenticated', user: manager });
+    renderShell();
+    const button = screen.getByRole('button', { name: /דנה הדגמה.*תפריט החשבון/ });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const menu = document.getElementById(button.getAttribute('aria-controls')!)!;
+    expect(within(menu).getByRole('link', { name: 'החלפת סיסמה' })).toHaveFocus();
+    expect(within(menu).getByRole('button', { name: 'יציאה' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+  });
+
   it('renders the main navigation with Hebrew labels and marks the current page', () => {
     renderShell('/wheelchairs');
     const nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });

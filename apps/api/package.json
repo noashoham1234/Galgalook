@@ -8,7 +8,7 @@
     "postinstall": "prisma generate",
     "setup:env": "node scripts/setup-env.ts",
     "build": "prisma generate && tsc -p tsconfig.build.json",
-    "dev": "npm run build && concurrently -k -n tsc,api -c gray,cyan \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
+    "dev": "npm run build && concurrently -k -n tsc,api -c gray,cyan \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch-path=dist --watch-path=../../packages/shared/src dist/main.js\"",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
