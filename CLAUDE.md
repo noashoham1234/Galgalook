@@ -21,7 +21,9 @@ Guidance for Claude Code sessions in this repository. Full product spec: [WheelC
 - One web app (React) served by one backend (NestJS, from Phase 2). Phones install it as a **PWA**. A future store app (Phase 7, only on request) will wrap the same frontend with Capacitor.
 - npm-workspaces monorepo:
   - `apps/web` – React + TypeScript + Vite + Tailwind CSS v4, React Router v7 (data router, lazy pages), TanStack Query, React Hook Form + Zod, Recharts, lucide-react icons, vite-plugin-pwa.
-  - `apps/api` – placeholder for the NestJS + Prisma + PostgreSQL API (Phase 2).
+  - `apps/api` – NestJS 12 (ESM) + Prisma 7 (`prisma-client` generator, `@prisma/adapter-pg`) + PostgreSQL 18. Built with `tsc` (decorator metadata; `.ts` import extensions rewritten to `.js`), tests with Vitest + `unplugin-swc`. All routes under `/api/v1` (`API_PREFIX`). Config from the repo-root `.env`, validated in `src/config/env.ts`. Generated Prisma client in `src/generated/prisma` (git-ignored). See `apps/api/README.md`.
+  - Local PostgreSQL runs in Docker (`docker-compose.yml`, bound to 127.0.0.1). Databases: `galgalook` (dev) and `galgalook_test` (tests, `DATABASE_URL_TEST`).
+  - Env files: root `.env` (DB + API, from `.env.example` via `npm run setup:env`: `__RANDOM__` → random secret, `${NAME}` → reference; never overwrites). Web overrides: `apps/web/.env.example` → `apps/web/.env.local`. Node ≥ 22.18 (runs TS scripts/shared source via type stripping).
   - `packages/shared` – domain types, Zod schemas (Hebrew error messages), pure business rules (status derivation, age, asset codes). Exported as TS source; no build step.
 - **Data access**: screens use hooks in `apps/web/src/api/hooks.ts`, which call the `GalgaLookApi` interface (`api/types.ts`). Phase 1 implementation: `api/mockApi.ts` (in-memory, resets on refresh). Phase 2 adds an HTTP implementation using `VITE_API_BASE_URL`; screens should not change.
 - **Device adapters** (`apps/web/src/adapters/`): QR scanner and file output/print interfaces, so native implementations can replace browser ones later.
@@ -66,7 +68,11 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 | Command | What it does |
 |---|---|
 | `npm install` | install dependencies |
-| `npm run dev` | dev server at http://localhost:5173 |
+| `npm run setup:env` | create/complete the root `.env` with random secrets (safe to re-run) |
+| `npm run db:up` / `npm run db:stop` | start (and wait for) / stop PostgreSQL in Docker |
+| `npm run db:studio` | Prisma Studio (view tables in the browser) |
+| `npm run dev` | web (http://localhost:5173) + API (http://localhost:3000/api/v1) together; `dev:web` / `dev:api` for one |
+| `npm run build:api` | compile the API to `apps/api/dist` |
 | `npm run check` | lint + typecheck + unit tests |
 | `npm run test:e2e` | Playwright smoke tests (desktop + phone); builds and serves on port 4173 |
 | `npm run build` / `npm run preview` | production build / serve the build (PWA works here) |
@@ -74,7 +80,15 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 
 ## Phase status
 - [x] **Phase 1 – Foundation & clickable UI** (frontend only, mock data). Review rounds applied (statuses, chair code wording, sort wording, smart search, simplified filters with tags, multi-select). Approved and committed.
-- [ ] Phase 2 – Database, auth/RBAC with the 3 final roles + user management + audit log, core inventory API (NestJS + Prisma + PostgreSQL)
+- [ ] Phase 2 – Database, auth/RBAC with the 3 final roles + user management + audit log, core inventory API (NestJS + Prisma + PostgreSQL). Approved plan, sub-phases (user reviews after each):
+  - [x] 2a – Infrastructure: Docker PostgreSQL, NestJS skeleton, Prisma connection, `/api/v1/health`, `setup:env`, combined `npm run dev`.
+  - [ ] 2b – Schema + migrations + fictional seed (`db:seed`), Prisma Studio.
+  - [ ] 2c – Auth: access token (15 min, memory) + rotating refresh token (12 h; httpOnly cookie on web, secure storage in native later; stored hashed server-side, revocable), argon2id, login rate limit, `setup:first-admin` CLI (only when no users exist, hidden password prompt), forced password change, login/change-password screens.
+  - [ ] 2d – Server RBAC per spec matrix, user management screen (no delete; can't change/deactivate self; ≥1 active physio_manager always), user audit log tab.
+  - [ ] 2e – Chairs API (smart search, filters, paging, retire = manager only, dashboard) + HTTP `GalgaLookApi`; shared Zod validation on server.
+  - [ ] 2f – Departments, locations, patients API + simple screens; patient search in the chair list.
+  - [ ] 2g – Per-role tests (API + e2e against `galgalook_test`), docs, commit suggestion.
+  - Approved assumptions: username login (no email), management may appoint physio managers, session ≤ 12 h, password ≥ 10 chars, audit all changes (patient read-audit deferred to Phase 6). Dev demo users' password comes from local `.env`; seed refuses production.
 - [ ] Phase 3 – QR tokens, phone scanning, A4 6-label PDF (label shows "גלגלוק" + chair code; opened from a chair or from list multi-select)
 - [ ] Phase 4 – Assignments, returns, maintenance
 - [ ] Phase 5 – Orders, receiving, unmet requests
@@ -85,3 +99,5 @@ Three roles, one per user. They replace the draft list in early spec versions (A
 - Auth approach for Phase 2 (roles above) must also work inside a native shell (token-based with secure storage) – explain trade-offs to the user before implementing.
 - `/c/:token` route is reserved as the QR deep-link target (Phase 3).
 - Patient search in the wheelchair list is deferred to Phase 2 (requires authorization).
+- `npm audit` (Nov 2026) reports dev-tooling advisories (vitest 3/tinypool, workbox glob/minimatch, eslint minimatch, `effect` via @hookform/resolvers and prisma config). Fixes need major upgrades (e.g. Vitest 4) – review in Phase 6 hardening or on request.
+- Prisma 8 is in release candidate; stay on 7.10.x until it is stable.

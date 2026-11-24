@@ -1,0 +1,27 @@
+# Local development database for GalgaLook.
+# Start: docker compose up -d   ·   Stop: docker compose stop
+# Credentials come from the root .env file (create it with: npm run setup:env).
+name: galgalook
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Missing .env - run npm run setup:env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing .env - run npm run setup:env}
+      POSTGRES_DB: ${POSTGRES_DB:?Missing .env - run npm run setup:env}
+    ports:
+      # Bound to 127.0.0.1 only: the database is not reachable from other computers.
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - galgalook-db:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  galgalook-db:

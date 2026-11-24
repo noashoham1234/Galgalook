@@ -1,0 +1,40 @@
+{
+  "name": "@galgalook/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GalgaLook API (NestJS + Prisma + PostgreSQL)",
+  "scripts": {
+    "postinstall": "prisma generate",
+    "setup:env": "node scripts/setup-env.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "dev": "npm run build && concurrently -k -n tsc,api -c gray,cyan \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prisma": "prisma",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@galgalook/shared": "*",
+    "@nestjs/common": "^12.6.0",
+    "@nestjs/core": "^12.6.0",
+    "@nestjs/platform-express": "^12.6.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.0",
+    "@swc/core": "^1.16.22",
+    "@types/node": "^24.19.2",
+    "concurrently": "^10.0.7",
+    "prisma": "7.10.1",
+    "typescript": "~5.9",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^3.2.7"
+  }
+}

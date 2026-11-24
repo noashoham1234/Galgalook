@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/dev-dist/**', '**/node_modules/**', '**/playwright-report/**', '**/test-results/**'],
+    ignores: ['**/dist/**', '**/dev-dist/**', '**/node_modules/**', '**/playwright-report/**', '**/test-results/**', 'apps/api/src/generated/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

@@ -6,14 +6,22 @@
   "description": "GalgaLook (גלגלוק) - wheelchair inventory and assignment system",
   "workspaces": [
     "packages/shared",
+    "apps/api",
     "apps/web"
   ],
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.18"
   },
   "scripts": {
-    "dev": "npm run dev -w @galgalook/web",
+    "dev": "concurrently -k -n web,api -c magenta,cyan \"npm run dev -w @galgalook/web\" \"npm run dev -w @galgalook/api\"",
+    "dev:web": "npm run dev -w @galgalook/web",
+    "dev:api": "npm run dev -w @galgalook/api",
+    "setup:env": "npm run setup:env -w @galgalook/api",
+    "db:up": "docker compose up -d --wait",
+    "db:stop": "docker compose stop",
+    "db:studio": "npm run db:studio -w @galgalook/api",
     "build": "npm run build -w @galgalook/web",
+    "build:api": "npm run build -w @galgalook/api",
     "preview": "npm run preview -w @galgalook/web",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -31,6 +39,7 @@
     "globals": "^16.5.0",
     "typescript": "~5.9",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "concurrently": "^10.0.7"
   }
 }

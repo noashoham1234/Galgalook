@@ -1,15 +1,25 @@
-# apps/api – GalgaLook API (placeholder)
+# apps/api – GalgaLook API
 
-This folder is intentionally empty in Phase 1.
+NestJS 12 (ESM) + Prisma 7 + PostgreSQL 18 (Docker). Status: **Phase 2a** – infrastructure only
+(health endpoint, database connection). Tables come in 2b, auth in 2c.
 
-In **Phase 2** it will contain the NestJS backend:
+## How it runs
+- Source is TypeScript with `.ts` import extensions. `tsc` (`tsconfig.build.json`) compiles `src/` to `dist/`
+  (rewriting `.ts` → `.js`) and emits the decorator metadata NestJS dependency injection needs.
+- `npm run dev` = initial build, then `tsc --watch` + `node --watch dist/main.js`.
+- `@galgalook/shared` is imported as TS source; Node ≥ 22.18 strips its types at runtime.
+- Tests: Vitest with `unplugin-swc` (decorator metadata). `*.test.ts` next to the code.
+- Configuration: repo-root `.env` (from `npm run setup:env`), validated by `src/config/env.ts`.
+- Prisma: `prisma.config.ts` + `prisma/schema.prisma`; client generated into `src/generated/prisma`
+  (git-ignored, re-generated on `npm install` and `npm run build`). Connection via `@prisma/adapter-pg`.
 
-- PostgreSQL + Prisma (schema, migrations, safe fictional seed data)
-- Authentication and server-enforced role-based authorization
-- Versioned HTTPS API (`/api/v1/...`) implementing the same operations as
-  `apps/web/src/api/types.ts` (`GalgalookApi`)
-- Validation using the shared Zod schemas from `packages/shared`
-- Audit logs
+## Endpoints
+All under `/api/v1`.
 
-The web app will switch from demo data to this API by setting
-`VITE_DATA_SOURCE=http` and `VITE_API_BASE_URL`.
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/health` | public | `{"status":"ok","database":"ok"}`, or HTTP 503 when the database is unreachable |
+
+## Databases (Docker)
+- `galgalook` – development data.
+- `galgalook_test` – automated tests only (`DATABASE_URL_TEST`); created by `docker/postgres/init` on first start.

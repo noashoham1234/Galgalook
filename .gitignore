@@ -28,3 +28,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Prisma generated client (re-created by npm install / prisma generate)
+apps/api/src/generated/

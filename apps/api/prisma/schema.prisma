@@ -1,0 +1,14 @@
+// GalgaLook database schema (PostgreSQL).
+// Phase 2a: connection only. Tables are added in Phase 2b.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "ts"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}

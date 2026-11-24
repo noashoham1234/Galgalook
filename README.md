@@ -2,13 +2,14 @@
 
 Hebrew-first wheelchair inventory and assignment system for a single nursing home with multiple departments and storage rooms. One web application that staff use on Windows desktops and install on phones as a PWA.
 
-> **Current status: Phase 1 – clickable UI with fictional demo data.**
-> There is no backend, database, login, QR scanning or PDF printing yet.
-> Changes you make in the app are kept only in the browser tab and disappear on refresh.
+> **Current status: Phase 2a – API and database infrastructure.**
+> The API runs and connects to PostgreSQL, but the screens still use fictional in-browser demo data
+> (changes disappear on refresh). There is no login, QR scanning or PDF printing yet.
 
 ## Requirements (Windows)
 
-- [Node.js](https://nodejs.org/) 20.19 or newer (LTS recommended). Check with `node --version`.
+- [Node.js](https://nodejs.org/) 22.18 or newer (LTS recommended). Check with `node --version`.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) – runs the PostgreSQL database. Install with `winget install -e --id Docker.DockerDesktop` (needs WSL 2). Start it from the Start menu and wait for **"Engine running"**; check with `docker info`. Tip: Settings → General → *Start Docker Desktop when you sign in*.
 - [VS Code](https://code.visualstudio.com/) (recommended extensions are suggested automatically when you open the folder).
 - Git.
 
@@ -18,7 +19,12 @@ Open the project folder in VS Code, then open the terminal (**View → Terminal*
 
 ```powershell
 npm install
+npm run setup:env
+npm run db:up
 ```
+
+- `npm run setup:env` creates the local `.env` file with random database passwords. It is never committed to Git. Running it again only adds missing settings.
+- `npm run db:up` starts PostgreSQL in Docker and waits until it is ready (`Container galgalook-db-1 Healthy`). The container restarts automatically with Docker Desktop. Your data is kept in a Docker volume between restarts.
 
 To run the browser end-to-end tests, also install the Playwright test browser once:
 
@@ -32,7 +38,20 @@ npx playwright install chromium
 npm run dev
 ```
 
-Then open <http://localhost:5173> in Chrome or Edge. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal.
+This starts both parts (lines are prefixed `[web]` and `[api]`):
+
+- Web app: <http://localhost:5173> (Chrome or Edge).
+- API: <http://localhost:3000/api/v1/health> → `{"status":"ok","database":"ok"}`. If Docker/the database is not running you get `{"status":"error","database":"unreachable"}`.
+
+Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal. `npm run dev:web` / `npm run dev:api` start only one part.
+
+### Database commands
+
+| Command | What it does |
+|---|---|
+| `npm run db:up` | Start PostgreSQL (Docker) and wait until it is ready |
+| `npm run db:stop` | Stop PostgreSQL (data is kept) |
+| `npm run db:studio` | Open Prisma Studio in the browser to look at the tables |
 
 ### Phone-size view on the computer
 In Chrome/Edge press <kbd>F12</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (device toolbar) and choose a phone such as "Pixel 7" or "iPhone 14".
@@ -72,7 +91,8 @@ Installing to the home screen and (from Phase 3) using the camera require **HTTP
 
 ```
 apps/web          React + TypeScript + Vite frontend (PWA)
-apps/api          Placeholder for the NestJS API (Phase 2)
+apps/api          NestJS API + Prisma (PostgreSQL), see apps/api/README.md
+docker/           Docker init scripts for the local database
 packages/shared   Shared domain types, validation schemas, business rules
 ```
 
@@ -80,7 +100,10 @@ See [CLAUDE.md](CLAUDE.md) for architecture, conventions and phase status, and [
 
 ## Configuration
 
-Copy `.env.example` to `apps/web/.env.local` only if you need to change defaults. Never commit `.env` files or secrets.
+- **Database/API:** the root `.env` (created by `npm run setup:env` from `.env.example`).
+- **Web app:** copy `apps/web/.env.example` to `apps/web/.env.local` only if you need to change defaults.
+
+Never commit `.env` files or secrets.
 
 ## Data and privacy
 
