@@ -1,9 +1,12 @@
 import type {
   AccessoryType,
-  ChairCategory,
+  Condition,
   Department,
+  LifecycleState,
   Location,
+  LocationType,
   Paginated,
+  SeatSize,
   Wheelchair,
   WheelchairFormValues,
   WheelchairModel,
@@ -13,37 +16,54 @@ import type {
 
 /** Catalog data used by filters and forms. */
 export interface Catalogs {
-  categories: ChairCategory[];
+  /** Sorted by `sortOrder`. */
   models: WheelchairModel[];
+  /** Sorted from small to large (width, then depth). */
+  seatSizes: SeatSize[];
   accessories: AccessoryType[];
   departments: Department[];
   locations: Location[];
 }
 
-/** One row in the wheelchair list (already joined with names for display). */
-export interface WheelchairListItem {
+/** The patient a chair is assigned to, as shown in titles. */
+export interface AssignedPatientSummary {
+  displayName: string;
+  departmentName: string;
+}
+
+/** The derived location of a chair (patient's department, or its storage room). */
+export interface ChairLocationSummary {
   id: string;
+  name: string;
+  type: LocationType;
+}
+
+/** Everything needed to build a chair title (see lib/chairTitle.ts). */
+export interface ChairTitleParts {
   assetCode: string;
+  lifecycle: LifecycleState;
+  condition: Condition;
+  patient: AssignedPatientSummary | null;
+  location: ChairLocationSummary | null;
+}
+
+/** One row in the wheelchair list (already joined with names for display). */
+export interface WheelchairListItem extends ChairTitleParts {
+  id: string;
   status: WheelchairStatus;
   modelName: string;
-  manufacturer: string;
-  categoryName: string;
-  seatWidthCm: number;
-  seatDepthCm: number;
-  ageYears: number;
-  acquisitionDate: string;
-  lastReportedLocationName: string | null;
-  lastReportedAt: string | null;
-  accessoryNames: string[];
+  /** e.g. "45X40" */
+  seatSizeLabel: string;
 }
 
 export interface WheelchairDetail {
   wheelchair: Wheelchair;
   status: WheelchairStatus;
   model: WheelchairModel | null;
-  category: ChairCategory | null;
+  seatSize: SeatSize | null;
   accessories: AccessoryType[];
-  lastReportedLocation: Location | null;
+  /** Derived: the patient's department when assigned, else the storage room; null when retired. */
+  location: Location | null;
   /**
    * Patient details. In Phase 2 these will only be returned to roles
    * that are allowed to see patient-identifiable data.
@@ -74,20 +94,23 @@ export interface LocationEventView {
   reason: string | null;
 }
 
-export interface DepartmentCount {
-  departmentId: string;
-  departmentName: string;
-  /** Chairs whose last reported location belongs to this department. */
-  physicallyReported: number;
-  /** Chairs actively assigned to patients of this department (wherever they are). */
-  assignedToPatients: number;
+export interface LocationCount {
+  locationId: string;
+  name: string;
+  chairs: number;
 }
 
 export interface DashboardSummary {
-  /** Chairs in working order: available + assigned (not in repair, not retired). */
+  /** Chairs in working order: available + assigned-and-ready (not in repair, not retired). */
   totalOperational: number;
+  /** By displayed status. An assigned chair in repair counts under in_repair. */
   byStatus: Record<WheelchairStatus, number>;
-  byDepartment: DepartmentCount[];
+  /** How many of the in_repair chairs are still assigned to a patient. */
+  inRepairAssigned: number;
+  /** Per department: chairs assigned to its patients (including those in repair). */
+  byDepartment: LocationCount[];
+  /** Per storage room: unassigned, non-retired chairs kept there (including those in repair). */
+  byStorage: LocationCount[];
   recentMoves: LocationEventView[];
 }
 

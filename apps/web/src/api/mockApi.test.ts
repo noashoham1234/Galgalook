@@ -1,9 +1,41 @@
+import { compareSeatSizes, type WheelchairFormValues } from '@galgalook/shared';
 import { describe, expect, it } from 'vitest';
-import { createMockApi } from './mockApi.ts';
-import { NotFoundError } from './types.ts';
+import { createMockDb, DEPARTMENT_NAMES } from '../mocks/data.ts';
+import { chairTitle } from '../lib/chairTitle.ts';
+import { createMockApi, MockValidationError } from './mockApi.ts';
+import { NotFoundError, type WheelchairListItem } from './types.ts';
 
-const now = () => new Date('2026-11-23T12:00:00Z');
-const makeApi = () => createMockApi({ delayMs: 0, now });
+const makeApi = () => createMockApi({ delayMs: 0 });
+const all = async (query = {}) => (await makeApi().listWheelchairs({ ...query, pageSize: 1000 })).items;
+
+describe('mock data – catalogs', () => {
+  it('has the 10 departments, each also a location, plus exactly 3 storage rooms', async () => {
+    const catalogs = await makeApi().getCatalogs();
+    expect(catalogs.departments.map((d) => d.name)).toEqual(DEPARTMENT_NAMES.map(([, name]) => name));
+    expect(catalogs.departments.map((d) => d.name)).toContain('אחלמה');
+    const departmentLocations = catalogs.locations.filter((l) => l.type === 'department');
+    expect(departmentLocations.map((l) => l.departmentId).sort()).toEqual(catalogs.departments.map((d) => d.id).sort());
+    expect(catalogs.locations.filter((l) => l.type === 'storage').map((l) => l.name)).toEqual([
+      'מחסן פיזיותרפיה',
+      'מחסן מבואה',
+      'מחסן קומת כניסה',
+    ]);
+    expect(catalogs.locations).toHaveLength(13);
+  });
+
+  it('has the six models in order, and seat sizes from small to large', async () => {
+    const catalogs = await makeApi().getCatalogs();
+    expect(catalogs.models.map((m) => m.name)).toEqual([
+      'ריקליינר',
+      'כס״ג רגיל',
+      'TIS',
+      'כורסא גריאטרית מרופדת',
+      'כורסא דיאיזה',
+      'כיסא ממונע',
+    ]);
+    expect(catalogs.seatSizes.map((s) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40']);
+  });
+});
 
 describe('mock API – wheelchair list', () => {
   it('returns paginated results with a stable total', async () => {
@@ -16,7 +48,7 @@ describe('mock API – wheelchair list', () => {
   });
 
   it('has unique asset codes', async () => {
-    const { items } = await makeApi().listWheelchairs({ pageSize: 1000 });
+    const items = await all();
     expect(new Set(items.map((i) => i.assetCode)).size).toBe(items.length);
   });
 
@@ -29,75 +61,108 @@ describe('mock API – wheelchair list', () => {
   });
 
   it('keeps the exact match first even when sorting the other way', async () => {
-    const { items } = await makeApi().listWheelchairs({ q: '7', sortBy: 'assetCode', sortDir: 'desc', pageSize: 1000 });
+    const items = await all({ q: '7', sortBy: 'assetCode', sortDir: 'desc' });
     expect(items.map((i) => i.assetCode)).toEqual(['WC-000007', 'WC-000037', 'WC-000027', 'WC-000017']);
   });
 
-  it('applies the selected sort to the non-exact matches', async () => {
-    const { items } = await makeApi().listWheelchairs({ q: '1', sortBy: 'seatWidthCm', sortDir: 'desc', pageSize: 1000 });
-    expect(items[0]!.assetCode).toBe('WC-000001');
-    const rest = items.slice(1).map((i) => i.seatWidthCm);
-    expect(rest).toEqual([...rest].sort((a, b) => b - a));
-    expect(items.length).toBeGreaterThan(10);
+  it('sorts by seat size (width, then depth) in both directions', async () => {
+    const db = createMockDb();
+    const sizeOf = (item: WheelchairListItem) => {
+      const [w, d] = item.seatSizeLabel.split('X').map(Number);
+      return { widthCm: w!, depthCm: d! };
+    };
+    const asc = (await all({ sortBy: 'seatSize' })).map(sizeOf);
+    expect(asc).toEqual([...asc].sort(compareSeatSizes));
+    const desc = (await all({ sortBy: 'seatSize', sortDir: 'desc' })).map(sizeOf);
+    expect(desc).toEqual([...desc].sort((a, b) => compareSeatSizes(b, a)));
+    expect(new Set(asc.map((s) => `${s.widthCm}X${s.depthCm}`)).size).toBe(db.seatSizes.length);
   });
 
-  it('still finds partial text (model name)', async () => {
-    const { items } = await makeApi().listWheelchairs({ q: 'קומפורט', pageSize: 1000 });
+  it('finds partial text in the model name', async () => {
+    const items = await all({ q: 'כורסא' });
     expect(items.length).toBeGreaterThan(1);
-    expect(items.every((i) => i.modelName.includes('קומפורט'))).toBe(true);
+    expect(items.every((i) => i.modelName.includes('כורסא'))).toBe(true);
   });
 
-  it('filters by status', async () => {
-    const { items } = await makeApi().listWheelchairs({ statuses: ['in_repair'], pageSize: 1000 });
-    expect(items.length).toBeGreaterThan(0);
-    expect(items.every((i) => i.status === 'in_repair')).toBe(true);
+  it('filters by status, model and any of several seat sizes', async () => {
+    expect((await all({ statuses: ['in_repair'] })).every((i) => i.status === 'in_repair')).toBe(true);
+    const tis = await all({ modelId: 'model-tis' });
+    expect(tis.length).toBeGreaterThan(0);
+    expect(tis.every((i) => i.modelName === 'TIS')).toBe(true);
+    const sizes = await all({ seatSizeIds: ['size-45x40', 'size-45x45'] });
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.every((i) => ['45X40', '45X45'].includes(i.seatSizeLabel))).toBe(true);
   });
 
-  it('filters by seat width range (inclusive)', async () => {
-    const { items } = await makeApi().listWheelchairs({ seatWidthMin: 42, seatWidthMax: 46, pageSize: 1000 });
-    expect(items.length).toBeGreaterThan(0);
-    expect(items.every((i) => i.seatWidthCm >= 42 && i.seatWidthCm <= 46)).toBe(true);
-  });
-
-  it('requires every selected accessory', async () => {
-    const api = makeApi();
-    const both = await api.listWheelchairs({ accessoryIds: ['acc-cushion', 'acc-belt'], pageSize: 1000 });
-    const one = await api.listWheelchairs({ accessoryIds: ['acc-cushion'], pageSize: 1000 });
-    expect(both.total).toBeLessThanOrEqual(one.total);
-  });
-
-  it('sorts descending by seat width', async () => {
-    const { items } = await makeApi().listWheelchairs({ sortBy: 'seatWidthCm', sortDir: 'desc', pageSize: 1000 });
-    const widths = items.map((i) => i.seatWidthCm);
-    expect(widths).toEqual([...widths].sort((a, b) => b - a));
-  });
-});
-
-describe('mock API – data integrity', () => {
-  it('never shows a non-ready or retired chair as assigned', async () => {
-    const api = makeApi();
-    const { items } = await api.listWheelchairs({ statuses: ['assigned'], pageSize: 1000 });
-    for (const item of items) {
-      const detail = await api.getWheelchair(item.id);
-      expect(detail.wheelchair.condition).toBe('ready');
-      expect(detail.wheelchair.lifecycle).toBe('active');
-      expect(detail.currentAssignment).not.toBeNull();
+  it('location filter: a department lists the chairs of its patients (also in repair)', async () => {
+    const everything = await all();
+    for (const [slug, name] of DEPARTMENT_NAMES) {
+      const items = await all({ locationId: `loc-${slug}` });
+      expect(items.every((i) => i.patient?.departmentName === name)).toBe(true);
+      expect(items).toHaveLength(everything.filter((i) => i.patient?.departmentName === name).length);
     }
   });
 
-  it('dashboard status counts add up and "operational" = available + assigned', async () => {
-    const api = makeApi();
-    const dash = await api.getDashboard();
-    const sum = Object.values(dash.byStatus).reduce((a, b) => a + b, 0);
-    expect(sum).toBe(42);
-    expect(dash.totalOperational).toBe(dash.byStatus.available + dash.byStatus.assigned);
-    expect(dash.totalOperational).toBe(42 - dash.byStatus.retired - dash.byStatus.in_repair);
+  it('location filter: a storage room lists only unassigned, non-retired chairs kept there', async () => {
+    const items = await all({ locationId: 'loc-store-physio' });
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => i.patient === null && i.lifecycle === 'active' && i.location?.id === 'loc-store-physio')).toBe(true);
+  });
+});
+
+describe('mock API – derived location, status and titles', () => {
+  it('contains every state combination', async () => {
+    const items = await all();
+    const has = (fn: (i: WheelchairListItem) => boolean) => expect(items.some(fn)).toBe(true);
+    has((i) => i.patient !== null && i.condition === 'ready');
+    has((i) => i.patient !== null && i.condition === 'in_repair');
+    has((i) => i.patient === null && i.lifecycle === 'active' && i.condition === 'ready');
+    has((i) => i.patient === null && i.lifecycle === 'active' && i.condition === 'in_repair');
+    has((i) => i.lifecycle === 'retired');
   });
 
-  it('demo data only uses the four final statuses', async () => {
-    const { items } = await makeApi().listWheelchairs({ pageSize: 1000 });
-    const statuses = new Set(items.map((i) => i.status));
-    expect([...statuses].sort()).toEqual(['assigned', 'available', 'in_repair', 'retired']);
+  it("puts an assigned chair in its patient's department and an unassigned one in a storage room", async () => {
+    for (const item of await all()) {
+      if (item.lifecycle === 'retired') {
+        expect(item.location).toBeNull();
+        expect(item.patient).toBeNull();
+      } else if (item.patient) {
+        expect(item.location).toMatchObject({ type: 'department', name: item.patient.departmentName });
+      } else {
+        expect(item.location?.type).toBe('storage');
+      }
+    }
+  });
+
+  it('shows an assigned chair in repair as "בתיקון" while keeping its patient', async () => {
+    const item = (await all()).find((i) => i.patient && i.condition === 'in_repair')!;
+    expect(item.status).toBe('in_repair');
+    expect(chairTitle(item)).toBe(`${item.assetCode} – ${item.patient!.displayName} – בתיקון`);
+    const detail = await makeApi().getWheelchair(item.id);
+    expect(detail.currentAssignment).not.toBeNull();
+    expect(detail.wheelchair.storageLocationId).toBeNull();
+  });
+
+  it('builds the five title forms from list data', async () => {
+    const items = await all();
+    const free = items.find((i) => i.status === 'available')!;
+    expect(chairTitle(free)).toBe(`${free.assetCode} – פנוי – ${free.location!.name}`);
+    const retired = items.find((i) => i.status === 'retired')!;
+    expect(chairTitle(retired)).toBe(`${retired.assetCode} – הוצא משימוש`);
+  });
+
+  it('dashboard: status counts add up, operational = available + assigned, places count every non-retired chair once', async () => {
+    const api = makeApi();
+    const dash = await api.getDashboard();
+    expect(Object.values(dash.byStatus).reduce((a, b) => a + b, 0)).toBe(42);
+    expect(dash.totalOperational).toBe(dash.byStatus.available + dash.byStatus.assigned);
+    expect(dash.byDepartment).toHaveLength(10);
+    expect(dash.byStorage).toHaveLength(3);
+    const placed = [...dash.byDepartment, ...dash.byStorage].reduce((sum, l) => sum + l.chairs, 0);
+    expect(placed).toBe(42 - dash.byStatus.retired);
+    const items = await all();
+    expect(dash.inRepairAssigned).toBe(items.filter((i) => i.status === 'in_repair' && i.patient).length);
+    expect(dash.inRepairAssigned).toBeGreaterThan(0);
   });
 
   it('throws NotFoundError for an unknown id', async () => {
@@ -106,37 +171,59 @@ describe('mock API – data integrity', () => {
 });
 
 describe('mock API – create and update', () => {
-  const values = {
-    modelId: 'model-1',
-    categoryId: 'cat-manual',
-    seatWidthCm: 45,
-    seatDepthCm: 42,
-    footrestType: 'swing_away',
-    armrestType: 'removable',
-    acquisitionDate: '2025-01-10',
+  const values: WheelchairFormValues = {
+    modelId: 'model-tis',
+    seatSizeId: 'size-45x40',
+    condition: 'ready',
+    storageLocationId: 'loc-store-physio',
+    manufacturer: null,
     serialNumber: null,
+    acquisitionDate: null,
+    footrestType: null,
+    armrestType: null,
     accessoryIds: [],
     notes: null,
-    condition: 'ready',
-    lastReportedLocationId: 'loc-store-main',
-  } as const;
+  };
 
-  it('creates a chair with the next asset code and a receiving event', async () => {
+  it('creates an available chair in the chosen storage room, with a receiving event', async () => {
     const api = makeApi();
-    const created = await api.createWheelchair({ ...values, accessoryIds: [] });
+    const created = await api.createWheelchair(values);
     expect(created.assetCode).toBe('WC-000043');
     const detail = await api.getWheelchair(created.id);
     expect(detail.status).toBe('available');
-    expect(detail.locationHistory).toHaveLength(1);
+    expect(detail.location?.name).toBe('מחסן פיזיותרפיה');
+    expect(detail.locationHistory.map((e) => e.reason)).toEqual(['קליטה למלאי']);
   });
 
-  it('records a location event when the location changes', async () => {
+  it('refuses a new chair without a storage room, or placed in a department', async () => {
     const api = makeApi();
-    const created = await api.createWheelchair({ ...values, accessoryIds: [] });
-    await api.updateWheelchair(created.id, { ...values, accessoryIds: [], lastReportedLocationId: 'loc-dep-a' });
+    await expect(api.createWheelchair({ ...values, storageLocationId: null })).rejects.toBeInstanceOf(MockValidationError);
+    await expect(api.createWheelchair({ ...values, storageLocationId: 'loc-sapir' })).rejects.toBeInstanceOf(MockValidationError);
+  });
+
+  it('records a move between storage rooms', async () => {
+    const api = makeApi();
+    const created = await api.createWheelchair(values);
+    await api.updateWheelchair(created.id, { ...values, storageLocationId: 'loc-store-lobby' });
     const detail = await api.getWheelchair(created.id);
-    expect(detail.lastReportedLocation?.id).toBe('loc-dep-a');
+    expect(detail.location?.name).toBe('מחסן מבואה');
     expect(detail.locationHistory).toHaveLength(2);
-    expect(detail.wheelchair.assetCode).toBe(created.assetCode);
+    expect(detail.locationHistory.find((e) => e.reason === 'העברה בין מחסנים')).toMatchObject({
+      fromLocationName: 'מחסן פיזיותרפיה',
+      toLocationName: 'מחסן מבואה',
+    });
+  });
+
+  it('repair on an assigned chair keeps the assignment and never sets a storage room', async () => {
+    const api = makeApi();
+    const assigned = (await all()).find((i) => i.status === 'assigned')!;
+    const before = await api.getWheelchair(assigned.id);
+    const w = before.wheelchair;
+    await api.updateWheelchair(w.id, { ...values, modelId: w.modelId, seatSizeId: w.seatSizeId, condition: 'in_repair', storageLocationId: 'loc-store-lobby' });
+    const after = await api.getWheelchair(w.id);
+    expect(after.status).toBe('in_repair');
+    expect(after.currentAssignment?.id).toBe(before.currentAssignment?.id);
+    expect(after.wheelchair.storageLocationId).toBeNull();
+    expect(after.location).toEqual(before.location);
   });
 });

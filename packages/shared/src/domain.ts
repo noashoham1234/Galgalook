@@ -26,7 +26,14 @@ export const WHEELCHAIR_STATUSES = [
 ] as const;
 export type WheelchairStatus = (typeof WHEELCHAIR_STATUSES)[number];
 
-export const LOCATION_TYPES = ['department', 'storage', 'maintenance', 'other'] as const;
+/**
+ * The only kinds of places a chair can be:
+ * - department: every department is also a location. A chair assigned to a
+ *   patient is in the patient's department (derived, never stored).
+ * - storage: where unassigned chairs are kept. Chosen when a chair is added
+ *   or returned from a patient.
+ */
+export const LOCATION_TYPES = ['department', 'storage'] as const;
 export type LocationType = (typeof LOCATION_TYPES)[number];
 
 export const FOOTREST_TYPES = ['swing_away', 'elevating', 'fixed', 'none'] as const;
@@ -42,17 +49,20 @@ export type IsoDateTime = string;
 
 // ---------- Configurable catalogs ----------
 
-export interface ChairCategory {
-  id: string;
-  name: string;
-  active: boolean;
-}
-
+/** The chair type ("דגם"), e.g. ריקליינר, TIS. A catalog, extendable without code changes. */
 export interface WheelchairModel {
   id: string;
   name: string;
-  manufacturer: string;
-  categoryId: string;
+  /** Display order in lists and filters. */
+  sortOrder: number;
+  active: boolean;
+}
+
+/** One seat size ("מידה") from a closed, extendable list, e.g. 45X40 (width X depth, cm). */
+export interface SeatSize {
+  id: string;
+  widthCm: number;
+  depthCm: number;
   active: boolean;
 }
 
@@ -74,9 +84,8 @@ export interface Location {
   id: string;
   name: string;
   type: LocationType;
-  /** Set when the location belongs to a department (e.g. a ward corridor). */
+  /** Set for department locations (each department has exactly one); null for storage rooms. */
   departmentId: string | null;
-  description: string | null;
   active: boolean;
 }
 
@@ -99,21 +108,24 @@ export interface Wheelchair {
   /** Human-readable unique code printed on the label, e.g. "WC-000124". */
   assetCode: string;
   modelId: string;
-  categoryId: string;
-  seatWidthCm: number;
-  seatDepthCm: number;
-  footrestType: FootrestType;
-  armrestType: ArmrestType;
-  /** Used to compute age. Age itself is never stored. */
-  acquisitionDate: IsoDate;
+  seatSizeId: string;
+  /** Optional details (hidden from the list, shown on the chair page). */
+  manufacturer: string | null;
+  footrestType: FootrestType | null;
+  armrestType: ArmrestType | null;
+  /** Used to compute age. Age itself is never stored. Optional. */
+  acquisitionDate: IsoDate | null;
   serialNumber: string | null;
   accessoryIds: string[];
   notes: string | null;
   condition: Condition;
   lifecycle: LifecycleState;
-  /** Where the chair was LAST REPORTED to be - not a real-time position. */
-  lastReportedLocationId: string | null;
-  lastReportedAt: IsoDateTime | null;
+  /**
+   * The storage room of an UNASSIGNED chair (a location of type "storage").
+   * null while the chair is assigned: its location is then derived from the
+   * patient's department (see `deriveChairLocationId`), so the two can never contradict.
+   */
+  storageLocationId: string | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -128,6 +140,11 @@ export interface Assignment {
   assignedBy: string;
 }
 
+/**
+ * Movement history. Written when a chair is added to a storage room, assigned
+ * (storage -> patient's department), returned (department -> chosen storage)
+ * or moved between storage rooms.
+ */
 export interface LocationEvent {
   id: string;
   wheelchairId: string;
@@ -147,29 +164,21 @@ export interface Paginated<T> {
   pageSize: number;
 }
 
-export const WHEELCHAIR_SORT_FIELDS = [
-  'assetCode',
-  'acquisitionDate',
-  'seatWidthCm',
-  'seatDepthCm',
-  'lastReportedAt',
-] as const;
+export const WHEELCHAIR_SORT_FIELDS = ['assetCode', 'seatSize'] as const;
 export type WheelchairSortField = (typeof WHEELCHAIR_SORT_FIELDS)[number];
 
 export interface WheelchairQuery {
   /** Free text: asset code, serial number, model or manufacturer. */
   q?: string;
   statuses?: WheelchairStatus[];
-  categoryId?: string;
+  modelId?: string;
+  /** Any of the listed seat sizes. */
+  seatSizeIds?: string[];
+  /**
+   * A department location -> chairs assigned to patients of that department.
+   * A storage location -> unassigned (non-retired) chairs kept there.
+   */
   locationId?: string;
-  /** Every listed accessory must be present on the chair. */
-  accessoryIds?: string[];
-  seatWidthMin?: number;
-  seatWidthMax?: number;
-  seatDepthMin?: number;
-  seatDepthMax?: number;
-  ageMinYears?: number;
-  ageMaxYears?: number;
   sortBy?: WheelchairSortField;
   sortDir?: 'asc' | 'desc';
   page?: number;

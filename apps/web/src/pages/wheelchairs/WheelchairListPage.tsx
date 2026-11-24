@@ -10,10 +10,15 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { common, sortOptions } from '../../i18n/he.ts';
+import { ChairTitle } from '../../components/ChairTitle.tsx';
+import { sortOptions } from '../../i18n/he.ts';
 import { buildFilterChips } from '../../lib/activeFilters.ts';
-import { formatRelative } from '../../lib/format.ts';
-import { countAdvancedFilters, parseWheelchairQuery, toSearchParams } from '../../lib/wheelchairQueryParams.ts';
+import {
+  CLEAR_ALL_FILTERS,
+  countAdvancedFilters,
+  parseWheelchairQuery,
+  toSearchParams,
+} from '../../lib/wheelchairQueryParams.ts';
 import { StatusFilter, WheelchairFilters } from './WheelchairFilters.tsx';
 
 // ---------- Selection (for printing QR labels) ----------
@@ -122,94 +127,48 @@ function SelectionBar({ selection }: { selection: Selection }) {
 
 // ---------- Results ----------
 
-function LocationCell({ item }: { item: WheelchairListItem }) {
-  if (!item.lastReportedLocationName) return <span className="text-navy-500">{common.notReported}</span>;
+/**
+ * One list layout for desktop and phone: a large title
+ * ("WC-000005 – patient – department") and one line of details below it.
+ * Optional details (manufacturer, age, armrests, accessories, serial number)
+ * appear only on the chair page.
+ */
+function ResultsList({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
   return (
-    <span>
-      {item.lastReportedLocationName}
-      {item.lastReportedAt ? (
-        <span className="block text-xs text-navy-500">{formatRelative(item.lastReportedAt)}</span>
-      ) : null}
-    </span>
-  );
-}
-
-function ResultsTable({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
-  return (
-    <div className="hidden overflow-x-auto md:block">
-      <table className="w-full text-start">
-        <caption className="sr-only">רשימת כיסאות גלגלים</caption>
-        <thead className="border-b border-navy-100 bg-navy-50 text-sm text-navy-700">
-          <tr>
-            <th scope="col" className="w-12 px-4 py-3">
-              <span className="sr-only">בחירה</span>
-            </th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">קוד כיסא</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">דגם</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">קטגוריה</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">רוחב × עומק (ס"מ)</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">גיל</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">סטטוס</th>
-            <th scope="col" className="px-4 py-3 text-start font-semibold">מיקום מדווח אחרון</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-navy-100">
-          {items.map((item) => (
-            <tr key={item.id} className={selection.selected.has(item.id) ? 'bg-teal-50/70' : 'hover:bg-navy-50/60'}>
-              <td className="px-4 py-3">
-                <RowCheckbox item={item} selection={selection} />
-              </td>
-              <td className="px-4 py-3">
-                <Link to={`/wheelchairs/${item.id}`} className="font-semibold text-navy-900 underline underline-offset-2 hover:text-teal-700">
-                  <span className="ltr-nums">{item.assetCode}</span>
-                </Link>
-              </td>
-              <td className="px-4 py-3">
-                {item.modelName}
-                <span className="block text-xs text-navy-500">{item.manufacturer}</span>
-              </td>
-              <td className="px-4 py-3">{item.categoryName}</td>
-              <td className="px-4 py-3">
-                <span className="ltr-nums">{`${item.seatWidthCm} × ${item.seatDepthCm}`}</span>
-              </td>
-              <td className="px-4 py-3 whitespace-nowrap">{common.years(item.ageYears)}</td>
-              <td className="px-4 py-3">
-                <StatusBadge status={item.status} />
-              </td>
-              <td className="px-4 py-3">
-                <LocationCell item={item} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function ResultsCards({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
-  return (
-    <ul className="divide-y divide-navy-100 md:hidden">
+    <ul className="divide-y divide-navy-100" aria-label="רשימת כיסאות גלגלים">
       {items.map((item) => (
         <li key={item.id} className={`flex items-stretch ${selection.selected.has(item.id) ? 'bg-teal-50/70' : ''}`}>
-          {/* Checkbox sits outside the link so tapping it never opens the chair. */}
+          {/* Checkbox sits outside the link so clicking it never opens the chair. */}
           <div className="flex items-center ps-4">
             <RowCheckbox item={item} selection={selection} />
           </div>
-          <Link to={`/wheelchairs/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-4 active:bg-navy-50">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="ltr-nums text-lg font-bold text-navy-950">{item.assetCode}</span>
+          <Link
+            to={`/wheelchairs/${item.id}`}
+            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-4 hover:bg-navy-50/60 active:bg-navy-50"
+          >
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-lg font-bold text-navy-950 sm:text-xl">
+                <ChairTitle chair={item} />
+              </p>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-navy-700">
+                <span>
+                  <span className="sr-only">דגם: </span>
+                  {item.modelName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  מידה <span className="ltr-nums">{item.seatSizeLabel}</span>
+                </span>
+                <span aria-hidden="true">·</span>
                 <StatusBadge status={item.status} />
-              </div>
-              <p className="text-navy-800">
-                {item.modelName} · {item.categoryName}
-              </p>
-              <p className="text-sm text-navy-600">
-                מושב <span className="ltr-nums">{`${item.seatWidthCm} × ${item.seatDepthCm}`}</span> ס"מ · {common.years(item.ageYears)}
-              </p>
-              <p className="text-sm text-navy-600">
-                <LocationCell item={item} />
+                <span aria-hidden="true">·</span>
+                <span>
+                  {item.location
+                    ? item.location.type === 'department'
+                      ? `מחלקה ${item.location.name}`
+                      : item.location.name /* storage names already start with "מחסן" */
+                    : 'ללא מיקום'}
+                </span>
               </p>
             </div>
             <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />
@@ -241,19 +200,7 @@ export function WheelchairListPage() {
   const advancedCount = countAdvancedFilters(query);
   const chips = buildFilterChips(query, catalogs.data);
   // Keep the current sort when clearing filters.
-  const clearAll = () => update({
-    q: undefined,
-    statuses: undefined,
-    categoryId: undefined,
-    locationId: undefined,
-    accessoryIds: undefined,
-    seatWidthMin: undefined,
-    seatWidthMax: undefined,
-    seatDepthMin: undefined,
-    seatDepthMax: undefined,
-    ageMinYears: undefined,
-    ageMaxYears: undefined,
-  });
+  const clearAll = () => update(CLEAR_ALL_FILTERS);
 
   const sortValue = `${query.sortBy ?? 'assetCode'}:${query.sortDir ?? 'asc'}`;
 
@@ -379,8 +326,7 @@ export function WheelchairListPage() {
                 {selection.selected.size > 0 ? selectedCountLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
               </p>
             </div>
-            <ResultsTable items={list.data.items} selection={selection} />
-            <ResultsCards items={list.data.items} selection={selection} />
+            <ResultsList items={list.data.items} selection={selection} />
             <div className="border-t border-navy-100 px-4 pb-4">
               <Pagination
                 page={list.data.page}

@@ -6,21 +6,18 @@ describe('wheelchair query <-> URL', () => {
     const query = {
       q: 'WC-0001',
       statuses: ['available' as const, 'assigned' as const],
-      categoryId: 'cat-tilt',
-      locationId: 'loc-store-main',
-      accessoryIds: ['acc-belt'],
-      seatWidthMin: 40,
-      seatWidthMax: 48,
-      ageMaxYears: 5,
-      sortBy: 'seatWidthCm' as const,
+      modelId: 'model-tis',
+      seatSizeIds: ['size-45x40', 'size-55x40'],
+      locationId: 'loc-store-physio',
+      sortBy: 'seatSize' as const,
       sortDir: 'desc' as const,
       page: 3,
     };
     expect(parseWheelchairQuery(toSearchParams(query))).toEqual(query);
   });
 
-  it('ignores unknown statuses, bad numbers and invalid sort fields', () => {
-    const params = new URLSearchParams('status=flying&wmin=abc&sort=hack&page=-2');
+  it('ignores unknown statuses, invalid sort fields and bad page numbers', () => {
+    const params = new URLSearchParams('status=flying&sort=hack&page=-2');
     expect(parseWheelchairQuery(params)).toEqual({});
   });
 
@@ -30,6 +27,6 @@ describe('wheelchair query <-> URL', () => {
 
   it('counts active filters but not search text', () => {
     expect(countActiveFilters({ q: 'abc' })).toBe(0);
-    expect(countActiveFilters({ statuses: ['available'], seatWidthMin: 40, seatWidthMax: 50 })).toBe(3);
+    expect(countActiveFilters({ statuses: ['available'], seatSizeIds: ['a', 'b'], locationId: 'l' })).toBe(3);
   });
 });

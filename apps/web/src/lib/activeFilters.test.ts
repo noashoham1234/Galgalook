@@ -4,48 +4,45 @@ import { buildFilterChips } from './activeFilters.ts';
 import { countAdvancedFilters } from './wheelchairQueryParams.ts';
 
 const catalogs = {
-  categories: [{ id: 'cat-tilt', name: 'טילט', active: true }],
-  accessories: [
-    { id: 'acc-belt', name: 'חגורת בטיחות', active: true },
-    { id: 'acc-tray', name: 'מגש', active: true },
+  models: [{ id: 'model-tis', name: 'TIS', sortOrder: 3, active: true }],
+  seatSizes: [
+    { id: 'size-45x40', widthCm: 45, depthCm: 40, active: true },
+    { id: 'size-45x45', widthCm: 45, depthCm: 45, active: true },
   ],
-  locations: [],
-  models: [],
+  locations: [{ id: 'loc-sapir', name: 'ספיר', type: 'department', departmentId: 'dep-sapir', active: true }],
+  accessories: [],
   departments: [],
-} as unknown as Catalogs;
+} satisfies Catalogs;
 
 describe('active filter chips', () => {
-  it('creates one chip per status/accessory and one per range', () => {
+  it('creates one chip per status and per size, and one for model and location', () => {
     const chips = buildFilterChips(
       {
         statuses: ['available', 'assigned'],
-        categoryId: 'cat-tilt',
-        seatWidthMin: 42,
-        seatWidthMax: 46,
-        ageMaxYears: 5,
-        accessoryIds: ['acc-belt', 'acc-tray'],
+        modelId: 'model-tis',
+        seatSizeIds: ['size-45x40', 'size-45x45'],
+        locationId: 'loc-sapir',
       },
       catalogs,
     );
     expect(chips.map((c) => c.label)).toEqual([
       'סטטוס: זמין',
       'סטטוס: משויך',
-      'קטגוריה: טילט',
-      'רוחב מושב: 42–46 ס"מ',
-      'גיל: עד 5 שנים',
-      'אביזר: חגורת בטיחות',
-      'אביזר: מגש',
+      'דגם: TIS',
+      'מידה: 45X40',
+      'מידה: 45X45',
+      'מיקום: ספיר',
     ]);
   });
 
   it('removing a chip removes only that value', () => {
-    const chips = buildFilterChips({ statuses: ['available', 'assigned'], accessoryIds: ['acc-belt'] }, catalogs);
+    const chips = buildFilterChips({ statuses: ['available', 'assigned'], seatSizeIds: ['size-45x40'] }, catalogs);
     expect(chips[0]!.remove).toEqual({ statuses: ['assigned'] });
-    expect(chips[2]!.remove).toEqual({ accessoryIds: undefined });
+    expect(chips[2]!.remove).toEqual({ seatSizeIds: undefined });
   });
 
   it('counts only advanced filters behind the "סינון מתקדם" button', () => {
     expect(countAdvancedFilters({ statuses: ['available'], q: 'x' })).toBe(0);
-    expect(countAdvancedFilters({ statuses: ['available'], categoryId: 'c', seatWidthMin: 40 })).toBe(2);
+    expect(countAdvancedFilters({ statuses: ['available'], modelId: 'm', seatSizeIds: ['a', 'b'], locationId: 'l' })).toBe(3);
   });
 });

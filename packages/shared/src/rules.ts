@@ -1,10 +1,14 @@
-import type { Condition, IsoDate, LifecycleState, WheelchairStatus } from './domain.ts';
+import type { Condition, IsoDate, LifecycleState, SeatSize, WheelchairStatus } from './domain.ts';
 
 /**
  * Derives the display status of a chair. Order matters:
  * retired > in repair > assigned > available.
  *
  * Availability is never stored as a free-text flag; it is always derived here.
+ *
+ * Repair does NOT end an assignment: an assigned chair that needs repair shows
+ * "in_repair" but keeps its patient (it is still not available to anyone else).
+ * Use `hasActiveAssignment` itself when counting chairs per patient/department.
  */
 export function deriveWheelchairStatus(input: {
   lifecycle: LifecycleState;
@@ -75,4 +79,34 @@ export function parseChairCodeQuery(query: string): number | null {
 export function chairCodeContainsNumber(assetCode: string, searched: number): boolean {
   const digits = assetCode.replace(/\D/g, '').replace(/^0+/, '');
   return digits.includes(String(searched));
+}
+
+/**
+ * Where a chair is, derived from its state (never stored separately, so it can
+ * never contradict the assignment):
+ * - retired -> no location;
+ * - actively assigned -> the location of the patient's department (also while in repair);
+ * - otherwise -> the storage room it was added to / returned to.
+ */
+export function deriveChairLocationId(input: {
+  lifecycle: LifecycleState;
+  /** Location id of the department of the actively assigned patient, or null when unassigned. */
+  assignedDepartmentLocationId: string | null;
+  storageLocationId: string | null;
+}): string | null {
+  if (input.lifecycle === 'retired') return null;
+  return input.assignedDepartmentLocationId ?? input.storageLocationId;
+}
+
+/** Seat size label as used by staff: width X depth, e.g. "45X40". */
+export function formatSeatSize(size: Pick<SeatSize, 'widthCm' | 'depthCm'>): string {
+  return `${size.widthCm}X${size.depthCm}`;
+}
+
+/** Orders seat sizes from small to large: by width, then by depth. */
+export function compareSeatSizes(
+  a: Pick<SeatSize, 'widthCm' | 'depthCm'>,
+  b: Pick<SeatSize, 'widthCm' | 'depthCm'>,
+): number {
+  return a.widthCm - b.widthCm || a.depthCm - b.depthCm;
 }

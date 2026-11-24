@@ -1,50 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { wheelchairFormSchema, type WheelchairFormInput } from './schemas.ts';
+import { assignedWheelchairFormSchema, wheelchairFormSchema, type WheelchairFormInput } from './schemas.ts';
 
 const valid: WheelchairFormInput = {
-  modelId: 'model-1',
-  categoryId: 'cat-manual',
-  seatWidthCm: 45,
-  seatDepthCm: 42,
-  footrestType: 'swing_away',
-  armrestType: 'removable',
-  acquisitionDate: '2022-03-15',
+  modelId: 'model-tis',
+  seatSizeId: 'size-45x40',
+  condition: 'ready',
+  storageLocationId: 'loc-store-physio',
+  manufacturer: '',
   serialNumber: '',
+  acquisitionDate: '',
+  footrestType: '',
+  armrestType: '',
   accessoryIds: [],
   notes: '  ',
-  condition: 'ready',
-  lastReportedLocationId: '',
+};
+
+const firstMessage = (input: unknown) => {
+  const result = wheelchairFormSchema.safeParse(input);
+  return result.success ? null : result.error.issues[0]?.message;
 };
 
 describe('wheelchairFormSchema', () => {
-  it('accepts valid input and normalises empty optional text to null', () => {
+  it('accepts the required fields only and turns empty optional fields into null', () => {
     const result = wheelchairFormSchema.safeParse(valid);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.serialNumber).toBeNull();
-      expect(result.data.notes).toBeNull();
-      expect(result.data.lastReportedLocationId).toBeNull();
+      expect(result.data).toMatchObject({
+        manufacturer: null,
+        serialNumber: null,
+        acquisitionDate: null,
+        footrestType: null,
+        armrestType: null,
+        notes: null,
+      });
     }
   });
 
-  it('rejects out-of-range seat width with a Hebrew message', () => {
-    const result = wheelchairFormSchema.safeParse({ ...valid, seatWidthCm: 10 });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toContain('רוחב מושב');
-    }
+  it('accepts filled optional fields', () => {
+    const result = wheelchairFormSchema.safeParse({
+      ...valid,
+      manufacturer: 'יצרן הדגמה',
+      acquisitionDate: '2022-03-15',
+      footrestType: 'elevating',
+      armrestType: 'flip_up',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('requires a model and a seat size, in Hebrew', () => {
+    expect(firstMessage({ ...valid, modelId: '' })).toBe('יש לבחור דגם');
+    expect(firstMessage({ ...valid, seatSizeId: '' })).toBe('יש לבחור מידה');
+  });
+
+  it('requires a storage room for an unassigned chair', () => {
+    expect(firstMessage({ ...valid, storageLocationId: '' })).toBe('יש לבחור מחסן');
   });
 
   it('rejects a future acquisition date', () => {
-    const result = wheelchairFormSchema.safeParse({ ...valid, acquisitionDate: '2999-01-01' });
-    expect(result.success).toBe(false);
+    expect(firstMessage({ ...valid, acquisitionDate: '2999-01-01' })).toBe('תאריך הרכישה לא יכול להיות בעתיד');
   });
+});
 
-  it('requires a model', () => {
-    const result = wheelchairFormSchema.safeParse({ ...valid, modelId: '' });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe('יש לבחור דגם');
-    }
+describe('assignedWheelchairFormSchema', () => {
+  it('does not require a storage room and always stores none', () => {
+    const result = assignedWheelchairFormSchema.safeParse({ ...valid, storageLocationId: 'loc-store-physio' });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.storageLocationId).toBeNull();
+    expect(assignedWheelchairFormSchema.safeParse({ ...valid, storageLocationId: '' }).success).toBe(true);
   });
 });

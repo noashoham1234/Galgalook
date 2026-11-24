@@ -6,6 +6,9 @@ import {
   formatAssetCode,
   isAssignable,
   chairCodeContainsNumber,
+  compareSeatSizes,
+  deriveChairLocationId,
+  formatSeatSize,
   parseChairCodeQuery,
 } from './rules.ts';
 
@@ -112,5 +115,42 @@ describe('chairCodeContainsNumber', () => {
     expect(chairCodeContainsNumber('WC-000012', 5)).toBe(false);
     expect(chairCodeContainsNumber('WC-000007', 10)).toBe(false);
     expect(chairCodeContainsNumber('WC-000100', 10)).toBe(true);
+  });
+});
+
+describe('deriveChairLocationId', () => {
+  it("puts an assigned chair in the patient's department, even while in repair", () => {
+    expect(
+      deriveChairLocationId({ lifecycle: 'active', assignedDepartmentLocationId: 'loc-sapir', storageLocationId: null }),
+    ).toBe('loc-sapir');
+  });
+
+  it('puts an unassigned chair in its storage room', () => {
+    expect(
+      deriveChairLocationId({ lifecycle: 'active', assignedDepartmentLocationId: null, storageLocationId: 'loc-store-physio' }),
+    ).toBe('loc-store-physio');
+  });
+
+  it('gives a retired chair no location', () => {
+    expect(
+      deriveChairLocationId({ lifecycle: 'retired', assignedDepartmentLocationId: null, storageLocationId: 'loc-store-physio' }),
+    ).toBeNull();
+  });
+});
+
+describe('seat sizes', () => {
+  it('formats width X depth', () => {
+    expect(formatSeatSize({ widthCm: 45, depthCm: 40 })).toBe('45X40');
+  });
+
+  it('orders by width, then depth', () => {
+    const sizes = [
+      { widthCm: 55, depthCm: 40 },
+      { widthCm: 45, depthCm: 45 },
+      { widthCm: 40, depthCm: 40 },
+      { widthCm: 51, depthCm: 40 },
+      { widthCm: 45, depthCm: 40 },
+    ];
+    expect([...sizes].sort(compareSeatSizes).map(formatSeatSize)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40']);
   });
 });

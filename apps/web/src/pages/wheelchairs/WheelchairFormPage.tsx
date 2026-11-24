@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ARMREST_TYPES,
+  assignedWheelchairFormSchema,
   CONDITIONS,
   FOOTREST_TYPES,
-  SEAT_DEPTH_RANGE,
-  SEAT_WIDTH_RANGE,
+  formatSeatSize,
   wheelchairFormSchema,
   type Wheelchair,
   type WheelchairFormInput,
@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useCatalogs, useSaveWheelchair, useWheelchair } from '../../api/hooks.ts';
-import type { Catalogs } from '../../api/types.ts';
+import type { AssignmentView, Catalogs } from '../../api/types.ts';
 import { DemoNotice } from '../../components/DemoBadge.tsx';
 import { Field } from '../../components/Field.tsx';
 import { ConfirmDialog } from '../../components/Modal.tsx';
@@ -23,7 +23,7 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { armrestLabels, conditionLabels, footrestLabels, locationTypeLabels } from '../../i18n/he.ts';
+import { armrestLabels, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -40,30 +40,46 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
 function toFormInput(w: Wheelchair): WheelchairFormInput {
   return {
     modelId: w.modelId,
-    categoryId: w.categoryId,
-    seatWidthCm: w.seatWidthCm,
-    seatDepthCm: w.seatDepthCm,
-    footrestType: w.footrestType,
-    armrestType: w.armrestType,
-    acquisitionDate: w.acquisitionDate,
+    seatSizeId: w.seatSizeId,
+    condition: w.condition,
+    storageLocationId: w.storageLocationId ?? '',
+    manufacturer: w.manufacturer ?? '',
     serialNumber: w.serialNumber ?? '',
+    acquisitionDate: w.acquisitionDate ?? '',
+    footrestType: w.footrestType ?? '',
+    armrestType: w.armrestType ?? '',
     accessoryIds: w.accessoryIds,
     notes: w.notes ?? '',
-    condition: w.condition,
-    lastReportedLocationId: w.lastReportedLocationId ?? '',
   };
 }
+
+const NEW_CHAIR_DEFAULTS: WheelchairFormInput = {
+  modelId: '',
+  seatSizeId: '',
+  condition: 'ready',
+  storageLocationId: '',
+  manufacturer: '',
+  serialNumber: '',
+  acquisitionDate: '',
+  footrestType: '',
+  armrestType: '',
+  accessoryIds: [],
+  notes: '',
+};
 
 function WheelchairForm({
   catalogs,
   initial,
   wheelchairId,
   assetCode,
+  assignment,
 }: {
   catalogs: Catalogs;
-  initial: Partial<WheelchairFormInput>;
+  initial: WheelchairFormInput;
   wheelchairId?: string;
   assetCode?: string;
+  /** The active assignment of an existing chair: its location is then the patient's department. */
+  assignment: AssignmentView | null;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -74,12 +90,13 @@ function WheelchairForm({
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isDirty, isSubmitting, submitCount },
   } = useForm<WheelchairFormInput, unknown, WheelchairFormValues>({
-    resolver: zodResolver(wheelchairFormSchema),
+    // An assigned chair has no storage room; every other chair must have one.
+    resolver: zodResolver(assignment ? assignedWheelchairFormSchema : wheelchairFormSchema),
     defaultValues: initial,
   });
+  const storageRooms = catalogs.locations.filter((l) => l.type === 'storage' && l.active);
 
   const onSubmit = handleSubmit(async (values) => {
     try {
@@ -108,92 +125,88 @@ function WheelchairForm({
         </div>
       ) : null}
 
-      <FormSection title="זיהוי ודגם">
+      <FormSection title="פרטי הכיסא">
         <Field label="קוד כיסא" hint={assetCode ? 'קוד הכיסא קבוע ואינו ניתן לשינוי.' : 'קוד הכיסא ייווצר אוטומטית בשמירה.'}>
           {(p) => <input {...p} className={inputClass} value={assetCode ?? 'ייווצר אוטומטית'} disabled readOnly />}
         </Field>
-        <Field label="מספר סידורי" hint="אופציונלי" error={errors.serialNumber?.message}>
-          {(p) => <input {...p} {...register('serialNumber')} className={`${inputClass} ltr-nums`} autoComplete="off" />}
-        </Field>
         <Field label="דגם" required error={errors.modelId?.message}>
           {(p) => (
-            <select
-              {...p}
-              {...register('modelId', {
-                onChange: (e: { target: { value: string } }) => {
-                  const model = catalogs.models.find((m) => m.id === e.target.value);
-                  if (model) setValue('categoryId', model.categoryId, { shouldValidate: submitCount > 0, shouldDirty: true });
-                },
-              })}
-              className={inputClass}
-            >
+            <select {...p} {...register('modelId')} className={inputClass}>
               <option value="">בחרו דגם</option>
               {catalogs.models.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} – {m.manufacturer}
+                  {m.name}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="קטגוריה" required hint="מתמלאת לפי הדגם, ואפשר לשנות." error={errors.categoryId?.message}>
+        <Field label="מידה (רוחב X עומק)" required error={errors.seatSizeId?.message}>
           {(p) => (
-            <select {...p} {...register('categoryId')} className={inputClass}>
-              <option value="">בחרו קטגוריה</option>
-              {catalogs.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+            <select {...p} {...register('seatSizeId')} className={inputClass}>
+              <option value="">בחרו מידה</option>
+              {catalogs.seatSizes.map((size) => (
+                <option key={size.id} value={size.id}>
+                  {formatSeatSize(size)}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="תאריך רכישה" required hint="גיל הכיסא מחושב מתאריך זה." error={errors.acquisitionDate?.message}>
-          {(p) => <input {...p} {...register('acquisitionDate')} type="date" max={today} className={inputClass} />}
+        <Field label="מצב תקינות" required error={errors.condition?.message}>
+          {(p) => (
+            <select {...p} {...register('condition')} className={inputClass}>
+              {CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {conditionLabels[c]}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
+        {assignment ? (
+          <div className="rounded-lg bg-navy-50 p-3 text-navy-800 sm:col-span-2">
+            <p className="font-medium">מיקום: מחלקת {assignment.patientDepartmentName}</p>
+            <p className="text-sm text-navy-700">
+              הכיסא משויך ל{assignment.patientDisplayName}, ולכן הוא נמצא במחלקה של המטופל/ת. בהחזרת הכיסא (שלב 4) בוחרים
+              לאיזה מחסן הוא חוזר.
+            </p>
+          </div>
+        ) : (
+          <Field
+            label="מחסן"
+            required
+            hint={wheelchairId ? 'העברה למחסן אחר תירשם בהיסטוריית התנועות.' : 'היכן הכיסא נשמר כשאינו משויך למטופל.'}
+            error={errors.storageLocationId?.message}
+          >
+            {(p) => (
+              <select {...p} {...register('storageLocationId')} className={inputClass}>
+                <option value="">בחרו מחסן</option>
+                {storageRooms.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
       </FormSection>
 
-      <FormSection title="מידות ומבנה">
-        <Field
-          label='רוחב מושב (ס"מ)'
-          required
-          hint={`בין ${SEAT_WIDTH_RANGE.min} ל־${SEAT_WIDTH_RANGE.max}`}
-          error={errors.seatWidthCm?.message}
-        >
-          {(p) => (
-            <input
-              {...p}
-              {...register('seatWidthCm', { valueAsNumber: true })}
-              type="number"
-              inputMode="numeric"
-              min={SEAT_WIDTH_RANGE.min}
-              max={SEAT_WIDTH_RANGE.max}
-              className={inputClass}
-            />
-          )}
+      <FormSection title="פרטים נוספים (רשות)">
+        <Field label="יצרן" error={errors.manufacturer?.message}>
+          {(p) => <input {...p} {...register('manufacturer')} className={inputClass} autoComplete="off" />}
         </Field>
-        <Field
-          label='עומק מושב (ס"מ)'
-          required
-          hint={`בין ${SEAT_DEPTH_RANGE.min} ל־${SEAT_DEPTH_RANGE.max}`}
-          error={errors.seatDepthCm?.message}
-        >
-          {(p) => (
-            <input
-              {...p}
-              {...register('seatDepthCm', { valueAsNumber: true })}
-              type="number"
-              inputMode="numeric"
-              min={SEAT_DEPTH_RANGE.min}
-              max={SEAT_DEPTH_RANGE.max}
-              className={inputClass}
-            />
-          )}
+        <Field label="מספר סידורי" error={errors.serialNumber?.message}>
+          {(p) => <input {...p} {...register('serialNumber')} className={`${inputClass} ltr-nums`} autoComplete="off" />}
         </Field>
-        <Field label="משענת רגליים" required error={errors.footrestType?.message}>
+        <Field label="תאריך רכישה" hint="גיל הכיסא מחושב מתאריך זה." error={errors.acquisitionDate?.message}>
+          {(p) => <input {...p} {...register('acquisitionDate')} type="date" max={today} className={inputClass} />}
+        </Field>
+        <Field label="משענת רגליים" error={errors.footrestType?.message}>
           {(p) => (
             <select {...p} {...register('footrestType')} className={inputClass}>
-              <option value="">בחרו סוג</option>
+              <option value="">לא הוזן</option>
               {FOOTREST_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {footrestLabels[t]}
@@ -202,10 +215,10 @@ function WheelchairForm({
             </select>
           )}
         </Field>
-        <Field label="משענת ידיים" required error={errors.armrestType?.message}>
+        <Field label="משענת ידיים" error={errors.armrestType?.message}>
           {(p) => (
             <select {...p} {...register('armrestType')} className={inputClass}>
-              <option value="">בחרו סוג</option>
+              <option value="">לא הוזן</option>
               {ARMREST_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {armrestLabels[t]}
@@ -225,36 +238,6 @@ function WheelchairForm({
             ))}
           </div>
         </fieldset>
-      </FormSection>
-
-      <FormSection title="מצב ומיקום">
-        <Field label="מצב תקינות" required error={errors.condition?.message}>
-          {(p) => (
-            <select {...p} {...register('condition')} className={inputClass}>
-              {CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {conditionLabels[c]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field
-          label="מיקום מדווח"
-          hint={wheelchairId ? 'שינוי המיקום יירשם כתנועה בהיסטוריית המיקומים.' : 'אופציונלי. היכן הכיסא נמצא כרגע.'}
-          error={errors.lastReportedLocationId?.message}
-        >
-          {(p) => (
-            <select {...p} {...register('lastReportedLocationId')} className={inputClass}>
-              <option value="">{wheelchairId ? 'ללא שינוי' : 'לא ידוע'}</option>
-              {catalogs.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} ({locationTypeLabels[l.type]})
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
         <div className="sm:col-span-2">
           <Field label="הערות" hint="אין לרשום כאן מידע רפואי או פרטים מזהים של מטופלים." error={errors.notes?.message}>
             {(p) => <textarea {...p} {...register('notes')} rows={3} className={`${inputClass} py-2`} />}
@@ -324,9 +307,10 @@ export function WheelchairFormPage() {
       <WheelchairForm
         key={w?.id ?? 'new'}
         catalogs={catalogs.data}
-        initial={w ? toFormInput(w) : { condition: 'ready', accessoryIds: [], serialNumber: '', notes: '', lastReportedLocationId: '' }}
+        initial={w ? toFormInput(w) : NEW_CHAIR_DEFAULTS}
         wheelchairId={w?.id}
         assetCode={w?.assetCode}
+        assignment={existing.data?.currentAssignment ?? null}
       />
     );
   }

@@ -22,7 +22,9 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   // Detail page
   await result.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000005');
-  await expect(page.getByRole('heading', { name: 'מיקום מדווח אחרון' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000005 – ');
+  await expect(page.getByRole('heading', { name: 'מיקום', exact: true })).toBeVisible();
+  await expect(page.getByText('מיקום מדווח אחרון')).toHaveCount(0);
 
   // The page body never scrolls sideways (works at phone width too)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -76,4 +78,67 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page }
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('chair titles, size and location filters', async ({ page }) => {
+  await page.goto('/wheelchairs');
+  const titles = page.getByRole('link', { name: /WC-\d{6} – / }).filter({ visible: true });
+  await expect(titles.first()).toBeVisible();
+
+  // Optional details are not shown in the list.
+  await expect(page.getByText('יצרן הדגמה')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'סינון מתקדם' }).click();
+  // Old filters are gone.
+  await expect(page.getByLabel('קטגוריה')).toHaveCount(0);
+  await expect(page.getByText('גיל הכיסא')).toHaveCount(0);
+
+  // Size: toggle buttons + removable tag.
+  const size = page.getByRole('checkbox', { name: '45X40', exact: true });
+  await size.click();
+  await expect(size).toBeChecked();
+  await expect(page.getByRole('button', { name: 'הסרת סינון: מידה: 45X40' })).toBeVisible();
+  const rows = page.locator('ul[aria-label="רשימת כיסאות גלגלים"] li');
+  await expect(async () => {
+    const texts = await rows.allInnerTexts();
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) expect(text).toContain('45X40');
+  }).toPass();
+  await page.getByRole('button', { name: 'ניקוי הכול' }).first().click();
+
+  // Location = a storage room: only free (or in-repair) chairs kept there.
+  await page.getByLabel('מיקום', { exact: true }).selectOption({ label: 'מחסן מבואה' });
+  await expect(page.getByRole('button', { name: 'הסרת סינון: מיקום: מחסן מבואה' })).toBeVisible();
+  await expect(async () => {
+    const texts = await titles.allInnerTexts();
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) expect(t).toMatch(/WC-\d{6} – (פנוי|בתיקון) – מחסן מבואה/);
+  }).toPass();
+
+  // Location = a department: chairs of its patients.
+  await page.getByLabel('מיקום', { exact: true }).selectOption({ label: 'אחלמה' });
+  await expect(async () => {
+    const texts = await titles.allInnerTexts();
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) expect(t).toMatch(/WC-\d{6} – מטופל\/ת הדגמה \d+ – (אחלמה|בתיקון)/);
+  }).toPass();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('adding a chair requires model, size and storage room', async ({ page }) => {
+  await page.goto('/wheelchairs/new');
+  await page.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByText('יש לבחור דגם')).toBeVisible();
+  await expect(page.getByText('יש לבחור מידה')).toBeVisible();
+  await expect(page.getByText('יש לבחור מחסן')).toBeVisible();
+
+  await page.getByLabel('דגם').selectOption({ label: 'TIS' });
+  await page.getByLabel('מידה (רוחב X עומק)').selectOption({ label: '51X40' });
+  await page.getByLabel('מחסן').selectOption({ label: 'מחסן מבואה' });
+  await page.getByRole('button', { name: 'שמירה' }).click();
+
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000043 – פנוי – מחסן מבואה');
+  await expect(page.getByText('לא הוזן').first()).toBeVisible();
 });

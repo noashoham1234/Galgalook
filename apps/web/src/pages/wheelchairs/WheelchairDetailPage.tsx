@@ -1,15 +1,16 @@
-import { ageInYears } from '@galgalook/shared';
+import { ageInYears, formatSeatSize } from '@galgalook/shared';
 import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchair } from '../../api/hooks.ts';
 import { NotFoundError } from '../../api/types.ts';
+import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
-import { armrestLabels, common, conditionLabels, footrestLabels, locationTypeLabels } from '../../i18n/he.ts';
-import { formatDate, formatDateTime, formatRelative } from '../../lib/format.ts';
+import { armrestLabels, common, conditionLabels, footrestLabels } from '../../i18n/he.ts';
+import { formatDate, formatDateTime } from '../../lib/format.ts';
 
 function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
@@ -35,6 +36,10 @@ function Specs({ rows }: { rows: Array<[string, ReactNode]> }) {
     </dl>
   );
 }
+
+/** Optional fields show "לא הוזן" when empty. */
+const orNotEntered = (value: ReactNode | null | undefined): ReactNode =>
+  value === null || value === undefined || value === '' ? <span className="text-navy-500">{common.notEntered}</span> : value;
 
 function PlannedAction({ icon, label, phase }: { icon: ReactNode; label: string; phase: number }) {
   return (
@@ -71,7 +76,16 @@ export function WheelchairDetailPage() {
     );
   }
 
-  const { wheelchair: w, status, model, category, accessories, lastReportedLocation, currentAssignment } = data;
+  const { wheelchair: w, status, model, seatSize, accessories, location, currentAssignment } = data;
+  const titleParts = {
+    assetCode: w.assetCode,
+    lifecycle: w.lifecycle,
+    condition: w.condition,
+    patient: currentAssignment
+      ? { displayName: currentAssignment.patientDisplayName, departmentName: currentAssignment.patientDepartmentName }
+      : null,
+    location,
+  };
 
   return (
     <>
@@ -79,11 +93,13 @@ export function WheelchairDetailPage() {
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">
-            <span className="ltr-nums">{w.assetCode}</span>
+            <span>
+              <ChairTitle chair={titleParts} />
+            </span>
             <StatusBadge status={status} />
           </span>
         }
-        description={model ? `${model.name} · ${model.manufacturer}` : undefined}
+        description={[model?.name, seatSize ? `מידה ${formatSeatSize(seatSize)}` : null].filter(Boolean).join(' · ')}
         actions={
           <>
             <Link to={`/wheelchairs/${w.id}/edit`} className={buttonClass('primary')}>
@@ -101,17 +117,23 @@ export function WheelchairDetailPage() {
           <Section title="מפרט" icon={null}>
             <Specs
               rows={[
-                ['קטגוריה', category?.name ?? '—'],
                 ['דגם', model?.name ?? '—'],
-                ['יצרן', model?.manufacturer ?? '—'],
-                ['רוחב מושב', <span key="w" className="ltr-nums">{`${w.seatWidthCm} ס"מ`}</span>],
-                ['עומק מושב', <span key="d" className="ltr-nums">{`${w.seatDepthCm} ס"מ`}</span>],
-                ['משענת רגליים', footrestLabels[w.footrestType]],
-                ['משענת ידיים', armrestLabels[w.armrestType]],
+                [
+                  'מידה (רוחב X עומק)',
+                  seatSize ? <span key="size" className="ltr-nums">{formatSeatSize(seatSize)}</span> : '—',
+                ],
                 ['מצב תקינות', conditionLabels[w.condition]],
-                ['תאריך רכישה', formatDate(w.acquisitionDate)],
-                ['גיל (מחושב)', common.years(ageInYears(w.acquisitionDate))],
-                ['מספר סידורי', w.serialNumber ? <span key="sn" className="ltr-nums">{w.serialNumber}</span> : '—'],
+              ]}
+            />
+            <h3 className="mt-6 mb-3 font-semibold text-navy-800">פרטים נוספים</h3>
+            <Specs
+              rows={[
+                ['יצרן', orNotEntered(w.manufacturer)],
+                ['מספר סידורי', orNotEntered(w.serialNumber && <span key="sn" className="ltr-nums">{w.serialNumber}</span>)],
+                ['תאריך רכישה', orNotEntered(w.acquisitionDate && <span key="ad" className="ltr-nums">{formatDate(w.acquisitionDate)}</span>)],
+                ['גיל (מחושב)', orNotEntered(w.acquisitionDate && common.years(ageInYears(w.acquisitionDate)))],
+                ['משענת רגליים', orNotEntered(w.footrestType && footrestLabels[w.footrestType])],
+                ['משענת ידיים', orNotEntered(w.armrestType && armrestLabels[w.armrestType])],
                 [
                   'אביזרים',
                   accessories.length ? (
@@ -136,7 +158,7 @@ export function WheelchairDetailPage() {
             ) : null}
           </Section>
 
-          <Section title="היסטוריית מיקומים" icon={<History aria-hidden="true" className="size-5 text-teal-700" />}>
+          <Section title="היסטוריית תנועות" icon={<History aria-hidden="true" className="size-5 text-teal-700" />}>
             {data.locationHistory.length === 0 ? (
               <p className="text-navy-600">לא נרשמו תנועות לכיסא זה.</p>
             ) : (
@@ -182,23 +204,23 @@ export function WheelchairDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <Section title="מיקום מדווח אחרון" icon={<MapPin aria-hidden="true" className="size-5 text-teal-700" />}>
-            {lastReportedLocation ? (
+          <Section title="מיקום" icon={<MapPin aria-hidden="true" className="size-5 text-teal-700" />}>
+            {w.lifecycle === 'retired' ? (
+              <p className="font-medium text-navy-800">לכיסא שהוצא משימוש אין מיקום.</p>
+            ) : location ? (
               <>
-                <p className="text-xl font-bold text-navy-950">{lastReportedLocation.name}</p>
-                <p className="text-sm text-navy-600">{locationTypeLabels[lastReportedLocation.type]}</p>
-                {w.lastReportedAt ? (
-                  <p className="mt-2 text-sm text-navy-700">
-                    דווח {formatRelative(w.lastReportedAt)} (<span className="ltr-nums">{formatDateTime(w.lastReportedAt)}</span>)
-                  </p>
-                ) : null}
+                <p className="text-xl font-bold text-navy-950">
+                  {location.type === 'department' ? `מחלקת ${location.name}` : location.name}
+                </p>
+                <p className="mt-2 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">
+                  {currentAssignment
+                    ? 'הכיסא משויך למטופל/ת, ולכן מיקומו הוא המחלקה של המטופל/ת.'
+                    : 'הכיסא אינו משויך, ולכן הוא נמצא במחסן. המחסן נבחר בקליטת הכיסא או בהחזרתו.'}
+                </p>
               </>
             ) : (
-              <p className="font-medium text-navy-800">לא דווח מיקום לכיסא זה.</p>
+              <p className="font-medium text-navy-800">לא נבחר מחסן לכיסא זה.</p>
             )}
-            <p className="mt-3 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">
-              זהו המיקום האחרון שנרשם במערכת, ולא מיקום בזמן אמת.
-            </p>
           </Section>
 
           <Section title="שיוך נוכחי" icon={<UserRound aria-hidden="true" className="size-5 text-teal-700" />}>

@@ -1,16 +1,16 @@
 /**
- * FICTIONAL DEMO DATA ONLY.
- * No real patients, staff, manufacturers or products. Patient names are
- * deliberately generic ("מטופל/ת הדגמה 07") so they can never be mistaken
- * for real people. Generated deterministically so screenshots and tests
- * are stable.
+ * DEMO DATA.
+ * Department, storage-room, model and seat-size names are the institution's
+ * real catalog values (not personal data). Everything else is FICTIONAL:
+ * patient names are deliberately generic ("מטופל/ת הדגמה 07") so they can never
+ * be mistaken for real people, and manufacturers are "יצרן הדגמה".
+ * Generated deterministically so screenshots and tests are stable.
  */
 import {
   formatAssetCode,
   type AccessoryType,
   type ArmrestType,
   type Assignment,
-  type ChairCategory,
   type Condition,
   type Department,
   type FootrestType,
@@ -18,6 +18,7 @@ import {
   type Location,
   type LocationEvent,
   type Patient,
+  type SeatSize,
   type Wheelchair,
   type WheelchairModel,
 } from '@galgalook/shared';
@@ -27,9 +28,17 @@ export const MOCK_REFERENCE_DATE = new Date('2026-11-20T10:00:00.000Z');
 
 export const DEMO_ACTOR = 'משתמש/ת הדגמה';
 
+/** Reasons written to the movement history. */
+export const MOVE_REASONS = {
+  received: 'קליטה למלאי',
+  assigned: 'שיוך למטופל/ת',
+  returned: 'החזרה למחסן',
+  storageMove: 'העברה בין מחסנים',
+} as const;
+
 export interface MockDb {
-  categories: ChairCategory[];
   models: WheelchairModel[];
+  seatSizes: SeatSize[];
   accessories: AccessoryType[];
   departments: Department[];
   locations: Location[];
@@ -39,6 +48,23 @@ export interface MockDb {
   locationEvents: LocationEvent[];
   nextAssetSequence: number;
 }
+
+/** The 10 departments of the institution, in display order. */
+export const DEPARTMENT_NAMES = [
+  ['odem', 'אודם'],
+  ['ahlama', 'אחלמה'],
+  ['leshem', 'לשם'],
+  ['bareket', 'ברקת'],
+  ['yahalom', 'יהלום'],
+  ['tarshish', 'תרשיש'],
+  ['sapir', 'ספיר'],
+  ['inbar', 'ענבר'],
+  ['topaz', 'טופז'],
+  ['shoham', 'שוהם'],
+] as const;
+
+/** Location id of a department's location ("dep-sapir" -> "loc-sapir"). */
+export const departmentLocationId = (departmentId: string) => departmentId.replace(/^dep-/, 'loc-');
 
 /** Small deterministic pseudo-random generator (mulberry32). */
 function createRandom(seed: number) {
@@ -72,20 +98,21 @@ const daysAgo = (days: number, hour = 9) => {
 export function createMockDb(): MockDb {
   const rnd = createRandom(20261120);
 
-  const categories: ChairCategory[] = [
-    { id: 'cat-manual', name: 'ידני', active: true },
-    { id: 'cat-tilt', name: 'טילט', active: true },
-    { id: 'cat-recline', name: 'שכיבה', active: true },
-    { id: 'cat-transport', name: 'העברה', active: true },
-    { id: 'cat-other', name: 'אחר', active: true },
+  const models: WheelchairModel[] = [
+    { id: 'model-recliner', name: 'ריקליינר', sortOrder: 1, active: true },
+    { id: 'model-standard', name: 'כס״ג רגיל', sortOrder: 2, active: true },
+    { id: 'model-tis', name: 'TIS', sortOrder: 3, active: true },
+    { id: 'model-geriatric', name: 'כורסא גריאטרית מרופדת', sortOrder: 4, active: true },
+    { id: 'model-dayease', name: 'כורסא דיאיזה', sortOrder: 5, active: true },
+    { id: 'model-powered', name: 'כיסא ממונע', sortOrder: 6, active: true },
   ];
 
-  const models: WheelchairModel[] = [
-    { id: 'model-1', name: 'קומפורט 100', manufacturer: 'יצרן הדגמה א׳', categoryId: 'cat-manual', active: true },
-    { id: 'model-2', name: 'קומפורט 200 קל', manufacturer: 'יצרן הדגמה א׳', categoryId: 'cat-manual', active: true },
-    { id: 'model-3', name: 'טילט פרו', manufacturer: 'יצרן הדגמה ב׳', categoryId: 'cat-tilt', active: true },
-    { id: 'model-4', name: 'רילקס שכיבה', manufacturer: 'יצרן הדגמה ב׳', categoryId: 'cat-recline', active: true },
-    { id: 'model-5', name: 'טרנספורט 50', manufacturer: 'יצרן הדגמה ג׳', categoryId: 'cat-transport', active: true },
+  const seatSizes: SeatSize[] = [
+    { id: 'size-40x40', widthCm: 40, depthCm: 40, active: true },
+    { id: 'size-45x40', widthCm: 45, depthCm: 40, active: true },
+    { id: 'size-45x45', widthCm: 45, depthCm: 45, active: true },
+    { id: 'size-51x40', widthCm: 51, depthCm: 40, active: true },
+    { id: 'size-55x40', widthCm: 55, depthCm: 40, active: true },
   ];
 
   const accessories: AccessoryType[] = [
@@ -98,161 +125,125 @@ export function createMockDb(): MockDb {
     { id: 'acc-oxygen', name: 'מתקן לבלון חמצן', active: true },
   ];
 
-  const departments: Department[] = [
-    { id: 'dep-a', name: 'מחלקה סיעודית א׳', active: true },
-    { id: 'dep-b', name: 'מחלקה סיעודית ב׳', active: true },
-    { id: 'dep-c', name: 'מחלקה סיעודית מורכבת', active: true },
-    { id: 'dep-rehab', name: 'מחלקת שיקום', active: true },
+  const departments: Department[] = DEPARTMENT_NAMES.map(([slug, name]) => ({ id: `dep-${slug}`, name, active: true }));
+
+  const storageRooms: Location[] = [
+    { id: 'loc-store-physio', name: 'מחסן פיזיותרפיה', type: 'storage', departmentId: null, active: true },
+    { id: 'loc-store-lobby', name: 'מחסן מבואה', type: 'storage', departmentId: null, active: true },
+    { id: 'loc-store-entrance', name: 'מחסן קומת כניסה', type: 'storage', departmentId: null, active: true },
   ];
 
+  // Every department is also a location.
   const locations: Location[] = [
-    { id: 'loc-dep-a', name: 'מחלקה סיעודית א׳', type: 'department', departmentId: 'dep-a', description: null, active: true },
-    { id: 'loc-dep-b', name: 'מחלקה סיעודית ב׳', type: 'department', departmentId: 'dep-b', description: null, active: true },
-    { id: 'loc-dep-c', name: 'מחלקה סיעודית מורכבת', type: 'department', departmentId: 'dep-c', description: null, active: true },
-    { id: 'loc-dep-rehab', name: 'מחלקת שיקום', type: 'department', departmentId: 'dep-rehab', description: null, active: true },
-    { id: 'loc-store-main', name: 'מחסן ראשי', type: 'storage', departmentId: null, description: 'קומת קרקע, ליד המעלית', active: true },
-    { id: 'loc-store-physio', name: 'מחסן פיזיותרפיה', type: 'storage', departmentId: null, description: null, active: true },
-    { id: 'loc-maint', name: 'חדר תחזוקה', type: 'maintenance', departmentId: null, description: null, active: true },
-    { id: 'loc-physio-room', name: 'חדר טיפולי פיזיותרפיה', type: 'other', departmentId: null, description: null, active: true },
+    ...departments.map((d) => ({
+      id: departmentLocationId(d.id),
+      name: d.name,
+      type: 'department' as const,
+      departmentId: d.id,
+      active: true,
+    })),
+    ...storageRooms,
   ];
 
-  const patients: Patient[] = Array.from({ length: 18 }, (_, i) => {
+  // Uneven spread over the departments, so the dashboard chart shows differences.
+  const patientDepartmentIndex = [0, 0, 0, 1, 2, 2, 3, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 8, 8, 9, 1, 2, 4, 7, 9, 0, 5, 6, 8, 3];
+  const patients: Patient[] = patientDepartmentIndex.map((departmentIndex, i) => {
     const n = String(i + 1).padStart(2, '0');
     return {
       id: `patient-${n}`,
       internalId: `P-DEMO-${String(i + 1).padStart(3, '0')}`,
       displayName: `מטופל/ת הדגמה ${n}`,
-      departmentId: departments[i % departments.length]!.id,
-      active: i < 17,
+      departmentId: departments[departmentIndex]!.id,
+      active: i < 29,
     };
   });
 
   const footrests: FootrestType[] = ['swing_away', 'swing_away', 'elevating', 'fixed', 'none'];
   const armrests: ArmrestType[] = ['removable', 'flip_up', 'fixed', 'height_adjustable'];
-  const widths = [38, 40, 42, 43, 45, 46, 48, 50, 52, 56];
-  const depths = [38, 40, 42, 43, 45, 48];
+  const manufacturers = ['יצרן הדגמה א׳', 'יצרן הדגמה ב׳', 'יצרן הדגמה ג׳'];
 
   const wheelchairs: Wheelchair[] = [];
   const assignments: Assignment[] = [];
   const locationEvents: LocationEvent[] = [];
 
   const TOTAL = 42;
-  const ASSIGNED_COUNT = 16;
+  const ASSIGNED_COUNT = 20;
   let assignedSoFar = 0;
   let eventSeq = 0;
   let assignmentSeq = 0;
+  const move = (wheelchairId: string, from: string | null, to: string, at: string, reason: string) =>
+    locationEvents.push({ id: `evt-${++eventSeq}`, wheelchairId, fromLocationId: from, toLocationId: to, at, actor: DEMO_ACTOR, reason });
 
   for (let i = 0; i < TOTAL; i++) {
-    const model = rnd.pick(models);
-    const year = rnd.int(2013, 2026);
-    const month = year === 2026 ? rnd.int(1, 9) : rnd.int(1, 12);
-    const day = rnd.int(1, 28);
-    const acquisitionDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const createdAt = `${acquisitionDate}T08:00:00.000Z`;
+    const id = uuidFromIndex(1, i + 1);
+    const createdAt = daysAgo(700 + i * 5, 8);
 
-    // Decide lifecycle + condition with a fixed distribution.
+    // Fixed distribution, so every combination exists in the demo:
+    // retired, assigned + ready, assigned + in repair, unassigned + ready, unassigned + in repair.
     let lifecycle: LifecycleState = 'active';
     let condition: Condition = 'ready';
     if (i % 14 === 13) lifecycle = 'retired';
-    else if (i % 10 === 7) condition = 'in_repair';
+    else if (i % 9 === 4 || i % 11 === 5) condition = 'in_repair';
 
-    const isAssignable = lifecycle === 'active' && condition === 'ready';
-    const willAssign = isAssignable && assignedSoFar < ASSIGNED_COUNT && i % 3 !== 2;
+    const willAssign = lifecycle === 'active' && assignedSoFar < ASSIGNED_COUNT && i % 3 !== 2;
     const patient = willAssign ? patients[assignedSoFar] : undefined;
     if (willAssign) assignedSoFar++;
 
-    // Pick last reported location. Assignment and location are independent.
-    let locationId: string | null;
-    if (lifecycle === 'retired') locationId = 'loc-store-main';
-    else if (condition === 'in_repair') locationId = 'loc-maint';
-    else if (patient) {
-      // Usually in the patient's ward, sometimes elsewhere (e.g. in therapy).
-      locationId = i % 5 === 0 ? 'loc-physio-room' : `loc-${patient.departmentId}`;
-    } else {
-      locationId = i === 2 ? null : rnd.pick(['loc-store-main', 'loc-store-physio', 'loc-dep-a', 'loc-dep-rehab']);
-    }
+    // The storage room the chair was received into (and returns to).
+    const storageId = rnd.pick(storageRooms).id;
 
-    const id = uuidFromIndex(1, i + 1);
-    const lastReportedDaysAgo = rnd.int(0, 60);
-    const lastReportedAt = locationId ? daysAgo(lastReportedDaysAgo, rnd.int(6, 15)) : null;
-
-    const accessoryIds = accessories
-      .filter(() => rnd.next() < 0.25)
-      .map((a) => a.id);
+    // Optional details: some chairs have them, some do not.
+    const hasPurchaseDate = i % 7 !== 6;
+    const year = rnd.int(2013, 2026);
+    const month = year === 2026 ? rnd.int(1, 9) : rnd.int(1, 12);
+    const acquisitionDate = hasPurchaseDate
+      ? `${year}-${String(month).padStart(2, '0')}-${String(rnd.int(1, 28)).padStart(2, '0')}`
+      : null;
 
     wheelchairs.push({
       id,
       assetCode: formatAssetCode(i + 1),
-      modelId: model.id,
-      categoryId: model.categoryId,
-      seatWidthCm: rnd.pick(widths),
-      seatDepthCm: rnd.pick(depths),
-      footrestType: rnd.pick(footrests),
-      armrestType: rnd.pick(armrests),
+      modelId: rnd.pick(models).id,
+      seatSizeId: rnd.pick(seatSizes).id,
+      manufacturer: i % 5 === 3 ? null : rnd.pick(manufacturers),
+      footrestType: i % 6 === 5 ? null : rnd.pick(footrests),
+      armrestType: i % 6 === 5 ? null : rnd.pick(armrests),
       acquisitionDate,
       serialNumber: i % 4 === 0 ? null : `DEMO-SN-${String(10000 + i * 37)}`,
-      accessoryIds,
+      accessoryIds: accessories.filter(() => rnd.next() < 0.25).map((a) => a.id),
       notes: i % 6 === 0 ? 'הערת הדגמה: לבדוק לחץ אוויר בגלגלים בבדיקה הבאה.' : null,
       condition,
       lifecycle,
-      lastReportedLocationId: locationId,
-      lastReportedAt,
+      // An assigned chair is in its patient's department, so it has no storage room.
+      storageLocationId: patient ? null : storageId,
       createdAt,
-      updatedAt: lastReportedAt ?? createdAt,
+      updatedAt: createdAt,
     });
 
-    // Location history: received into main storage, then moved to current location.
-    if (locationId) {
-      locationEvents.push({
-        id: `evt-${++eventSeq}`,
-        wheelchairId: id,
-        fromLocationId: null,
-        toLocationId: 'loc-store-main',
-        at: createdAt,
-        actor: DEMO_ACTOR,
-        reason: 'קליטה למלאי',
-      });
-      if (locationId !== 'loc-store-main') {
-        locationEvents.push({
-          id: `evt-${++eventSeq}`,
-          wheelchairId: id,
-          fromLocationId: 'loc-store-main',
-          toLocationId: locationId,
-          at: lastReportedAt!,
-          actor: DEMO_ACTOR,
-          reason: patient ? 'העברה למטופל/ת' : condition === 'in_repair' ? 'דיווח תקלה' : null,
-        });
-      }
-    }
+    // History: received into storage -> (past patient and back) -> (current patient).
+    move(id, null, storageId, createdAt, MOVE_REASONS.received);
 
-    // A past (ended) assignment on some chairs, to show history.
     if (i % 4 === 1) {
-      const past = patients[17 - (i % 6)]!;
-      assignments.push({
-        id: `asg-${++assignmentSeq}`,
-        wheelchairId: id,
-        patientId: past.id,
-        startedAt: daysAgo(400 + i * 3),
-        endedAt: daysAgo(120 + i),
-        assignedBy: DEMO_ACTOR,
-      });
+      const past = patients[29 - (i % 6)]!;
+      const startedAt = daysAgo(400 + i * 3);
+      const endedAt = daysAgo(120 + i);
+      assignments.push({ id: `asg-${++assignmentSeq}`, wheelchairId: id, patientId: past.id, startedAt, endedAt, assignedBy: DEMO_ACTOR });
+      const pastWard = departmentLocationId(past.departmentId);
+      move(id, storageId, pastWard, startedAt, MOVE_REASONS.assigned);
+      move(id, pastWard, storageId, endedAt, MOVE_REASONS.returned);
     }
 
     if (patient) {
-      assignments.push({
-        id: `asg-${++assignmentSeq}`,
-        wheelchairId: id,
-        patientId: patient.id,
-        startedAt: daysAgo(lastReportedDaysAgo + rnd.int(1, 90)),
-        endedAt: null,
-        assignedBy: DEMO_ACTOR,
-      });
+      const startedAt = daysAgo(rnd.int(1, 100), rnd.int(7, 15));
+      assignments.push({ id: `asg-${++assignmentSeq}`, wheelchairId: id, patientId: patient.id, startedAt, endedAt: null, assignedBy: DEMO_ACTOR });
+      move(id, storageId, departmentLocationId(patient.departmentId), startedAt, MOVE_REASONS.assigned);
+      wheelchairs[wheelchairs.length - 1]!.updatedAt = startedAt;
     }
   }
 
   return {
-    categories,
     models,
+    seatSizes,
     accessories,
     departments,
     locations,

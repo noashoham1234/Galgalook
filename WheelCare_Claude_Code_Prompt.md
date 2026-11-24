@@ -29,7 +29,7 @@ You are a senior full-stack engineer, product designer, database architect, and 
   - Do not add Capacitor or any store-publishing work until I explicitly start that phase.
 
 ## Product purpose and scope
-GalgaLook replaces scattered paper/spreadsheets used by a physiotherapy department to track wheelchairs. Staff must quickly identify each physical chair, find an available chair with specific dimensions/features, see its last reported location, assign it to a patient, return it to storage, track maintenance, receive orders, and analyze demand. The system is initially for one institution; design entities cleanly but do not build multi-tenant complexity now.
+GalgaLook replaces scattered paper/spreadsheets used by a physiotherapy department to track wheelchairs. Staff must quickly identify each physical chair, find an available chair of a specific model and seat size, see where it is (its patient's department or its storage room), assign it to a patient, return it to storage, track maintenance, receive orders, and analyze demand. The system is initially for one institution; design entities cleanly but do not build multi-tenant complexity now.
 
 ### Users and permissions (final roles for Phase 2)
 These three roles **replace** the earlier draft list (Administrator, Physiotherapist, Storekeeper, Department Viewer, Management Viewer). Each user has exactly one role.
@@ -60,13 +60,23 @@ The integration with the institution's existing patient system is undecided. For
 
 ### 1. Wheelchair inventory
 - Each physical wheelchair is a unique asset with an immutable internal UUID and a human-readable unique chair code (Hebrew UI label: 'קוד כיסא'; e.g. WC-000124). Searching by a number alone ("5", "0005", "WC-5", "wc5") lists every chair whose number contains those digits, ignoring leading zeros (e.g. WC-000005, WC-000015, WC-000025, WC-000050); the exact match is always shown first, followed by the rest in the selected sort order. Text search (model, manufacturer, serial number) remains a substring search.
-- Fields: model, manufacturer, chair category (manual, tilt-in-space, reclining, transport, other; configurable), seat width cm, seat depth cm, footrest type, armrest type, purchase/acquisition date, optional serial number, accessories (multiple), notes, photo(s), condition, lifecycle state, current reported location, timestamps.
-- Model and accessory/type catalogs should be configurable rather than hard-coded.
+- **Required fields**: model ('דגם'), seat size ('מידה'), condition, and – for a chair not assigned to a patient – its storage room.
+- **Model ('דגם')** is one field from a configurable catalog (the former "category" and "model" were merged): ריקליינר, כס״ג רגיל, TIS, כורסא גריאטרית מרופדת, כורסא דיאיזה, כיסא ממונע. New models can be added without code changes.
+- **Seat size ('מידה')** is one choice from a closed, configurable list (width X depth, cm): 40X40, 45X40, 45X45, 51X40, 55X40. Width and depth are stored as numbers for sorting and reports; sizes are ordered by width, then depth. Sizes are never typed freely.
+- **Optional fields**: manufacturer (free text), serial number, purchase/acquisition date, footrest type, armrest type, accessories (multiple), notes, photo(s). Plus lifecycle state and timestamps.
+- Model, seat-size and accessory catalogs are configurable rather than hard-coded.
+- **Chair title** (large, in the list and on the chair page):
+  - assigned and ready: "WC-000005 – patient name – patient's department"
+  - assigned and in repair: "WC-000005 – patient name – בתיקון"
+  - unassigned and available: "WC-000005 – פנוי – storage room"
+  - unassigned and in repair: "WC-000005 – בתיקון – storage room"
+  - retired: "WC-000005 – הוצא משימוש"
+- **List rows** show under the title only: model, seat size, status and location. Manufacturer, age/purchase date, rests, accessories and serial number appear only on the chair page and in the form.
 - Support create, edit, view, archive/retire (not destructive deletion), and full change history.
-- Track wheelchair age from acquisition date; never store a manually maintained age field.
-- Availability is derived from lifecycle + condition + active assignment/reservation, not from a conflicting free-text flag.
-- Search by asset code, specifications, patient internal ID/name (authorized users), department, storage location, status, age, accessories. Include exact/range filters for dimensions and pagination/sorting.
-- Distinguish **last reported location** from real-time location. A QR scan does not automatically locate a chair.
+- Track wheelchair age from the (optional) acquisition date; never store a manually maintained age field.
+- Availability is derived from lifecycle + condition + active assignment, not from a conflicting free-text flag.
+- Search by chair code, model, manufacturer, serial number and patient internal ID/name (authorized users). Filters: status (always visible); model, seat size (toggle buttons, several at once) and location (behind "סינון מתקדם"). Sorting: chair code, seat size. Pagination.
+- A QR scan does not change a chair's location.
 
 ### 2. QR codes and printable physical labels
 - The system creates a unique QR code for every chair and supports reprinting the same label if damaged.
@@ -79,22 +89,28 @@ The integration with the institution's existing patient system is undecided. For
 - If a label is compromised, a physio manager can rotate the QR token and invalidate the old link.
 
 ### 3. Departments, storage, locations
-- One institution has multiple departments and storage rooms. Maintain named locations with type (department/storage/maintenance/other), active status and optional description.
-- A wheelchair may be assigned to a patient while physically reported in a different location. Store assignment and location independently.
-- Record location movement events with actor, timestamp, origin, destination, and optional reason.
-- When a chair is not assigned, show its storage/last reported location; do not automatically claim it is in a warehouse without a recorded move.
+- The institution has **10 departments**: אודם, אחלמה, לשם, ברקת, יהלום, תרשיש, ספיר, ענבר, טופז, שוהם. **Every department is also a location.**
+- There are exactly **3 storage rooms**: מחסן פיזיותרפיה, מחסן מבואה, מחסן קומת כניסה. These 13 are the only locations (type department or storage). There is no maintenance-room or therapy-room location.
+- **A chair's location is derived from its assignment, never entered separately:**
+  - assigned to a patient → it is in the patient's department (also while in repair);
+  - not assigned → it is in one of the 3 storage rooms, chosen when the chair is added or returned (an unassigned chair may also be moved between storage rooms);
+  - retired → no location.
+- There is no separate "last reported location" that could contradict the assignment.
+- Record movement history with actor, timestamp, origin, destination and reason: received → storage, assigned → patient's department, returned → storage, storage → storage.
+- Location filter: one "מיקום" filter listing the 10 departments and 3 storage rooms. A department shows the chairs of that department's patients; a storage room shows the unassigned chairs kept there.
 
 ### 4. Patients and assignments
 - Patients have an internal ID, display name, department, status. Patient records may later sync from another system.
 - A wheelchair can have at most one active patient assignment at a time. Default: one primary active wheelchair per patient; make exceptions an explicit future policy, not silent behavior.
 - Assignment flow: select patient and chair -> verify availability and maintenance state -> show current assignments and warnings -> authorized user confirms -> persist transaction atomically -> log event.
 - Support unassign, return to storage, replace chair, and view assignment history.
-- Return workflow: end assignment -> choose destination -> the system asks one question: **'הכיסא תקין'** (chair is fine -> status returns to 'זמין' / available) or **'צריך תיקון'** (needs repair -> status becomes 'בתיקון' / in repair). There is no separate 'pending inspection' status.
+- Return workflow: end assignment -> **choose the storage room** the chair goes to -> the system asks one question: **'הכיסא תקין'** (chair is fine -> status returns to 'זמין' / available) or **'צריך תיקון'** (needs repair -> status becomes 'בתיקון' / in repair, in that storage room). There is no separate 'pending inspection' status.
+- **Repair does not end an assignment.** An assigned chair can be moved to 'בתיקון' and back to 'תקין' without touching the assignment. While in repair it shows the status 'בתיקון', but it is still assigned to its patient, is not available to anyone else, and still counts for the patient's department.
 - Provide a desktop drag-and-drop assignment board, plus accessible keyboard/mobile selection controls. Dragging alone must never save without validation and confirmation.
 - Chair matching: optional patient requirement profile (seat width/depth, footrest/armrest requirements, accessories) entered/approved by qualified staff; show candidate chairs as decision support, not automatic clinical recommendations.
 
 ### 5. Maintenance and retirement
-- Report faults, attach notes/photos, set condition (ready / in repair), assign responsible staff, track repairs. The only statuses are: available (זמין), assigned (משויך), in repair (בתיקון), retired (הוצא משימוש).
+- Report faults, attach notes/photos, set condition (ready / in repair), assign responsible staff, track repairs. The only statuses are: available (זמין), assigned (משויך), in repair (בתיקון), retired (הוצא משימוש). Displayed status priority: retired > in repair > assigned > available (an assigned chair in repair is displayed as 'בתיקון').
 - An out-of-service or retired chair cannot be assigned.
 - Retirement requires reason, actor, date and confirmation. Keep the chair, QR identity, history, orders and assignments in historical reporting. Avoid hard deletion.
 
@@ -106,9 +122,9 @@ The integration with the institution's existing patient system is undecided. For
 - Track unfulfilled wheelchair requests separately from purchase orders to measure unmet demand.
 
 ### 7. Dashboard, analytics and reports
-- Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned; chairs in repair and retired chairs are not counted), then available, assigned, in repair, retired, recent moves, pending orders and unmet requests.
-- Reports by department, storage room, chair category, seat width/depth, age, maintenance state, orders over time, and unmet demand.
-- Differentiate counts of chairs **physically reported in a department** from counts **assigned to patients in that department**.
+- Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned-and-ready; chairs in repair, including assigned ones, and retired chairs are not counted), then available, assigned (and ready), in repair (with "of which X are assigned to patients"), retired, recent moves, pending orders and unmet requests.
+- One chart: number of chairs per department (chairs assigned to that department's patients, including those in repair). Plus the number of chairs in each storage room (unassigned, including those in repair).
+- Reports by department, storage room, model, seat size, age, maintenance state, orders over time, and unmet demand.
 - Date-range filters, clear definitions, export to CSV and optionally Excel.
 - Charts must use real stored data in integrated phases; mock data must be clearly labeled in UI during Phase 1.
 
@@ -127,9 +143,9 @@ The integration with the institution's existing patient system is undecided. For
 
 ## Data model (initial proposal)
 Use PostgreSQL with Prisma. Propose tables and relationships for:
-- users (with a single `role`: physiotherapist | physio_manager | management), departments, locations
+- users (with a single `role`: physiotherapist | physio_manager | management), departments, locations (type department | storage; each department has exactly one location)
 - patients, patient_requirement_profiles
-- wheelchair_models, wheelchairs, accessory_types, wheelchair_accessories
+- wheelchair_models (the 'דגם' catalog: name, sort order, active), seat_sizes (width_cm, depth_cm, active), wheelchairs (model, seat size, storage location – null while assigned –, optional manufacturer/serial number/acquisition date/footrest/armrest), accessory_types, wheelchair_accessories
 - assignments, location_events
 - maintenance_records
 - suppliers, orders, order_items, receiving_batches
@@ -138,6 +154,8 @@ Use PostgreSQL with Prisma. Propose tables and relationships for:
 
 Key constraints:
 - unique wheelchair asset_code and QR token; token is not the primary database key
+- a chair's location is derived (assignment → patient's department, else storage location); never store a second, independent location field
+- unique (width_cm, depth_cm) in seat_sizes; unique model name
 - partial unique constraint or equivalent transaction-safe rule preventing more than one active assignment per chair
 - referential integrity, created_at/updated_at, historical records
 - database transactions for assignments, returns, receiving and retirement
@@ -191,7 +209,7 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - Acceptance: six different chairs yield six distinct scannable codes; reprint retains identity; unauthorized scans do not expose patient details; multiple pages print correctly.
 
 ### Phase 4 — Assignments, returns, maintenance
-- Transaction-safe assignment and return flows, mobile-friendly selection, drag-and-drop with confirmation and maintenance (repair records).
+- Transaction-safe assignment and return flows (return = choose storage room + 'הכיסא תקין' / 'צריך תיקון'), mobile-friendly selection, drag-and-drop with confirmation and maintenance (repair records; repair never ends an assignment).
 - Acceptance: no double assignment; faulty chairs cannot be assigned; history remains intact.
 
 ### Phase 5 — Orders, receiving and requests

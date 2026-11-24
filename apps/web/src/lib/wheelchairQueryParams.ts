@@ -11,19 +11,10 @@ import {
  * so filters survive refresh, back/forward and can be shared as a link.
  */
 
-const NUMBER_KEYS = [
-  ['seatWidthMin', 'wmin'],
-  ['seatWidthMax', 'wmax'],
-  ['seatDepthMin', 'dmin'],
-  ['seatDepthMax', 'dmax'],
-  ['ageMinYears', 'amin'],
-  ['ageMaxYears', 'amax'],
-] as const satisfies ReadonlyArray<readonly [keyof WheelchairQuery, string]>;
-
-function toNumber(value: string | null): number | undefined {
+function toPositiveInt(value: string | null): number | undefined {
   if (value === null || value.trim() === '') return undefined;
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 export function parseWheelchairQuery(params: URLSearchParams): WheelchairQuery {
@@ -36,18 +27,12 @@ export function parseWheelchairQuery(params: URLSearchParams): WheelchairQuery {
     .filter((s): s is WheelchairStatus => (WHEELCHAIR_STATUSES as readonly string[]).includes(s));
   if (statuses.length) query.statuses = statuses;
 
-  const category = params.get('category');
-  if (category) query.categoryId = category;
+  const model = params.get('model');
+  if (model) query.modelId = model;
+  const sizes = params.getAll('size').filter(Boolean);
+  if (sizes.length) query.seatSizeIds = sizes;
   const location = params.get('location');
   if (location) query.locationId = location;
-
-  const accessories = params.getAll('acc').filter(Boolean);
-  if (accessories.length) query.accessoryIds = accessories;
-
-  for (const [key, param] of NUMBER_KEYS) {
-    const n = toNumber(params.get(param));
-    if (n !== undefined) query[key] = n;
-  }
 
   const sort = params.get('sort');
   if (sort && (WHEELCHAIR_SORT_FIELDS as readonly string[]).includes(sort)) {
@@ -55,8 +40,8 @@ export function parseWheelchairQuery(params: URLSearchParams): WheelchairQuery {
   }
   if (params.get('dir') === 'desc') query.sortDir = 'desc';
 
-  const page = toNumber(params.get('page'));
-  if (page && Number.isInteger(page) && page > 1) query.page = page;
+  const page = toPositiveInt(params.get('page'));
+  if (page && page > 1) query.page = page;
 
   return query;
 }
@@ -65,13 +50,9 @@ export function toSearchParams(query: WheelchairQuery): URLSearchParams {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);
   for (const s of query.statuses ?? []) params.append('status', s);
-  if (query.categoryId) params.set('category', query.categoryId);
+  if (query.modelId) params.set('model', query.modelId);
+  for (const s of query.seatSizeIds ?? []) params.append('size', s);
   if (query.locationId) params.set('location', query.locationId);
-  for (const a of query.accessoryIds ?? []) params.append('acc', a);
-  for (const [key, param] of NUMBER_KEYS) {
-    const v = query[key];
-    if (v !== undefined) params.set(param, String(v));
-  }
   if (query.sortBy && query.sortBy !== 'assetCode') params.set('sort', query.sortBy);
   if (query.sortDir === 'desc') params.set('dir', 'desc');
   if (query.page && query.page > 1) params.set('page', String(query.page));
@@ -82,10 +63,9 @@ export function toSearchParams(query: WheelchairQuery): URLSearchParams {
 export function countActiveFilters(query: WheelchairQuery): number {
   let count = 0;
   if (query.statuses?.length) count++;
-  if (query.categoryId) count++;
+  if (query.modelId) count++;
+  if (query.seatSizeIds?.length) count++;
   if (query.locationId) count++;
-  if (query.accessoryIds?.length) count++;
-  for (const [key] of NUMBER_KEYS) if (query[key] !== undefined) count++;
   return count;
 }
 
@@ -93,3 +73,12 @@ export function countActiveFilters(query: WheelchairQuery): number {
 export function countAdvancedFilters(query: WheelchairQuery): number {
   return countActiveFilters({ ...query, statuses: undefined });
 }
+
+/** Patch that clears every filter and the search, but keeps the sort. */
+export const CLEAR_ALL_FILTERS: Partial<WheelchairQuery> = {
+  q: undefined,
+  statuses: undefined,
+  modelId: undefined,
+  seatSizeIds: undefined,
+  locationId: undefined,
+};

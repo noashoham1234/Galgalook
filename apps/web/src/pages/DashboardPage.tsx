@@ -1,9 +1,9 @@
 import { OPERATIONAL_STATUSES, WHEELCHAIR_STATUSES, type WheelchairStatus } from '@galgalook/shared';
-import { ArrowLeftRight, Plus } from 'lucide-react';
+import { ArrowLeftRight, Plus, Warehouse } from 'lucide-react';
 import { Link } from 'react-router';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useDashboard } from '../api/hooks.ts';
-import type { DepartmentCount } from '../api/types.ts';
+import type { LocationCount } from '../api/types.ts';
 import { DemoNotice } from '../components/DemoBadge.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -51,29 +51,25 @@ function StatCard({
   );
 }
 
-const PHYSICAL_COLOR = '#0d9488'; // teal-600
-const ASSIGNED_COLOR = '#1b3354'; // navy-900
+const BAR_COLOR = '#1b3354'; // navy-900
 
-function DepartmentChart({ data }: { data: DepartmentCount[] }) {
+function DepartmentChart({ data }: { data: LocationCount[] }) {
   return (
     <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="dept-chart-title">
       <h2 id="dept-chart-title" className="text-lg font-bold text-navy-950">
         כיסאות לפי מחלקה
       </h2>
       <p className="mt-1 text-sm text-navy-600">
-        <strong>נמצאים פיזית</strong> = כיסאות שהמיקום האחרון שדווח עבורם הוא במחלקה. <strong>משויכים למטופלים</strong> =
-        כיסאות ששויכו למטופלים של המחלקה, גם אם הם נמצאים כרגע במקום אחר.
+        מספר הכיסאות המשויכים למטופלי כל מחלקה, כולל כיסאות משויכים שנמצאים בתיקון.
       </p>
       <div className="mt-4 h-72" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e1e8f1" vertical={false} />
-            <XAxis dataKey="departmentName" reversed tick={{ fontSize: 12, fill: '#2f4667' }} interval={0} />
+            <XAxis dataKey="name" reversed tick={{ fontSize: 12, fill: '#2f4667' }} interval={0} />
             <YAxis orientation="right" allowDecimals={false} tick={{ fontSize: 12, fill: '#2f4667' }} width={32} />
             <Tooltip cursor={{ fill: '#f2f5f9' }} />
-            <Legend />
-            <Bar dataKey="physicallyReported" name="נמצאים פיזית" fill={PHYSICAL_COLOR} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="assignedToPatients" name="משויכים למטופלים" fill={ASSIGNED_COLOR} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="chairs" name="כיסאות" fill={BAR_COLOR} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -83,20 +79,43 @@ function DepartmentChart({ data }: { data: DepartmentCount[] }) {
         <thead>
           <tr>
             <th scope="col">מחלקה</th>
-            <th scope="col">נמצאים פיזית</th>
-            <th scope="col">משויכים למטופלים</th>
+            <th scope="col">כיסאות</th>
           </tr>
         </thead>
         <tbody>
           {data.map((d) => (
-            <tr key={d.departmentId}>
-              <th scope="row">{d.departmentName}</th>
-              <td>{d.physicallyReported}</td>
-              <td>{d.assignedToPatients}</td>
+            <tr key={d.locationId}>
+              <th scope="row">{d.name}</th>
+              <td>{d.chairs}</td>
             </tr>
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+function StorageCounts({ data }: { data: LocationCount[] }) {
+  return (
+    <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="storage-title">
+      <h2 id="storage-title" className="flex items-center gap-2 text-lg font-bold text-navy-950">
+        <Warehouse aria-hidden="true" className="size-5 text-teal-700" />
+        כיסאות במחסנים
+      </h2>
+      <p className="mt-1 text-sm text-navy-600">כיסאות שאינם משויכים, כולל כיסאות בתיקון.</p>
+      <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+        {data.map((d) => (
+          <li key={d.locationId}>
+            <Link
+              to={`/wheelchairs?location=${d.locationId}`}
+              className="block rounded-lg border border-navy-100 px-4 py-3 transition-shadow hover:shadow-md"
+            >
+              <p className="text-sm font-medium text-navy-600">{d.name}</p>
+              <p className="mt-1 text-2xl font-bold text-navy-950">{d.chairs}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -139,6 +158,13 @@ export function DashboardPage() {
               <StatCard
                 key={status}
                 label={statusLabels[status]}
+                hint={
+                  status === 'assigned'
+                    ? 'משויכים ותקינים'
+                    : status === 'in_repair'
+                      ? `מתוכם ${data.inRepairAssigned} משויכים למטופלים`
+                      : undefined
+                }
                 value={data.byStatus[status]}
                 accent={statusCardStyle[status]}
                 to={`/wheelchairs?status=${status}`}
@@ -178,6 +204,8 @@ export function DashboardPage() {
               )}
             </section>
           </div>
+
+          <StorageCounts data={data.byStorage} />
 
           <section aria-label="הזמנות ובקשות" className="grid gap-3 sm:grid-cols-2">
             <div className={`${cardClass} border-dashed px-4 py-4`}>

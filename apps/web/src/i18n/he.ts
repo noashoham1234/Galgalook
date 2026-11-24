@@ -24,8 +24,6 @@ export const conditionLabels: Record<Condition, string> = {
 export const locationTypeLabels: Record<LocationType, string> = {
   department: 'מחלקה',
   storage: 'מחסן',
-  maintenance: 'תחזוקה',
-  other: 'אחר',
 };
 
 export const footrestLabels: Record<FootrestType, string> = {
@@ -49,15 +47,17 @@ export const armrestLabels: Record<ArmrestType, string> = {
 export const sortOptions: ReadonlyArray<{ field: WheelchairSortField; dir: 'asc' | 'desc'; label: string }> = [
   { field: 'assetCode', dir: 'asc', label: 'קוד כיסא: מהראשון לאחרון' },
   { field: 'assetCode', dir: 'desc', label: 'קוד כיסא: מהאחרון לראשון' },
-  { field: 'acquisitionDate', dir: 'asc', label: 'תאריך רכישה: מהישן לחדש' },
-  { field: 'acquisitionDate', dir: 'desc', label: 'תאריך רכישה: מהחדש לישן' },
-  { field: 'seatWidthCm', dir: 'asc', label: 'רוחב מושב: מהקטן לגדול' },
-  { field: 'seatWidthCm', dir: 'desc', label: 'רוחב מושב: מהגדול לקטן' },
-  { field: 'seatDepthCm', dir: 'asc', label: 'עומק מושב: מהקטן לגדול' },
-  { field: 'seatDepthCm', dir: 'desc', label: 'עומק מושב: מהגדול לקטן' },
-  { field: 'lastReportedAt', dir: 'desc', label: 'דיווח מיקום: מהחדש לישן' },
-  { field: 'lastReportedAt', dir: 'asc', label: 'דיווח מיקום: מהישן לחדש' },
+  { field: 'seatSize', dir: 'asc', label: 'מידה: מהקטנה לגדולה' },
+  { field: 'seatSize', dir: 'desc', label: 'מידה: מהגדולה לקטנה' },
 ];
+
+/** Words used in chair titles ("WC-000005 – פנוי – מחסן פיזיותרפיה"). */
+export const chairTitleWords = {
+  free: 'פנוי',
+  inRepair: 'בתיקון',
+  retired: 'הוצא משימוש',
+  unknownStorage: 'מחסן לא ידוע',
+} as const;
 
 export const common = {
   demoData: 'נתוני הדגמה',
@@ -66,7 +66,7 @@ export const common = {
   retry: 'נסו שוב',
   errorTitle: 'משהו השתבש',
   errorBody: 'לא הצלחנו לטעון את הנתונים. בדקו את החיבור ונסו שוב.',
-  notReported: 'לא דווח',
+  notEntered: 'לא הוזן',
   cm: 'ס"מ',
   years: (n: number) => (n === 1 ? 'שנה' : n === 0 ? 'פחות משנה' : `${n} שנים`),
   offline: 'אין חיבור לאינטרנט. הנתונים אינם מתעדכנים, ולא ניתן לשמור שינויים עד שהחיבור יחזור.',

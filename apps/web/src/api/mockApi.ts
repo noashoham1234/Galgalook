@@ -1,18 +1,21 @@
 import {
-  ageInYears,
+  chairCodeContainsNumber,
+  compareSeatSizes,
+  deriveChairLocationId,
   deriveWheelchairStatus,
   formatAssetCode,
+  formatSeatSize,
   OPERATIONAL_STATUSES,
-  chairCodeContainsNumber,
   parseChairCodeQuery,
   WHEELCHAIR_STATUSES,
+  type Assignment,
   type Paginated,
   type Wheelchair,
   type WheelchairFormValues,
   type WheelchairQuery,
   type WheelchairStatus,
 } from '@galgalook/shared';
-import { createMockDb, DEMO_ACTOR, MOCK_REFERENCE_DATE, type MockDb } from '../mocks/data.ts';
+import { createMockDb, DEMO_ACTOR, departmentLocationId, MOVE_REASONS, type MockDb } from '../mocks/data.ts';
 import {
   NotFoundError,
   type AssignmentView,
@@ -26,20 +29,25 @@ import {
 export interface MockApiOptions {
   /** Simulated network latency so loading states are visible. */
   delayMs?: number;
-  /** "Today" used for age calculations. Defaults to the real current date. */
-  now?: () => Date;
   db?: MockDb;
 }
 
 export const DEFAULT_PAGE_SIZE = 12;
 
+/** Validation the real API also performs (Phase 2), with Hebrew messages for the UI. */
+export class MockValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MockValidationError';
+  }
+}
+
 /**
- * In-browser implementation of the API used in Phase 1.
- * Data lives in memory only: a page refresh resets everything.
+ * In-browser implementation of the API used until the screens move to the
+ * real server (Phase 2e). Data lives in memory only: a refresh resets everything.
  */
 export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
   const delayMs = options.delayMs ?? 300;
-  const now = options.now ?? (() => new Date());
   const db = options.db ?? createMockDb();
 
   const wait = <T>(value: T): Promise<T> =>
@@ -50,7 +58,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
   const byId = <T extends { id: string }>(items: T[], id: string | null | undefined) =>
     id ? items.find((x) => x.id === id) ?? null : null;
 
-  const activeAssignmentFor = (wheelchairId: string) =>
+  const activeAssignmentFor = (wheelchairId: string): Assignment | null =>
     db.assignments.find((a) => a.wheelchairId === wheelchairId && a.endedAt === null) ?? null;
 
   const statusOf = (w: Wheelchair): WheelchairStatus =>
@@ -60,24 +68,39 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       hasActiveAssignment: activeAssignmentFor(w.id) !== null,
     });
 
+  /** Derived location: patient's department when assigned, else storage; none when retired. */
+  const locationIdOf = (w: Wheelchair): string | null => {
+    const assignment = activeAssignmentFor(w.id);
+    const patient = byId(db.patients, assignment?.patientId);
+    return deriveChairLocationId({
+      lifecycle: w.lifecycle,
+      assignedDepartmentLocationId: patient ? departmentLocationId(patient.departmentId) : null,
+      storageLocationId: w.storageLocationId,
+    });
+  };
+
+  const assertStorage = (locationId: string | null) => {
+    const location = byId(db.locations, locationId);
+    if (!location || location.type !== 'storage') throw new MockValidationError('יש לבחור מחסן');
+  };
+
   const toListItem = (w: Wheelchair): WheelchairListItem => {
-    const model = byId(db.models, w.modelId);
+    const assignment = activeAssignmentFor(w.id);
+    const patient = byId(db.patients, assignment?.patientId);
+    const location = byId(db.locations, locationIdOf(w));
+    const size = byId(db.seatSizes, w.seatSizeId);
     return {
       id: w.id,
       assetCode: w.assetCode,
       status: statusOf(w),
-      modelName: model?.name ?? '—',
-      manufacturer: model?.manufacturer ?? '—',
-      categoryName: byId(db.categories, w.categoryId)?.name ?? '—',
-      seatWidthCm: w.seatWidthCm,
-      seatDepthCm: w.seatDepthCm,
-      ageYears: ageInYears(w.acquisitionDate, now()),
-      acquisitionDate: w.acquisitionDate,
-      lastReportedLocationName: byId(db.locations, w.lastReportedLocationId)?.name ?? null,
-      lastReportedAt: w.lastReportedAt,
-      accessoryNames: w.accessoryIds
-        .map((id) => byId(db.accessories, id)?.name)
-        .filter((n): n is string => Boolean(n)),
+      lifecycle: w.lifecycle,
+      condition: w.condition,
+      modelName: byId(db.models, w.modelId)?.name ?? '—',
+      seatSizeLabel: size ? formatSeatSize(size) : '—',
+      patient: patient
+        ? { displayName: patient.displayName, departmentName: byId(db.departments, patient.departmentId)?.name ?? '—' }
+        : null,
+      location: location ? { id: location.id, name: location.name, type: location.type } : null,
     };
   };
 
@@ -92,7 +115,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     reason: e.reason,
   });
 
-  const toAssignmentView = (a: MockDb['assignments'][number]): AssignmentView => {
+  const toAssignmentView = (a: Assignment): AssignmentView => {
     const patient = byId(db.patients, a.patientId);
     return {
       id: a.id,
@@ -105,13 +128,13 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     };
   };
 
-  const recordMove = (w: Wheelchair, toLocationId: string, reason: string) => {
+  const recordMove = (wheelchairId: string, from: string | null, to: string, reason: string, at: string) => {
     db.locationEvents.push({
       id: `evt-local-${db.locationEvents.length + 1}`,
-      wheelchairId: w.id,
-      fromLocationId: w.lastReportedLocationId,
-      toLocationId,
-      at: new Date().toISOString(),
+      wheelchairId,
+      fromLocationId: from,
+      toLocationId: to,
+      at,
       actor: DEMO_ACTOR,
       reason,
     });
@@ -120,8 +143,8 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
   return {
     async getCatalogs() {
       return wait({
-        categories: db.categories,
-        models: db.models,
+        models: [...db.models].sort((a, b) => a.sortOrder - b.sortOrder),
+        seatSizes: [...db.seatSizes].sort(compareSeatSizes),
         accessories: db.accessories,
         departments: db.departments,
         locations: db.locations,
@@ -130,63 +153,46 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
 
     async listWheelchairs(query: WheelchairQuery): Promise<Paginated<WheelchairListItem>> {
       const q = query.q?.trim().toLowerCase();
-      let items = db.wheelchairs.map(toListItem);
-      const raw = new Map(db.wheelchairs.map((w) => [w.id, w]));
+      let chairs = [...db.wheelchairs];
 
       // "5", "0005", "WC-5" -> every chair whose number contains 5 (5, 15, 50...),
       // ignoring leading zeros; the exact match (WC-000005) is moved to the top below.
       const codeNumber = q ? parseChairCodeQuery(q) : null;
       const exactCode = codeNumber !== null ? formatAssetCode(codeNumber) : null;
       if (q && codeNumber !== null) {
-        items = items.filter(
-          (item) =>
-            chairCodeContainsNumber(item.assetCode, codeNumber) || raw.get(item.id)!.serialNumber?.toLowerCase() === q,
+        chairs = chairs.filter(
+          (w) => chairCodeContainsNumber(w.assetCode, codeNumber) || w.serialNumber?.toLowerCase() === q,
         );
       } else if (q) {
-        items = items.filter((item) => {
-          const w = raw.get(item.id)!;
-          return [item.assetCode, w.serialNumber ?? '', item.modelName, item.manufacturer].some((field) =>
-            field.toLowerCase().includes(q),
-          );
-        });
+        chairs = chairs.filter((w) =>
+          [w.assetCode, w.serialNumber ?? '', byId(db.models, w.modelId)?.name ?? '', w.manufacturer ?? ''].some(
+            (field) => field.toLowerCase().includes(q),
+          ),
+        );
       }
-      if (query.statuses?.length) items = items.filter((i) => query.statuses!.includes(i.status));
-      if (query.categoryId) items = items.filter((i) => raw.get(i.id)!.categoryId === query.categoryId);
-      if (query.locationId) {
-        items = items.filter((i) => raw.get(i.id)!.lastReportedLocationId === query.locationId);
-      }
-      if (query.accessoryIds?.length) {
-        items = items.filter((i) => query.accessoryIds!.every((a) => raw.get(i.id)!.accessoryIds.includes(a)));
-      }
-      const inRange = (v: number, min?: number, max?: number) =>
-        (min === undefined || v >= min) && (max === undefined || v <= max);
-      items = items.filter(
-        (i) =>
-          inRange(i.seatWidthCm, query.seatWidthMin, query.seatWidthMax) &&
-          inRange(i.seatDepthCm, query.seatDepthMin, query.seatDepthMax) &&
-          inRange(i.ageYears, query.ageMinYears, query.ageMaxYears),
-      );
+      if (query.statuses?.length) chairs = chairs.filter((w) => query.statuses!.includes(statusOf(w)));
+      if (query.modelId) chairs = chairs.filter((w) => w.modelId === query.modelId);
+      if (query.seatSizeIds?.length) chairs = chairs.filter((w) => query.seatSizeIds!.includes(w.seatSizeId));
+      // Department -> chairs of its patients; storage -> unassigned chairs kept there.
+      if (query.locationId) chairs = chairs.filter((w) => locationIdOf(w) === query.locationId);
 
-      const sortBy = query.sortBy ?? 'assetCode';
+      const sizeOf = (w: Wheelchair) => byId(db.seatSizes, w.seatSizeId) ?? { widthCm: 0, depthCm: 0 };
       const dir = query.sortDir === 'desc' ? -1 : 1;
-      items.sort((a, b) => {
-        const av = a[sortBy] ?? '';
-        const bv = b[sortBy] ?? '';
-        if (av < bv) return -1 * dir;
-        if (av > bv) return 1 * dir;
-        return a.assetCode.localeCompare(b.assetCode);
+      chairs.sort((a, b) => {
+        const primary = query.sortBy === 'seatSize' ? compareSeatSizes(sizeOf(a), sizeOf(b)) : a.assetCode.localeCompare(b.assetCode);
+        return primary * dir || a.assetCode.localeCompare(b.assetCode);
       });
       if (exactCode) {
-        const exactIndex = items.findIndex((i) => i.assetCode === exactCode);
-        if (exactIndex > 0) items.unshift(...items.splice(exactIndex, 1));
+        const exactIndex = chairs.findIndex((w) => w.assetCode === exactCode);
+        if (exactIndex > 0) chairs.unshift(...chairs.splice(exactIndex, 1));
       }
 
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
-      const total = items.length;
+      const total = chairs.length;
       const lastPage = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(Math.max(1, query.page ?? 1), lastPage);
       const start = (page - 1) * pageSize;
-      return wait({ items: items.slice(start, start + pageSize), total, page, pageSize });
+      return wait({ items: chairs.slice(start, start + pageSize).map(toListItem), total, page, pageSize });
     },
 
     async getWheelchair(id: string): Promise<WheelchairDetail> {
@@ -200,9 +206,9 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         wheelchair: w,
         status: statusOf(w),
         model: byId(db.models, w.modelId),
-        category: byId(db.categories, w.categoryId),
+        seatSize: byId(db.seatSizes, w.seatSizeId),
         accessories: db.accessories.filter((a) => w.accessoryIds.includes(a.id)),
-        lastReportedLocation: byId(db.locations, w.lastReportedLocationId),
+        location: byId(db.locations, locationIdOf(w)),
         currentAssignment: active ? toAssignmentView(active) : null,
         assignmentHistory: db.assignments
           .filter((a) => a.wheelchairId === w.id)
@@ -216,27 +222,18 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     },
 
     async createWheelchair(values: WheelchairFormValues) {
+      // A new chair is never assigned, so it must be placed in a storage room.
+      assertStorage(values.storageLocationId);
       const timestamp = new Date().toISOString();
       const w: Wheelchair = {
         id: crypto.randomUUID(),
         assetCode: formatAssetCode(db.nextAssetSequence++),
         ...values,
         lifecycle: 'active',
-        lastReportedAt: values.lastReportedLocationId ? timestamp : null,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
-      if (values.lastReportedLocationId) {
-        db.locationEvents.push({
-          id: `evt-local-${db.locationEvents.length + 1}`,
-          wheelchairId: w.id,
-          fromLocationId: null,
-          toLocationId: values.lastReportedLocationId,
-          at: timestamp,
-          actor: DEMO_ACTOR,
-          reason: 'קליטה למלאי',
-        });
-      }
+      recordMove(w.id, null, values.storageLocationId!, MOVE_REASONS.received, timestamp);
       db.wheelchairs.push(w);
       return wait(w);
     },
@@ -246,36 +243,39 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       const current = db.wheelchairs[index];
       if (!current) throw new NotFoundError(`Wheelchair ${id} not found`);
       const timestamp = new Date().toISOString();
-      const moved =
-        values.lastReportedLocationId !== null && values.lastReportedLocationId !== current.lastReportedLocationId;
-      if (moved) recordMove(current, values.lastReportedLocationId!, 'עדכון ידני בטופס');
-      const updated: Wheelchair = {
-        ...current,
-        ...values,
-        // Clearing the location in the form does not erase the last known report.
-        lastReportedLocationId: values.lastReportedLocationId ?? current.lastReportedLocationId,
-        lastReportedAt: moved ? timestamp : current.lastReportedAt,
-        updatedAt: timestamp,
-      };
+      const assigned = activeAssignmentFor(id) !== null;
+
+      // Assigned: the location is the patient's department – never a storage room.
+      // Unassigned: a storage room is required; changing it is a recorded move.
+      let storageLocationId: string | null = null;
+      if (!assigned) {
+        assertStorage(values.storageLocationId);
+        storageLocationId = values.storageLocationId;
+        if (current.storageLocationId && storageLocationId !== current.storageLocationId) {
+          recordMove(id, current.storageLocationId, storageLocationId!, MOVE_REASONS.storageMove, timestamp);
+        }
+      }
+      const updated: Wheelchair = { ...current, ...values, storageLocationId, updatedAt: timestamp };
       db.wheelchairs[index] = updated;
       return wait(updated);
     },
 
     async getDashboard(): Promise<DashboardSummary> {
       const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
-      for (const w of db.wheelchairs) byStatus[statusOf(w)]++;
+      let inRepairAssigned = 0;
+      const perLocation = new Map<string, number>();
+      for (const w of db.wheelchairs) {
+        const status = statusOf(w);
+        byStatus[status]++;
+        if (status === 'in_repair' && activeAssignmentFor(w.id)) inRepairAssigned++;
+        const locationId = locationIdOf(w);
+        if (locationId) perLocation.set(locationId, (perLocation.get(locationId) ?? 0) + 1);
+      }
 
-      const nonRetired = db.wheelchairs.filter((w) => w.lifecycle !== 'retired');
-      const byDepartment = db.departments.map((d) => ({
-        departmentId: d.id,
-        departmentName: d.name,
-        physicallyReported: nonRetired.filter(
-          (w) => byId(db.locations, w.lastReportedLocationId)?.departmentId === d.id,
-        ).length,
-        assignedToPatients: db.assignments.filter(
-          (a) => a.endedAt === null && byId(db.patients, a.patientId)?.departmentId === d.id,
-        ).length,
-      }));
+      const countsFor = (type: 'department' | 'storage') =>
+        db.locations
+          .filter((l) => l.type === type)
+          .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0 }));
 
       const recentMoves = [...db.locationEvents]
         .filter((e) => e.fromLocationId !== null)
@@ -284,9 +284,14 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         .map(toEventView);
 
       const totalOperational = OPERATIONAL_STATUSES.reduce((sum, s) => sum + byStatus[s], 0);
-      return wait({ totalOperational, byStatus, byDepartment, recentMoves });
+      return wait({
+        totalOperational,
+        byStatus,
+        inRepairAssigned,
+        byDepartment: countsFor('department'),
+        byStorage: countsFor('storage'),
+        recentMoves,
+      });
     },
   };
 }
-
-export { MOCK_REFERENCE_DATE };
