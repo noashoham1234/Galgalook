@@ -15,6 +15,8 @@ describe('parseConfig', () => {
       jwtAccessSecret: 'x'.repeat(48),
       cookieSecure: false,
       loginRateLimit: 30,
+      sessionHours: 12,
+      rememberMeDays: 14,
     });
   });
 

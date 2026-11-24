@@ -105,3 +105,18 @@ test('logout from the top-bar user menu', async ({ page }) => {
   await menu.getByRole('button', { name: 'יציאה' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
 });
+
+test('"זכור אותי במכשיר הזה" keeps the login for 14 days', async ({ page, context }) => {
+  await page.goto('/login');
+  await expect(page.getByText('החיבור יישאר פעיל 14 יום ויתחדש בכל שימוש. לא לסמן במחשב משותף.')).toBeVisible();
+  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
+  await page.getByRole('checkbox', { name: 'זכור אותי במכשיר הזה' }).check();
+  await page.getByRole('button', { name: 'כניסה' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+
+  const cookie = (await context.cookies()).find((c) => c.name === 'galgalook_rt')!;
+  const daysLeft = (cookie.expires * 1000 - Date.now()) / 86_400_000;
+  expect(daysLeft).toBeGreaterThan(13.9);
+  expect(cookie.httpOnly).toBe(true);
+});

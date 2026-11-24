@@ -185,6 +185,54 @@ describe('refresh tokens', () => {
   });
 });
 
+describe('"זכור אותי" (remember me)', () => {
+  const DAY = 86_400_000;
+  const cookieExpiry = (res: request.Response) => {
+    const line = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith(`${REFRESH_COOKIE}=`))!;
+    return new Date(/Expires=([^;]+)/i.exec(line)![1]!).getTime();
+  };
+
+  it('without it, the session ends 12 hours after login and is not extended', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const res = await login('dana');
+    expect(cookieExpiry(res) - Date.now()).toBeGreaterThan(11.9 * 3600_000);
+    expect(cookieExpiry(res) - Date.now()).toBeLessThan(12.1 * 3600_000);
+    const before = await prisma.session.findFirstOrThrow();
+    expect(before.remember).toBe(false);
+    await api().post('/api/v1/auth/refresh').set(web).set('Cookie', `${REFRESH_COOKIE}=${refreshCookie(res)}`).expect(200);
+    expect((await prisma.session.findFirstOrThrow()).expiresAt).toEqual(before.expiresAt);
+  });
+
+  it('with it, the session lasts 14 days and moves forward on every use', async () => {
+    await createTestUser(prisma, { username: 'dana' });
+    const res = await api().post('/api/v1/auth/login').set(web).send({ username: 'dana', password: TEST_PASSWORD, rememberMe: true });
+    expect(res.status).toBe(200);
+    expect(cookieExpiry(res) - Date.now()).toBeGreaterThan(13.9 * DAY);
+    const session = await prisma.session.findFirstOrThrow();
+    expect(session.remember).toBe(true);
+
+    // Pretend it was last used 10 days ago: using it now extends it to 14 days from now.
+    await prisma.session.update({ where: { id: session.id }, data: { expiresAt: new Date(Date.now() + 4 * DAY) } });
+    const refreshed = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', `${REFRESH_COOKIE}=${refreshCookie(res)}`);
+    expect(refreshed.status).toBe(200);
+    expect(cookieExpiry(refreshed) - Date.now()).toBeGreaterThan(13.9 * DAY);
+    expect((await prisma.session.findFirstOrThrow()).expiresAt.getTime() - Date.now()).toBeGreaterThan(13.9 * DAY);
+  });
+
+  it('the lengths come from the settings and are shown to the login page', async () => {
+    const custom = await createTestApp({ SESSION_HOURS: '8', REMEMBER_ME_DAYS: '30' });
+    try {
+      const res = await request(custom.getHttpServer()).get('/api/v1/auth/settings');
+      expect(res.body).toEqual({ sessionHours: 8, rememberMeDays: 30 });
+      await createTestUser(prisma, { username: 'dana' });
+      const short = await request(custom.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'dana', password: TEST_PASSWORD });
+      expect(cookieExpiry(short) - Date.now()).toBeLessThan(8.1 * 3600_000);
+    } finally {
+      await custom.close();
+    }
+  });
+});
+
 describe('change password', () => {
   it('with a temporary password, only "me" and "change password" are allowed until it is changed', async () => {
     await createTestUser(prisma, { username: 'dana', mustChangePassword: true });

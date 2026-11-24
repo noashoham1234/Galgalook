@@ -50,7 +50,13 @@ export class AuthService {
     this.rateLimiter = new LoginRateLimiter(config.loginRateLimit);
   }
 
-  async login(username: string, password: string, ctx: RequestContext): Promise<IssuedTokens> {
+  /** When a session that starts (or is used) now should end. */
+  private sessionEnd(remember: boolean, from: Date): Date {
+    const ms = remember ? this.config.rememberMeDays * 86_400_000 : this.config.sessionHours * 3_600_000;
+    return new Date(from.getTime() + ms);
+  }
+
+  async login(username: string, password: string, ctx: RequestContext, rememberMe = false): Promise<IssuedTokens> {
     const waitSeconds = this.rateLimiter.hit(ctx.ip);
     if (waitSeconds > 0) {
       throw new HttpException(AUTH_MESSAGES.tooManyFromHere(Math.ceil(waitSeconds / 60)), HttpStatus.TOO_MANY_REQUESTS);
@@ -70,7 +76,7 @@ export class AuthService {
     }
     if (!user.active) throw new HttpException(AUTH_MESSAGES.inactive, HttpStatus.FORBIDDEN);
 
-    const sessionExpiresAt = new Date(now.getTime() + AUTH_RULES.sessionHours * 3600_000);
+    const sessionExpiresAt = this.sessionEnd(rememberMe, now);
     const refresh = newRefreshToken();
     const session = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -78,7 +84,13 @@ export class AuthService {
         data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
       });
       const created = await tx.session.create({
-        data: { userId: user.id, expiresAt: sessionExpiresAt, client: ctx.client, refreshTokens: { create: { tokenHash: refresh.hash } } },
+        data: {
+          userId: user.id,
+          expiresAt: sessionExpiresAt,
+          remember: rememberMe,
+          client: ctx.client,
+          refreshTokens: { create: { tokenHash: refresh.hash } },
+        },
       });
       await writeAudit(tx, {
         actorId: user.id,
@@ -86,7 +98,7 @@ export class AuthService {
         entityType: 'session',
         entityId: created.id,
         targetUserId: user.id,
-        after: { client: ctx.client },
+        after: { client: ctx.client, remember: rememberMe },
       });
       return created;
     });
@@ -154,14 +166,16 @@ export class AuthService {
     }
 
     const next = newRefreshToken();
+    // "זכור אותי" sessions stay alive while they are used; normal ones keep their end time.
+    const expiresAt = session.remember ? this.sessionEnd(true, now) : session.expiresAt;
     await this.prisma.$transaction(async (tx) => {
       // Only the first use stamps used_at; a parallel request within the grace period gets its own new token.
       await tx.refreshToken.updateMany({ where: { id: stored.id, usedAt: null }, data: { usedAt: now } });
       await tx.refreshToken.create({ data: { sessionId: session.id, tokenHash: next.hash } });
-      await tx.session.update({ where: { id: session.id }, data: { lastUsedAt: now } });
+      await tx.session.update({ where: { id: session.id }, data: { lastUsedAt: now, expiresAt } });
     });
 
-    return this.issue(user, session.id, next.token, session.expiresAt);
+    return this.issue(user, session.id, next.token, expiresAt);
   }
 
   /** Ends the session of this refresh token. Unknown tokens are ignored (logout always "works"). */

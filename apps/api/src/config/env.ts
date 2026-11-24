@@ -23,6 +23,10 @@ const envSchema = z
     COOKIE_SECURE: booleanFlag,
     /** Login attempts allowed per IP address per 5 minutes. */
     LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+    /** A normal login ends this many hours after it started (one shift). */
+    SESSION_HOURS: z.coerce.number().int().min(1).max(24 * 7).default(12),
+    /** "זכור אותי": the session lasts this many days and is extended on every use. */
+    REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
@@ -36,6 +40,8 @@ export type AppConfig = {
   jwtAccessSecret: string;
   cookieSecure: boolean;
   loginRateLimit: number;
+  sessionHours: number;
+  rememberMeDays: number;
 };
 
 /** DI token for the validated configuration. */
@@ -58,6 +64,8 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     jwtAccessSecret: e.JWT_ACCESS_SECRET,
     cookieSecure: e.COOKIE_SECURE,
     loginRateLimit: e.LOGIN_RATE_LIMIT,
+    sessionHours: e.SESSION_HOURS,
+    rememberMeDays: e.REMEMBER_ME_DAYS,
   };
 }
 

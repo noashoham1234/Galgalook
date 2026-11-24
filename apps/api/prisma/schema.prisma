@@ -278,6 +278,8 @@ model Session {
   revokeReason  String?        @map("revoke_reason")
   /// Kind of client: web | native.
   client        String
+  /// "זכור אותי": expires_at moves forward (REMEMBER_ME_DAYS) on every refresh.
+  remember      Boolean        @default(false)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   refreshTokens RefreshToken[]
 

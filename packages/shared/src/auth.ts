@@ -8,8 +8,6 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const AUTH_RULES = {
   /** Short-lived access token, kept only in memory by the client. */
   accessTokenMinutes: 15,
-  /** A login lasts at most one shift; no inactivity logout. */
-  sessionHours: 12,
   /** Wrong passwords before the account waits. */
   maxFailedLogins: 5,
   lockoutMinutes: 5,
@@ -55,6 +53,11 @@ export const fullNameSchema = z
 export const loginSchema = z.object({
   username: z.string({ error: 'יש להזין שם משתמש' }).trim().min(1, { error: 'יש להזין שם משתמש' }),
   password: z.string({ error: 'יש להזין סיסמה' }).min(1, { error: 'יש להזין סיסמה' }),
+  /**
+   * "זכור אותי במכשיר הזה": the session lasts REMEMBER_ME_DAYS (default 14) and is
+   * extended on every use. Otherwise it ends SESSION_HOURS (default 12) after login.
+   */
+  rememberMe: z.boolean().default(false),
 });
 export type LoginInput = z.input<typeof loginSchema>;
 
@@ -96,6 +99,12 @@ export interface AuthTokenResponse {
   user: AuthUser;
   /** Only for native apps (header X-GalgaLook-Client: native). Browsers get an httpOnly cookie instead. */
   refreshToken?: string;
+}
+
+/** Session lengths configured on the server (GET /auth/settings). */
+export interface AuthSettings {
+  sessionHours: number;
+  rememberMeDays: number;
 }
 
 /** Header every client sends; also blocks cross-site form posts (CSRF) on cookie endpoints. */

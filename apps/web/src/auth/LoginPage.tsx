@@ -1,15 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type LoginInput } from '@galgalook/shared';
+import { loginSchema, type AuthSettings, type LoginInput } from '@galgalook/shared';
+import { useQuery } from '@tanstack/react-query';
 import { LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ApiError } from '../api/http.ts';
+import { ApiError, rawRequest } from '../api/http.ts';
 import { Field } from '../components/Field.tsx';
 import { LoadingState } from '../components/States.tsx';
 import { buttonClass, inputClass } from '../components/ui.ts';
 import { AuthPageLayout, FormAlert } from './AuthPageLayout.tsx';
 import { PasswordInput } from './PasswordInput.tsx';
+import { rememberMeHint } from './rememberMeHint.ts';
 import { safeNextPath } from './safeNextPath.ts';
 import { login } from './session.ts';
 import { useAuth } from './useAuth.ts';
@@ -20,12 +22,22 @@ export function LoginPage() {
   const navigate = useNavigate();
   const next = safeNextPath(params.get('next'));
   const [serverError, setServerError] = useState<string | null>(null);
+  // Session lengths come from the server settings (REMEMBER_ME_DAYS).
+  const settings = useQuery({
+    queryKey: ['auth-settings'],
+    queryFn: () => rawRequest<AuthSettings>('/auth/settings'),
+    staleTime: Infinity,
+  });
+  const rememberHint = rememberMeHint(settings.data?.rememberMeDays);
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { username: '', password: '' } });
+  } = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { username: '', password: '', rememberMe: false },
+  });
 
   if (auth.status === 'loading') return <LoadingState label="בודקים חיבור…" />;
   if (auth.status === 'authenticated') return <Navigate to={next} replace />;
@@ -33,7 +45,7 @@ export function LoginPage() {
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);
     try {
-      await login(values.username, values.password);
+      await login(values.username, values.password, values.rememberMe);
       navigate(next, { replace: true });
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : 'הכניסה נכשלה. נסו שוב.');
@@ -64,6 +76,15 @@ export function LoginPage() {
         <Field label="סיסמה" error={errors.password?.message}>
           {(p) => <PasswordInput {...p} {...register('password')} autoComplete="current-password" />}
         </Field>
+        <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
+            <input type="checkbox" {...register('rememberMe')} aria-describedby="remember-hint" className="size-5 accent-teal-700" />
+            זכור אותי במכשיר הזה
+          </label>
+          <p id="remember-hint" className="text-sm text-navy-600">
+            {rememberHint}
+          </p>
+        </div>
         <button type="submit" className={buttonClass('primary', 'w-full')} disabled={isSubmitting}>
           <LogIn aria-hidden="true" className="size-5" />
           {isSubmitting ? 'נכנסים…' : 'כניסה'}

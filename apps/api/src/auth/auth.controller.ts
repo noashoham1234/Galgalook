@@ -3,6 +3,7 @@ import {
   changePasswordSchema,
   CLIENT_HEADER,
   loginSchema,
+  type AuthSettings,
   type AuthTokenResponse,
   type AuthUser,
   type ClientKind,
@@ -45,8 +46,15 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthTokenResponse> {
     const client = clientKind(req);
-    const issued = await this.auth.login(body.username, body.password, { ip: req.ip ?? 'unknown', client });
+    const issued = await this.auth.login(body.username, body.password, { ip: req.ip ?? 'unknown', client }, body.rememberMe);
     return this.respond(issued, client, res);
+  }
+
+  /** Session lengths from the server settings, shown on the login screen. */
+  @Public()
+  @Get('settings')
+  settings(): AuthSettings {
+    return { sessionHours: this.config.sessionHours, rememberMeDays: this.config.rememberMeDays };
   }
 
   @Public()

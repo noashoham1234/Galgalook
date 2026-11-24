@@ -164,6 +164,13 @@ Key constraints:
 
 ## Security and privacy
 - Real authentication and server-enforced RBAC before handling real data.
+- **Login and sessions** (decided in Phase 2c):
+  - Username (Hebrew or English letters, digits, `.` `-` `_`; not case-sensitive) + password (at least 10 characters; any letters, digits and symbols).
+  - Short-lived access token in memory + rotating refresh token (httpOnly cookie in the browser, secure storage in a future native app). Works for the website, the PWA and a future store app.
+  - A normal login lasts **12 hours**. With **"זכור אותי במכשיר הזה"** it lasts **14 days** and is renewed on every use. Both lengths are server settings. There is no inactivity logout.
+  - 5 wrong passwords → a 5-minute wait. Logout is available in the top bar (name + role menu) and in the side menu.
+  - The first user (physio manager) is created once with a setup command that asks for the password in the terminal; no password is stored in code.
+  - A temporary password set by an administrator must be changed at the next login.
 - HTTPS in deployed environments, protected sessions, secure password handling through a reputable auth solution, CSRF protection where applicable, input validation and rate limiting.
 - Least-privilege access to patient details; audit sensitive reads and changes where appropriate.
 - No personal/clinical details in QR URLs, logs, analytics exports or unauthenticated pages.
