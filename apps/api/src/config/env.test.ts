@@ -18,7 +18,14 @@ describe('parseConfig', () => {
       sessionHours: 12,
       rememberMeDays: 14,
       demoMode: true,
+      publicAppUrl: null,
     });
+  });
+
+  it('reads the fixed site address for QR labels without a trailing slash', () => {
+    expect(parseConfig({ ...valid, PUBLIC_APP_URL: 'https://galgalook.example.org/' }).publicAppUrl).toBe('https://galgalook.example.org');
+    expect(parseConfig({ ...valid, PUBLIC_APP_URL: '' }).publicAppUrl).toBeNull();
+    expect(() => parseConfig({ ...valid, PUBLIC_APP_URL: 'galgalook.example.org' })).toThrow(/PUBLIC_APP_URL/);
   });
 
   it('explains how to fix a missing database URL or secret', () => {

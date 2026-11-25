@@ -2,6 +2,8 @@ import type {
   Catalogs,
   DashboardSummary,
   Paginated,
+  QrLookupResult,
+  QrRotateResult,
   Wheelchair,
   WheelchairDetail,
   WheelchairFormValues,
@@ -36,6 +38,10 @@ export interface GalgaLookApi {
   /** Physio manager only. A chair that is assigned to a patient cannot be retired. */
   retireWheelchair(id: string, reason: string): Promise<Wheelchair>;
   getDashboard(): Promise<DashboardSummary>;
+  /** A scanned label token → the chair id. Unknown token → NotFoundError (QR_NOT_FOUND_MESSAGE). */
+  findWheelchairByQrToken(token: string): Promise<QrLookupResult>;
+  /** "החלפת קוד QR" (physio manager only): a new token; the old label stops working. */
+  rotateWheelchairQr(id: string): Promise<QrRotateResult>;
 }
 
 export class NotFoundError extends Error {

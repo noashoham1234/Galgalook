@@ -151,6 +151,9 @@ model Patient {
 model Wheelchair {
   id                String                @id @default(uuid(7)) @db.Uuid
   assetNumber       Int                   @unique @default(autoincrement()) @map("asset_number")
+  /// Random, unguessable token in the QR label link (/c/<token>). Not the primary key; no patient data.
+  /// Default from the SQL function galgalook_new_qr_token(); replaced by "החלפת קוד QR" (old label stops working).
+  qrToken           String                @unique @default(dbgenerated("galgalook_new_qr_token()")) @map("qr_token")
   modelId           String                @map("model_id") @db.Uuid
   model             WheelchairModel       @relation(fields: [modelId], references: [id])
   seatSizeId        String                @map("seat_size_id") @db.Uuid

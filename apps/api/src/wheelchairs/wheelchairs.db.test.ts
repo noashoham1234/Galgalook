@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { compareSeatSizes, type WheelchairListItem } from '@galgalook/shared';
+import { compareSeatSizes, QR_NOT_FOUND_MESSAGE, type WheelchairListItem } from '@galgalook/shared';
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
@@ -218,5 +219,62 @@ describe('retire ("הוצאה משימוש") – physio manager only', () => {
     expect(detail.location).toBeNull();
     expect((await manager.post(`/wheelchairs/${free.id}/retire`, { reason: 'שוב' })).status).toBe(409);
     expect(await prisma.wheelchair.count()).toBe(42);
+  });
+});
+
+describe('QR labels (Phase 3a)', () => {
+  it('every chair has its own random token, separate from the id and the chair code', async () => {
+    const chairs = await prisma.wheelchair.findMany({ select: { id: true, assetNumber: true, qrToken: true } });
+    expect(chairs).toHaveLength(42);
+    expect(new Set(chairs.map((c) => c.qrToken)).size).toBe(42);
+    for (const c of chairs) {
+      expect(c.qrToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      expect(c.qrToken).not.toContain(c.id);
+    }
+    // A new chair gets a token too, and the chair page returns it.
+    const created = await physio.post('/wheelchairs', await newChairBody());
+    const detail = await physio.get(`/wheelchairs/${created.body.id}`);
+    expect(detail.body.qrToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  });
+
+  it('a scanned token opens the chair (id only, no patient data); unknown tokens get a Hebrew 404; a login is required', async () => {
+    const chair = await prisma.wheelchair.findFirstOrThrow({ where: { assignments: { some: { endedAt: null } } } });
+    const res = await board.get(`/wheelchairs/by-qr/${chair.qrToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: chair.id });
+
+    for (const bad of ['AAAAAAAAAAAAAAAAAAAAAA', 'not a token', chair.id]) {
+      const missing = await board.get(`/wheelchairs/by-qr/${encodeURIComponent(bad)}`);
+      expect(missing.status).toBe(404);
+      expect(missing.body.message).toBe(QR_NOT_FOUND_MESSAGE);
+    }
+    expect((await request(app.getHttpServer()).get(`/api/v1/wheelchairs/by-qr/${chair.qrToken}`)).status).toBe(401);
+  });
+
+  it('replacing the token (physio manager) makes the old label stop working, and is audited without the tokens', async () => {
+    const chair = await prisma.wheelchair.findFirstOrThrow({ orderBy: { assetNumber: 'asc' } });
+    expect((await physio.post(`/wheelchairs/${chair.id}/rotate-qr`)).status).toBe(403);
+
+    const rotated = await manager.post(`/wheelchairs/${chair.id}/rotate-qr`);
+    expect(rotated.status).toBe(200);
+    expect(rotated.body.qrToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(rotated.body.qrToken).not.toBe(chair.qrToken);
+
+    expect((await physio.get(`/wheelchairs/by-qr/${chair.qrToken}`)).status).toBe(404);
+    expect((await physio.get(`/wheelchairs/by-qr/${rotated.body.qrToken}`)).body).toEqual({ id: chair.id });
+    expect((await physio.get(`/wheelchairs/${chair.id}`)).body.qrToken).toBe(rotated.body.qrToken);
+
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'wheelchair.qr_rotated', entityId: chair.id } });
+    expect(audit.after).toEqual({ assetCode: 'WC-000001' });
+    expect(JSON.stringify(audit)).not.toContain(rotated.body.qrToken);
+    expect(JSON.stringify(audit)).not.toContain(chair.qrToken);
+
+    expect((await manager.post('/wheelchairs/00000000-0000-0000-0000-000000000000/rotate-qr')).status).toBe(404);
+  });
+
+  it('the database refuses a malformed or duplicate token', async () => {
+    const [a, b] = await prisma.wheelchair.findMany({ take: 2, orderBy: { assetNumber: 'asc' } });
+    await expect(prisma.wheelchair.update({ where: { id: a!.id }, data: { qrToken: 'bad token!' } })).rejects.toThrow();
+    await expect(prisma.wheelchair.update({ where: { id: a!.id }, data: { qrToken: b!.qrToken } })).rejects.toThrow();
   });
 });

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   assignedWheelchairFormSchema,
@@ -5,8 +6,12 @@ import {
   DEFAULT_PAGE_SIZE,
   formatAssetCode,
   OPERATIONAL_STATUSES,
+  isQrToken,
   parseChairCodeQuery,
+  QR_NOT_FOUND_MESSAGE,
   RETIRE_ASSIGNED_MESSAGE,
+  type QrLookupResult,
+  type QrRotateResult,
   WHEELCHAIR_STATUSES,
   wheelchairFormSchema,
   type Catalogs,
@@ -57,6 +62,9 @@ export const MOVE_REASONS = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | undefined): v is string => !!v && UUID.test(v);
+
+/** 16 random bytes as URL-safe base64 (22 characters) – same format as the database default. */
+export const newQrToken = () => randomBytes(16).toString('base64url');
 
 const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
 
@@ -219,7 +227,37 @@ export class WheelchairsService {
       currentAssignment: active ? toAssignmentView(active) : null,
       assignmentHistory: assignments.map(toAssignmentView),
       locationHistory: events.map(toEventView),
+      qrToken: chair.qrToken,
     };
+  }
+
+  // ---------- QR (Phase 3) ----------
+
+  /** A scanned label → the chair id only (the page then loads the chair as the logged-in user). */
+  async findByQrToken(token: string): Promise<QrLookupResult> {
+    const chair = isQrToken(token) ? await this.prisma.wheelchair.findUnique({ where: { qrToken: token }, select: { id: true } }) : null;
+    if (!chair) throw new NotFoundException(QR_NOT_FOUND_MESSAGE);
+    return { id: chair.id };
+  }
+
+  /**
+   * "החלפת קוד QR": a new random token; the old label stops working at once.
+   * The tokens themselves are not written to the audit log.
+   */
+  async rotateQrToken(actorId: string, id: string): Promise<QrRotateResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.findChair(tx, id);
+      const qrToken = newQrToken();
+      await tx.wheelchair.update({ where: { id }, data: { qrToken } });
+      await writeAudit(tx, {
+        actorId,
+        action: 'wheelchair.qr_rotated',
+        entityType: 'wheelchair',
+        entityId: id,
+        after: { assetCode: formatAssetCode(current.assetNumber) },
+      });
+      return { qrToken };
+    });
   }
 
   // ---------- Create / update ----------

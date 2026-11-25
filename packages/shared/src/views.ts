@@ -74,6 +74,8 @@ export interface WheelchairDetail {
   currentAssignment: AssignmentView | null;
   assignmentHistory: AssignmentView[];
   locationHistory: LocationEventView[];
+  /** Token of the QR label link (/c/<token>). Changes when a physio manager replaces the label. */
+  qrToken: string;
 }
 
 export interface AssignmentView {

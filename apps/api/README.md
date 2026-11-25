@@ -32,6 +32,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | GET | `/wheelchairs/:id` | login | chair page data (derived status and location, history) |
 | POST · PUT/PATCH | `/wheelchairs` · `/wheelchairs/:id` | chairs.edit | add · save the edit form |
 | POST | `/wheelchairs/:id/retire` | chairs.retire | `{reason}`; not while assigned |
+| GET | `/wheelchairs/by-qr/:token` | login | scanned label → `{id}` only; unknown token → 404 (Hebrew) |
+| POST | `/wheelchairs/:id/rotate-qr` | qr.rotate | new token `{qrToken}`; the old label stops working; audit `wheelchair.qr_rotated` (no tokens logged) |
 | GET | `/patients` · `/patients/:id` | login | list (`q, department, status`) · one patient with chair history |
 | POST · PUT | `/patients` · `/patients/:id` | patients.edit | add · save (a department change moves the chair along) |
 | GET | `/places` | login | departments and storage rooms with counts |

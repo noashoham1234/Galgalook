@@ -3,7 +3,8 @@
  * empties it, adds the catalogs and the demo data, and creates the test users.
  * Refuses any database whose name does not end with "_test".
  *
- * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users).
+ * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users),
+ * E2E_QR_TOKEN (optional fixed QR token for chair WC-000003).
  */
 import { hashPassword } from '../src/auth/password.ts';
 import { createPrismaClient } from '../src/prisma/create-client.ts';
@@ -12,6 +13,8 @@ import { assertTestDatabase, clearTestDatabase } from '../test/db.ts';
 
 const url = process.env.DATABASE_URL;
 const password = process.env.E2E_PASSWORD;
+/** Fixed QR token for one chair, shown by the fake camera in the scan test. */
+const qrToken = process.env.E2E_QR_TOKEN;
 if (!url || !password) throw new Error('DATABASE_URL and E2E_PASSWORD are required');
 assertTestDatabase(url);
 
@@ -21,6 +24,7 @@ try {
   await seedCatalogs(prisma);
   // The same fictional chairs and patients as the demo screens (42 chairs).
   await seedDemoData(prisma);
+  if (qrToken) await prisma.wheelchair.update({ where: { assetNumber: 3 }, data: { qrToken } });
   const passwordHash = await hashPassword(password);
   await prisma.user.createMany({
     data: [

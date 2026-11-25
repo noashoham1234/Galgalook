@@ -8,6 +8,7 @@ import {
   formatPatientName,
   formatSeatSize,
   OPERATIONAL_STATUSES,
+  QR_NOT_FOUND_MESSAGE,
   RETIRE_ASSIGNED_MESSAGE,
   parseChairCodeQuery,
   WHEELCHAIR_STATUSES,
@@ -28,6 +29,12 @@ import {
   type WheelchairDetail,
   type WheelchairListItem,
 } from './types.ts';
+
+/** 16 random bytes as URL-safe base64 (22 characters) – the server format. */
+function newMockQrToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
 export interface MockApiOptions {
   /** Simulated network latency so loading states are visible. */
@@ -59,6 +66,13 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
 
   const byId = <T extends { id: string }>(items: T[], id: string | null | undefined) =>
     id ? items.find((x) => x.id === id) ?? null : null;
+
+  // QR label tokens (Phase 3): random per chair, created on first use, like the server.
+  const qrTokens = new Map<string, string>();
+  const qrTokenOf = (wheelchairId: string) => {
+    if (!qrTokens.has(wheelchairId)) qrTokens.set(wheelchairId, newMockQrToken());
+    return qrTokens.get(wheelchairId)!;
+  };
 
   const activeAssignmentFor = (wheelchairId: string): Assignment | null =>
     db.assignments.find((a) => a.wheelchairId === wheelchairId && a.endedAt === null) ?? null;
@@ -221,6 +235,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
           .filter((a) => a.wheelchairId === w.id)
           .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
           .map(toAssignmentView),
+        qrToken: qrTokenOf(w.id),
         locationHistory: db.locationEvents
           .filter((e) => e.wheelchairId === w.id)
           .sort((a, b) => b.at.localeCompare(a.at))
@@ -323,6 +338,20 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         byStorage: countsFor('storage'),
         recentMoves,
       });
+    },
+
+    async findWheelchairByQrToken(token: string) {
+      const id = [...qrTokens].find(([, t]) => t === token)?.[0];
+      await wait(null);
+      if (!id) throw new NotFoundError(QR_NOT_FOUND_MESSAGE);
+      return { id };
+    },
+
+    async rotateWheelchairQr(id: string) {
+      if (!byId(db.wheelchairs, id)) throw new NotFoundError();
+      const qrToken = newMockQrToken();
+      qrTokens.set(id, qrToken);
+      return wait({ qrToken });
     },
   };
 }

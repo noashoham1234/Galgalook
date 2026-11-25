@@ -54,7 +54,12 @@ export class AuthController {
   @Public()
   @Get('settings')
   settings(): AuthSettings {
-    return { sessionHours: this.config.sessionHours, rememberMeDays: this.config.rememberMeDays, demoMode: this.config.demoMode };
+    return {
+      sessionHours: this.config.sessionHours,
+      rememberMeDays: this.config.rememberMeDays,
+      demoMode: this.config.demoMode,
+      publicAppUrl: this.config.publicAppUrl,
+    };
   }
 
   @Public()

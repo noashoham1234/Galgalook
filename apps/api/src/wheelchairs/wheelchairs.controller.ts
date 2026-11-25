@@ -5,6 +5,8 @@ import {
   type Catalogs,
   type DashboardSummary,
   type Paginated,
+  type QrLookupResult,
+  type QrRotateResult,
   type Wheelchair,
   type WheelchairDetail,
   type WheelchairListItem,
@@ -26,6 +28,12 @@ export class WheelchairsController {
   @Get()
   list(@Req() req: Request): Promise<Paginated<WheelchairListItem>> {
     return this.chairs.list(parseWheelchairQuery(queryString(req)));
+  }
+
+  /** Target of a scanned label: returns only the chair id (needs a login like every chair view). */
+  @Get('by-qr/:token')
+  byQrToken(@Param('token') token: string): Promise<QrLookupResult> {
+    return this.chairs.findByQrToken(token);
   }
 
   @Get(':id')
@@ -50,6 +58,14 @@ export class WheelchairsController {
   @Patch(':id')
   patch(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Body() body: unknown): Promise<Wheelchair> {
     return this.chairs.update(auth.userId, id, body);
+  }
+
+  /** "החלפת קוד QR" (physio manager): the old label stops working. */
+  @RequirePermission('qr.rotate')
+  @Post(':id/rotate-qr')
+  @HttpCode(200)
+  rotateQr(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<QrRotateResult> {
+    return this.chairs.rotateQrToken(auth.userId, id);
   }
 
   @RequirePermission('chairs.retire')

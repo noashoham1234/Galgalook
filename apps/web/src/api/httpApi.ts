@@ -27,5 +27,7 @@ export function createHttpApi(): GalgaLookApi {
     retireWheelchair: (id, reason) =>
       notFoundAware(authedRequest(`/wheelchairs/${encodeURIComponent(id)}/retire`, { method: 'POST', body: { reason } })),
     getDashboard: () => authedRequest('/dashboard'),
+    findWheelchairByQrToken: (token) => notFoundAware(authedRequest(`/wheelchairs/by-qr/${encodeURIComponent(token)}`)),
+    rotateWheelchairQr: (id) => notFoundAware(authedRequest(`/wheelchairs/${encodeURIComponent(id)}/rotate-qr`, { method: 'POST' })),
   };
 }

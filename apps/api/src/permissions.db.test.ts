@@ -20,7 +20,7 @@ let counter = 0;
 const unique = () => `${++counter}`;
 
 /** Ids from the demo data, read once. */
-const ids = {} as { freeChairs: string[]; chair: string; patient: string; sapir: string; storage: string; model: string; size: string };
+const ids = {} as { freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -36,6 +36,7 @@ beforeAll(async () => {
   });
   ids.freeChairs = free.map((c) => c.id);
   ids.chair = free[0]!.id;
+  ids.qrToken = free[0]!.qrToken;
   ids.patient = (await prisma.patient.findFirstOrThrow({ where: { firstName: 'מטופל/ת 30', lastName: 'הדגמה' } })).id;
   ids.sapir = (await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } })).id;
   ids.storage = (await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } })).id;
@@ -75,6 +76,7 @@ const ADMINS: UserRole[] = ['physio_manager', 'management'];
 const cases: Case[] = [
   { name: 'view chairs', allowed: ALL, run: (a) => a.get('/wheelchairs') },
   { name: 'view a chair', allowed: ALL, run: (a) => a.get(`/wheelchairs/${ids.chair}`) },
+  { name: 'open a scanned QR label', allowed: ALL, run: (a) => a.get(`/wheelchairs/by-qr/${ids.qrToken}`) },
   { name: 'view catalogs', allowed: ALL, run: (a) => a.get('/catalogs') },
   { name: 'view dashboard', allowed: ALL, run: (a) => a.get('/dashboard') },
   { name: 'view patients (names)', allowed: ALL, run: (a) => a.get('/patients') },
@@ -87,6 +89,7 @@ const cases: Case[] = [
     // A different free chair per role, so an allowed retire never hides a later answer.
     run: (a, role) => a.post(`/wheelchairs/${ids.freeChairs[ALL.indexOf(role) + 1]}/retire`, { reason: 'בדיקת הרשאות' }),
   },
+  { name: 'replace a QR label', allowed: ['physio_manager'], run: (a) => a.post(`/wheelchairs/${ids.freeChairs[5]}/rotate-qr`) },
   { name: 'add a patient', allowed: EDITORS, run: (a) => a.post('/patients', patientBody()) },
   { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), active: false }) },
   { name: 'add a storage room', allowed: EDITORS, run: (a) => a.post('/places/storage', { name: `מחסן ${unique()}` }) },
@@ -113,7 +116,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/wheelchairs', '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -121,7 +124,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'patient.created', 'place.created', 'user.created']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'patient.created', 'place.created', 'user.created']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

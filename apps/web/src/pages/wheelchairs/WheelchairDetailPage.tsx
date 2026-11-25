@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
 import { armrestLabels, common, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
+import { ChairQrSection } from './ChairQrSection.tsx';
 import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
 function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
@@ -251,7 +252,7 @@ export function WheelchairDetailPage() {
           </Section>
 
           <Section title="קוד QR" icon={<QrCode aria-hidden="true" className="size-5 text-teal-700" />}>
-            <p className="text-navy-700">קוד QR ומדבקה להדפסה ייווצרו בשלב 3.</p>
+            <ChairQrSection chairId={w.id} assetCode={w.assetCode} qrToken={data.qrToken} />
           </Section>
 
           <p className="text-xs text-navy-500">

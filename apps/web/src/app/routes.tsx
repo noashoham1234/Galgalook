@@ -24,6 +24,8 @@ const form = () =>
   }));
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
+const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
+const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Component: m.QrLinkPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
@@ -59,11 +61,9 @@ export const routes: RouteObject[] = [
       { path: 'admin/users', lazy: users },
       { path: 'patients', lazy: patients },
       { path: 'locations', lazy: locations },
-      // Target of QR deep links in Phase 3: /c/<public-token>
-      {
-        path: 'c/:token',
-        element: <ComingSoonPage title="פתיחת כיסא מסריקה" phase={3} description="קישור מסריקת מדבקת QR" />,
-      },
+      { path: 'scan', lazy: scan },
+      // Target of QR label links: /c/<public token> (login first, then the chair page).
+      { path: 'c/:token', lazy: qrLink },
       ...plannedPages,
       { path: '*', element: <NotFoundPage /> },
     ],

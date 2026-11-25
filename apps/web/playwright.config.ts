@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_API_PORT, ROOT_DIR, testDatabaseUrl, WEB_PORT } from './e2e/env.ts';
+import { E2E_API_PORT, FAKE_CAMERA_FILE, ROOT_DIR, testDatabaseUrl, WEB_PORT } from './e2e/env.ts';
 
 export default defineConfig({
   testDir: './e2e',
@@ -16,6 +16,15 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     locale: 'he-IL',
     trace: 'retain-on-failure',
+    // A fake camera that shows a QR label (see e2e/fakeCamera.ts); camera access allowed.
+    permissions: ['camera'],
+    launchOptions: {
+      args: [
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        `--use-file-for-fake-video-capture=${FAKE_CAMERA_FILE}`,
+      ],
+    },
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

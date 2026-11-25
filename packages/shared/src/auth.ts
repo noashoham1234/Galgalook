@@ -107,6 +107,11 @@ export interface AuthSettings {
   rememberMeDays: number;
   /** The data is fictional (development / demo): show the "נתוני הדגמה" badge. */
   demoMode: boolean;
+  /**
+   * Fixed site address printed in QR labels (server setting PUBLIC_APP_URL),
+   * e.g. "https://galgalook.example.org". null → the web app uses its own address.
+   */
+  publicAppUrl: string | null;
 }
 
 /** Header every client sends; also blocks cross-site form posts (CSRF) on cookie endpoints. */

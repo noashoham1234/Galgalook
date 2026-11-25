@@ -29,6 +29,11 @@ const envSchema = z
     REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(14),
     /** The data is fictional: screens show the "נתוני הדגמה" badge. Default: on, except in production. */
     DEMO_MODE: z.enum(['true', 'false', '1', '0']).optional(),
+    /** Fixed site address for QR labels, e.g. https://galgalook.example.org (default: the address the site is opened on). */
+    PUBLIC_APP_URL: z
+      .url({ protocol: /^https?$/, error: 'must be an http(s):// address, e.g. https://galgalook.example.org' })
+      .optional()
+      .or(z.literal('')),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
@@ -45,6 +50,8 @@ export type AppConfig = {
   sessionHours: number;
   rememberMeDays: number;
   demoMode: boolean;
+  /** Without a trailing slash; null = not set. */
+  publicAppUrl: string | null;
 };
 
 /** DI token for the validated configuration. */
@@ -69,6 +76,7 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     loginRateLimit: e.LOGIN_RATE_LIMIT,
     sessionHours: e.SESSION_HOURS,
     rememberMeDays: e.REMEMBER_ME_DAYS,
+    publicAppUrl: e.PUBLIC_APP_URL ? e.PUBLIC_APP_URL.replace(/\/+$/, '') : null,
     demoMode: e.DEMO_MODE === undefined ? e.NODE_ENV !== 'production' : e.DEMO_MODE === 'true' || e.DEMO_MODE === '1',
   };
 }

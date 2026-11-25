@@ -8,3 +8,4 @@ export * from './views.ts';
 export * from './wheelchair-query.ts';
 export * from './patients.ts';
 export * from './places.ts';
+export * from './qr.ts';

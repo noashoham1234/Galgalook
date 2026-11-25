@@ -19,7 +19,7 @@ export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** Phase in which the screen becomes functional (1 = available now, no phase tag). */
+  /** Phase in which the screen becomes functional (1 = available now, no phase tag – also for screens finished in later phases). */
   phase: number;
   description: string;
   /** Shown only to users with this permission (server enforces it too). */
@@ -37,7 +37,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי' },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility, phase: 1, description: 'רשימת המלאי, חיפוש וסינון' },
-      { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 3, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון' },
+      { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 1, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון' },
       { to: '/assignments', label: 'לוח שיוכים', icon: SquareKanban, phase: 4, description: 'שיוך כיסאות למטופלים, החזרה והחלפה' },
     ],
   },

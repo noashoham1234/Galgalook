@@ -48,6 +48,28 @@ export function useSaveWheelchair(id: string | undefined) {
   });
 }
 
+/** A scanned / opened label link → the chair id (no retry: an unknown token stays unknown). */
+export function useQrLookup(token: string | undefined) {
+  return useQuery({
+    queryKey: ['qr', token ?? ''] as const,
+    queryFn: () => api.findWheelchairByQrToken(token!),
+    enabled: Boolean(token),
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+/** "החלפת קוד QR" (physio manager only; the server checks it too). */
+export function useRotateWheelchairQr(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.rotateWheelchairQr(id),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.wheelchair(id) });
+    },
+  });
+}
+
 /** "הוצאה משימוש" (physio manager only; the server checks it too). */
 export function useRetireWheelchair(id: string) {
   const client = useQueryClient();

@@ -19,3 +19,12 @@ export function useDemoMode(): { demo: boolean; persistent: boolean } {
   if (config.dataSource === 'mock') return { demo: true, persistent: false };
   return { demo: settings.data?.demoMode ?? false, persistent: true };
 }
+
+/**
+ * The site address used in QR label links: the server setting PUBLIC_APP_URL
+ * when set (production), otherwise the address this page is opened on.
+ */
+export function useQrLinkBase(): string {
+  const settings = useAppSettings();
+  return settings.data?.publicAppUrl ?? window.location.origin;
+}

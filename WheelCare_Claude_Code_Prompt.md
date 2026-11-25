@@ -49,6 +49,8 @@ These three roles **replace** the earlier draft list (Administrator, Physiothera
 | Mark a request "הוזמן" / "התקבל" | ❌ | ✅ | ❌ |
 | Cancel a request ("בוטלה", while not "התקבל") | own requests | ✅ | ❌ |
 | Retire a chair ("הוצא משימוש") | ❌ | ✅ | ❌ |
+| Rotate a chair's QR token (invalidates the old label) | ❌ | ✅ | ❌ |
+| Edit institution settings ("הגדרות מוסד") and the accessories catalog | ❌ | ✅ | ❌ |
 | Any other change to chairs, assignments or inventory (orders, receiving, stocktake, locations) | ✅ except retiring | ✅ | ❌ |
 | Manage users and permissions (incl. "ניתוק מכל המכשירים" for a user) | ❌ | ✅ | ✅ (the only action allowed to management) |
 | Log out of all my own devices ("יציאה מכל המכשירים") | ✅ | ✅ | ✅ |
@@ -71,6 +73,11 @@ The integration with the institution's existing patient system is undecided. For
 - **Seat size ('מידה')** is one choice from a closed, configurable list (width X depth, cm): 40X40, 45X40, 45X45, 51X40, 55X40. Width and depth are stored as numbers for sorting and reports; sizes are ordered by width, then depth. Sizes are never typed freely.
 - **Optional fields**: manufacturer (free text), serial number, purchase/acquisition date, footrest type, armrest type, accessories (multiple), notes, photo(s). Plus lifecycle state and timestamps.
 - Model, seat-size and accessory catalogs are configurable rather than hard-coded.
+- **Accessories catalog ("ציוד נלווה", Phase 3)**: managed on a screen by the physio manager – add, rename, deactivate (never deleted). It starts with "כרית ויסקואלסטית"; the user adds the rest. The chair form picks accessories from the catalog (optional). The accessories of a patient's assigned chair are printed on the name label.
+
+### 1a. Institution settings ("הגדרות מוסד", Phase 3)
+- Edited only by the physio manager; everyone else sees nothing to change.
+- Institution name, logo (PNG/JPG upload), optional background image for name labels, the strip color and the department-name color of the name label (defaults as in the institution's sample). The user enters the real name and logo herself; nothing institution-specific is in code.
 - **Chair title** (large, in the list and on the chair page):
   - assigned and ready: "WC-000005 – patient name – patient's department"
   - assigned and in repair: "WC-000005 – patient name – בתיקון"
@@ -89,17 +96,25 @@ The integration with the institution's existing patient system is undecided. For
 - QR encodes an HTTPS deep link with a non-guessable public token to the chair route; never embed patient data, names, or medical details in the QR.
 - After scanning with a phone camera, open the wheelchair detail page; require authentication and authorization before showing sensitive data.
 - Provide a print screen accessible from an individual chair and from bulk selection in the wheelchair list (checkbox per chair, 'select all on page', 'נבחרו X כיסאות' counter, 'הדפסת מדבקות QR' button; selection is kept across pages and passed to the print screen).
-- **Default print settings: A4, 6 labels per page, 2 columns × 3 rows; show the app name 'גלגלוק' (GalgaLook) and the visible chair code on each label.**
-- Generate an actual vector-quality, scannable QR PDF (not a decorative placeholder). Support multi-page PDFs, print preview, correct margins, consistent label dimensions, and 100% scale printing. Allow future configuration for specific commercial sticker sheet templates and calibration.
+- **Default print settings: A4, 6 labels per page, 2 columns × 3 rows, with cut lines; show the app name 'גלגלוק' (GalgaLook) and the visible chair code on each label.** It is not decided yet whether QR labels will be sticker paper or a laminated tag attached to the chair (e.g. with a cable tie); the default suits both.
+- Generate an actual vector-quality, scannable QR PDF (not a decorative placeholder). Support multi-page PDFs, print preview, correct margins, consistent label dimensions, and 100% scale printing. **Label layouts are templates (data: page size, grid, margins, label size, optional cable-tie hole mark)**, so another template (a different size, a commercial sticker sheet, a tie-hole mark) can be added later without rewriting the layout code; allow future calibration.
 - Test uniqueness of QR links, PDF page counts, label placement and scan readability. Include instructions for placing durable stickers on a non-removable part of the wheelchair frame.
 - If a label is compromised, a physio manager can rotate the QR token and invalidate the old link.
 
 #### Patient name labels (Phase 3, together with the QR labels)
-- A printable PDF with **2 labels per A4 page** (each label is half a page).
-- Each label: at the top the **logo and the name of the nursing home**, and the **department name**; below, in large letters, the **patient's name as "שם משפחה שם פרטי"**.
-- Only the name, the department and the logo – **no medical information and no ID number**.
+Layout follows the institution's existing sample (decided 2026-11-25):
+- **Landscape, half A4 (A5 landscape)**: 2 labels per A4 page, one above the other, with a **cut line** between them.
+- Printed **in color** and slipped into a plastic sleeve or laminated – plain paper, no sticker paper – but with **safe margins** so nothing is cut off.
+- From top to bottom:
+  1. A **full-width colored strip** (grey-green in the sample) containing a white box with a dark outline; in the box, centered and large: **"מחלקת X"** in dark red.
+  2. The patient's Hebrew name, very large, centered: **"שם משפחה שם פרטי"**.
+  3. Below it the **English name in UPPERCASE, serif font** (Times-like), same order: "LASTNAME FIRSTNAME". Not printed when the patient has no English name.
+  4. A smaller right-aligned line **"ציוד נלווה: …"** with the accessories of the patient's assigned chair. Not printed when there are none.
+  5. The institution **logo in the bottom-left corner**.
+- **Background**: an optional background image uploaded in "הגדרות מוסד" (in the sample: a soft pomegranate illustration), printed semi-transparent so the text stays readable. No image → white background.
+- The strip color and the department-name color are set in "הגדרות מוסד" (defaults as in the sample).
+- Only the name, the department, the accessories and the logo – **no medical information and no ID number**. Fictional names only in tests and examples.
 - Print for a single patient or for a multi-selection of patients.
-- The logo and the institution name come from the **settings** (not from code). The final layout will follow a sample the user will provide.
 - Permission: like QR labels (physiotherapist and physio manager).
 - The name label is stuck **on the chair itself**. Therefore after assigning a chair, replacing a chair, or moving a patient to another department, the system offers **"הדפסת מדבקת שם חדשה"**; when a chair is returned to storage, it reminds the user to **remove the old name label**.
 
@@ -118,6 +133,7 @@ The integration with the institution's existing patient system is undecided. For
 
 ### 4. Patients and assignments
 - Patients have a first name, last name, department and "נמצא/ת במוסד" (in the institution, checked by default). Patient records may later sync from another system.
+- **English name (Phase 3)**: two optional fields, "שם משפחה באנגלית" and "שם פרטי באנגלית", used on the name label. The patient form offers an automatic Hebrew → English transliteration as a **suggestion only**; the user can correct it before saving.
 - **Patient management**: add and edit a patient (first name, last name, department, "נמצא/ת במוסד"). Physiotherapists and physio managers may add, edit and move patients; management is view-only.
 - **Same name warning**: when a patient is added or edited with the same first and last name as a patient who is in the institution, show "קיים/ת כבר מטופל/ת בשם הזה במחלקה X" and let the user continue ("להמשיך בכל זאת").
 - **Patients list**: by default only patients in the institution; "הצגת מטופלים שעזבו" adds those who left. "פעיל/ה" is never shown; a patient who left gets the tag **"עזב/ה את המוסד"**. The patient's chair is shown as **model · size** (e.g. "TIS · 45X40"), linking to the chair page. Search by first or last name only.
@@ -179,14 +195,14 @@ This replaces and extends the earlier "unfulfilled wheelchair requests / unmet d
 ## Data model (initial proposal)
 Use PostgreSQL with Prisma. Propose tables and relationships for:
 - users (with a single `role`: physiotherapist | physio_manager | management), departments, locations (type department | storage; each department has exactly one location)
-- patients (first_name, last_name, department, active = in the institution; no internal ID), patient_requirement_profiles
+- patients (first_name, last_name, optional first_name_en / last_name_en, department, active = in the institution; no internal ID), patient_requirement_profiles
 - wheelchair_models (the 'דגם' catalog: name, sort order, active), seat_sizes (width_cm, depth_cm, active), wheelchairs (model, seat size, storage location – null while assigned –, optional manufacturer/serial number/acquisition date/footrest/armrest), accessory_types, wheelchair_accessories
 - assignments, location_events
 - maintenance_records
 - suppliers, orders, order_items, receiving_batches
 - chair_requests (patient, model, seat size, urgent yes/no, note, status פתוחה / הוזמן / התקבל / בוטלה, requested by, handled by, timestamps) – replaces wheelchair_requests
 - notifications (user, kind, link to the request / chair, created_at, read_at)
-- settings (institution name and logo for name labels, session lengths, …)
+- settings (institution name, logo, name-label background image and colors, …)
 - audit_logs
 
 Key constraints:
@@ -250,7 +266,10 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 
 ### Phase 3 — QR scanning and label PDFs
 - Generate unique tokens and actual QR links; build phone scanning and 6-label A4 PDF printing.
-- Patient name labels: 2 per A4 page, from a single patient or a multi-selection; logo and institution name from the settings (see module 2).
+- QR label layouts as templates; default A4, 6 per page with cut lines.
+- Institution settings (module 1a), accessories catalog screen, optional English patient names with a transliteration suggestion.
+- Patient name labels: A5 landscape, 2 per A4 page with a cut line, from a single patient or a multi-selection; layout, colors, background and logo as in module 2.
+- Sub-phases: 3a tokens + scanning + token rotation → 3b QR label PDF (stop for review) → 3c settings, accessories, English names, name labels (stop) → 3d HTTPS phone testing (`npm run dev:tunnel`), tests, docs (stop).
 - Acceptance: six different chairs yield six distinct scannable codes; reprint retains identity; unauthorized scans do not expose patient details; multiple pages print correctly.
 
 ### Phase 4 — Assignments, returns, maintenance

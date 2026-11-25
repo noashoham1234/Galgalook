@@ -228,3 +228,21 @@ describe('mock API – create and update', () => {
     expect(after.location).toEqual(before.location);
   });
 });
+
+describe('mock API – QR labels (Phase 3)', () => {
+  it('gives every chair its own token, finds the chair by it, and a replaced token stops working', async () => {
+    const api = makeApi();
+    const [first, second] = (await api.listWheelchairs({ pageSize: 2 })).items;
+    const a = await api.getWheelchair(first!.id);
+    const b = await api.getWheelchair(second!.id);
+    expect(a.qrToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(a.qrToken).not.toBe(b.qrToken);
+    expect((await api.getWheelchair(first!.id)).qrToken).toBe(a.qrToken);
+    expect(await api.findWheelchairByQrToken(a.qrToken)).toEqual({ id: first!.id });
+
+    const { qrToken } = await api.rotateWheelchairQr(first!.id);
+    expect(qrToken).not.toBe(a.qrToken);
+    await expect(api.findWheelchairByQrToken(a.qrToken)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await api.findWheelchairByQrToken(qrToken)).toEqual({ id: first!.id });
+  });
+});
