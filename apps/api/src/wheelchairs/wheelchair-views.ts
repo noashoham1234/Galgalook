@@ -41,7 +41,7 @@ export function patientName(patient: { firstName: string; lastName: string }): s
 }
 
 export function toLocation(row: LocationRow): Location {
-  return { id: row.id, name: row.name, type: row.type, departmentId: row.departmentId, active: row.active };
+  return { id: row.id, name: row.name, type: row.type, departmentId: row.departmentId, floor: row.floor, active: row.active };
 }
 
 /** The derived location row: patient's department when assigned, else the storage room, none when retired. */
@@ -113,7 +113,6 @@ export function toAssignmentView(a: Prisma.AssignmentGetPayload<{ include: typeo
   return {
     id: a.id,
     patientDisplayName: patientName(a.patient),
-    patientInternalId: a.patient.internalId,
     patientDepartmentName: a.patient.department.name,
     startedAt: a.startedAt.toISOString(),
     endedAt: a.endedAt?.toISOString() ?? null,

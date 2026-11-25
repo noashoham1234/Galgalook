@@ -36,7 +36,7 @@ beforeAll(async () => {
   });
   ids.freeChairs = free.map((c) => c.id);
   ids.chair = free[0]!.id;
-  ids.patient = (await prisma.patient.findUniqueOrThrow({ where: { internalId: 'P-DEMO-030' } })).id;
+  ids.patient = (await prisma.patient.findFirstOrThrow({ where: { firstName: 'מטופל/ת 30', lastName: 'הדגמה' } })).id;
   ids.sapir = (await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } })).id;
   ids.storage = (await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } })).id;
   ids.model = (await prisma.wheelchairModel.findUniqueOrThrow({ where: { name: 'TIS' } })).id;
@@ -60,7 +60,7 @@ const chairBody = () => ({
   accessoryIds: [],
   notes: '',
 });
-const patientBody = () => ({ internalId: `P-PERM-${unique()}`, firstName: 'בדיקה', lastName: 'הרשאות', departmentId: ids.sapir, active: true });
+const patientBody = () => ({ firstName: `בדיקה ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir, active: true });
 
 interface Case {
   name: string;
@@ -88,7 +88,7 @@ const cases: Case[] = [
     run: (a, role) => a.post(`/wheelchairs/${ids.freeChairs[ALL.indexOf(role) + 1]}/retire`, { reason: 'בדיקת הרשאות' }),
   },
   { name: 'add a patient', allowed: EDITORS, run: (a) => a.post('/patients', patientBody()) },
-  { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), internalId: 'P-DEMO-030', active: false }) },
+  { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), active: false }) },
   { name: 'add a storage room', allowed: EDITORS, run: (a) => a.post('/places/storage', { name: `מחסן ${unique()}` }) },
   { name: 'rename a department', allowed: EDITORS, run: (a) => a.patch(`/places/departments/${ids.sapir}`, { name: 'ספיר' }) },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },

@@ -1,38 +1,51 @@
 import { expect, test } from '@playwright/test';
 import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
-test('physiotherapist adds a patient; the name is shown "שם משפחה שם פרטי"', async ({ page }, testInfo) => {
-  const internalId = `P-E2E-${testInfo.project.name}`;
+test('physiotherapist adds a patient (no ID field); same name warns but may continue', async ({ page }, testInfo) => {
+  const firstName = `דנה ${testInfo.project.name}`;
   await loginViaApi(page, PHYSIO);
   await page.goto('/patients');
   await expect(page.getByRole('heading', { level: 1, name: 'מטופלים' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
-  const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
-  await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(dialog.getByText('יש להזין שם משפחה')).toBeVisible();
-  await dialog.getByLabel('שם משפחה').fill('כהן');
-  await dialog.getByLabel('שם פרטי').fill(`דנה ${testInfo.project.name}`);
-  await dialog.getByLabel('מזהה פנימי').fill(internalId);
-  await dialog.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
-  await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText(`כהן דנה ${testInfo.project.name} נוסף/ה`)).toBeVisible();
+  const add = async (department: string) => {
+    await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
+    const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
+    await expect(dialog.getByLabel('מזהה פנימי')).toHaveCount(0);
+    await expect(dialog.getByLabel('נמצא/ת במוסד')).toBeChecked();
+    await dialog.getByLabel('שם משפחה').fill('כהן');
+    await dialog.getByLabel('שם פרטי').fill(firstName);
+    await dialog.getByLabel('מחלקה').selectOption({ label: department });
+    await dialog.getByRole('button', { name: 'שמירה' }).click();
+    return dialog;
+  };
 
-  await page.getByLabel('חיפוש').fill(internalId);
-  const row = page.getByRole('listitem').filter({ hasText: internalId });
-  await expect(row).toContainText(`כהן דנה ${testInfo.project.name}`);
-  await expect(row).toContainText('מחלקת ספיר');
-  await expect(row).toContainText('ללא כיסא');
+  await add('ספיר');
+  await expect(page.getByText(`כהן ${firstName} נוסף/ה`)).toBeVisible();
+
+  // Same name again → warning naming the department, then "להמשיך בכל זאת".
+  const dialog = await add('אודם');
+  await expect(dialog.getByRole('alert')).toContainText('קיים/ת כבר מטופל/ת בשם הזה במחלקה ספיר.');
+  await dialog.getByRole('button', { name: 'להמשיך בכל זאת' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByLabel('חיפוש').fill(`כהן ${firstName}`);
+  const rows = page.getByRole('listitem').filter({ hasText: `כהן ${firstName}` });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('ללא כיסא');
+  // "פעיל/ה" is not shown next to patients who are in the institution.
+  await expect(rows.first()).not.toContainText('פעיל');
 });
 
-test('moving a patient to another department moves their chair with them', async ({ page }, testInfo) => {
+test('moving a patient to another department moves their chair; the chair shows as model · size', async ({ page }, testInfo) => {
   // One demo patient per browser project (tests run in parallel); both have a chair.
-  const internalId = testInfo.project.name === 'desktop' ? 'P-DEMO-019' : 'P-DEMO-020';
+  const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 19' : 'מטופל/ת 20';
   await loginViaApi(page, PHYSIO);
   await page.goto('/patients');
-  await page.getByLabel('חיפוש').fill(internalId);
-  const row = page.getByRole('listitem').filter({ hasText: internalId });
-  const chairCode = (await row.getByRole('link', { name: /כיסא WC-/ }).textContent())!.replace('כיסא', '').trim();
+  await page.getByLabel('חיפוש').fill(firstName);
+  const row = page.getByRole('listitem').filter({ hasText: `הדגמה ${firstName}` });
+  const chairLink = row.getByRole('link', { name: /^כיסא / });
+  await expect(chairLink).toHaveText(/^.+ · \d+X\d+$/);
+  const chairCode = /\((WC-\d{6})\)/.exec((await chairLink.getAttribute('aria-label'))!)![1]!;
 
   await row.getByRole('button', { name: /עריכת/ }).click();
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
@@ -41,32 +54,45 @@ test('moving a patient to another department moves their chair with them', async
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();
 
-  // The chair page: now in ענבר, and the move is in its history.
-  await row.getByRole('link', { name: /כיסא WC-/ }).click();
+  await chairLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/– (ענבר|בתיקון)/);
-  await expect(page.getByText('מחלקת ענבר', { exact: true })).toBeVisible();
+  // In the location section (and again under the current assignment).
+  await expect(page.getByText('מחלקת ענבר', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
 });
 
 test('the chair list finds a chair by the patient name', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
-  await page.getByLabel('חיפוש', { exact: true }).fill('P-DEMO-001');
-  const results = page.getByRole('link', { name: /WC-\d{6} – הדגמה מטופל\/ת 01/ }).filter({ visible: true });
-  await expect(results).toHaveCount(1);
+  await page.getByLabel('חיפוש', { exact: true }).fill('מטופל/ת 01');
+  await expect(page.getByRole('link', { name: /WC-\d{6} – הדגמה מטופל\/ת 01/ }).filter({ visible: true })).toHaveCount(1);
 });
 
-test('places: 10 departments and the storage rooms; a physiotherapist adds a storage room', async ({ page }, testInfo) => {
+test('places as cards: floor, patients, chairs per model; adding a storage room with a floor', async ({ page }, testInfo) => {
   const name = `מחסן בדיקה ${testInfo.project.name}`;
   await loginViaApi(page, PHYSIO);
   await page.goto('/locations');
   const departments = page.getByRole('region', { name: 'מחלקות' });
-  await expect(departments.getByRole('listitem')).toHaveCount(10);
+  await expect(departments.getByRole('heading', { level: 3 })).toHaveCount(10);
+  const odem = departments.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'אודם', exact: true }) });
+  await expect(odem).toContainText('קומה לא הוזנה');
+  await expect(odem).toContainText(/\d+ מטופלים/);
+  await expect(odem).not.toContainText('פעילים');
+  // A model row opens the chair list filtered to this department and model.
+  const modelRow = odem.getByRole('list', { name: 'לפי דגם' }).getByRole('link').first();
+  const modelName = (await modelRow.locator('span').first().textContent())!.trim();
+  await modelRow.click();
+  await expect(page.getByRole('button', { name: `הסרת סינון: דגם: ${modelName}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'הסרת סינון: מיקום: אודם' })).toBeVisible();
+
+  await page.goto('/locations');
   await page.getByRole('button', { name: 'הוספת מחסן' }).click();
   const dialog = page.getByRole('dialog', { name: 'הוספת מחסן' });
   await dialog.getByLabel('שם המחסן').fill(name);
+  await dialog.getByLabel('קומה').fill('מינוס 1');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByRole('region', { name: 'מחסנים' }).getByText(name)).toBeVisible();
+  const card = page.getByRole('region', { name: 'מחסנים' }).getByRole('listitem').filter({ hasText: name });
+  await expect(card).toContainText('קומה מינוס 1');
 });
 
 test('management: patients and places are view-only (greyed out with the reason)', async ({ page }) => {
@@ -77,4 +103,23 @@ test('management: patients and places are view-only (greyed out with the reason)
   await page.goto('/locations');
   await expect(page.getByRole('button', { name: 'הוספת מחלקה' })).toHaveCount(0);
   await expect(page.getByText('להנהלה הרשאת צפייה בלבד.')).toBeVisible();
+});
+
+test('dashboard: per-model chart with legend and table view; "כיסאות של מטופלים שעזבו" card', async ({ page }) => {
+  await loginViaApi(page, BOARD);
+  await page.goto('/');
+  const chart = page.getByRole('region', { name: 'כיסאות לפי מחלקה' });
+  await expect(chart.getByRole('list', { name: 'מקרא דגמים' }).getByRole('listitem').first()).toBeVisible();
+  await chart.getByRole('button', { name: 'הצגה כטבלה' }).click();
+  await expect(chart.getByRole('table')).toBeVisible();
+  await expect(chart.getByRole('rowheader', { name: 'אודם' })).toBeVisible();
+
+  const card = page.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ });
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page.getByRole('button', { name: 'הסרת סינון: כיסאות של מטופלים שעזבו' })).toBeVisible();
+
+  // Nothing scrolls sideways with the larger text.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 });

@@ -143,17 +143,17 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
   return prisma.$transaction(async (tx) => {
     const patientIds = new Map<string, string>();
     for (const p of demo.patients) {
-      const row = await tx.patient.upsert({
-        where: { internalId: p.internalId },
-        update: {},
-        create: {
-          internalId: p.internalId,
-          firstName: p.firstName,
-          lastName: p.lastName,
-          departmentId: required(departmentIds, p.departmentId),
-          active: p.active,
-        },
-      });
+      // Demo names are unique, so an existing patient with the same name is reused.
+      const row =
+        (await tx.patient.findFirst({ where: { firstName: p.firstName, lastName: p.lastName } })) ??
+        (await tx.patient.create({
+          data: {
+            firstName: p.firstName,
+            lastName: p.lastName,
+            departmentId: required(departmentIds, p.departmentId),
+            active: p.active,
+          },
+        }));
       patientIds.set(p.id, row.id);
     }
 

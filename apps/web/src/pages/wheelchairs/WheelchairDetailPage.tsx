@@ -1,4 +1,4 @@
-import { ageInYears, formatSeatSize } from '@galgalook/shared';
+import { ageInYears, formatPlaceWithFloor, formatSeatSize } from '@galgalook/shared';
 import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -214,7 +214,8 @@ export function WheelchairDetailPage() {
             ) : location ? (
               <>
                 <p className="text-xl font-bold text-navy-950">
-                  {location.type === 'department' ? `מחלקת ${location.name}` : location.name}
+                  {location.type === 'department' ? 'מחלקת ' : ''}
+                  {formatPlaceWithFloor(location)}
                 </p>
                 <p className="mt-2 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">
                   {currentAssignment
@@ -232,7 +233,7 @@ export function WheelchairDetailPage() {
               <>
                 <p className="text-xl font-bold text-navy-950">{currentAssignment.patientDisplayName}</p>
                 <p className="text-sm text-navy-600">
-                  <span className="ltr-nums">{currentAssignment.patientInternalId}</span> · {currentAssignment.patientDepartmentName}
+                  מחלקת {currentAssignment.patientDepartmentName}
                 </p>
                 <p className="mt-2 text-sm text-navy-700">
                   משויך מתאריך <span className="ltr-nums">{formatDate(currentAssignment.startedAt)}</span>

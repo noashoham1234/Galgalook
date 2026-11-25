@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  DUPLICATE_PATIENT_NAME,
   formatPatientName,
   patientFormSchema,
   type PatientFormInput,
@@ -7,7 +8,7 @@ import {
   type PatientListItem,
   type PatientQuery,
 } from '@galgalook/shared';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
@@ -22,13 +23,15 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 
-const FORM_FIELDS = ['internalId', 'firstName', 'lastName', 'departmentId', 'active'] as const;
+const FORM_FIELDS = ['firstName', 'lastName', 'departmentId', 'active'] as const;
 
 function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; onClose: () => void }) {
   const catalogs = useCatalogs();
   const save = useSavePatient();
   const toast = useToast();
   const [formError, setFormError] = useState<string | null>(null);
+  /** The "same name" warning from the server; the user may continue anyway. */
+  const [sameNameWarning, setSameNameWarning] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -38,18 +41,18 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
   } = useForm<PatientFormInput, unknown, PatientFormValues>({
     resolver: zodResolver(patientFormSchema),
     defaultValues: patient
-      ? { internalId: patient.internalId, firstName: patient.firstName, lastName: patient.lastName, departmentId: patient.departmentId, active: patient.active }
-      : { internalId: '', firstName: '', lastName: '', departmentId: '', active: true },
+      ? { firstName: patient.firstName, lastName: patient.lastName, departmentId: patient.departmentId, active: patient.active }
+      : { firstName: '', lastName: '', departmentId: '', active: true },
   });
   const departmentId = watch('departmentId');
   const departments = catalogs.data?.departments ?? [];
   const newDepartment = departments.find((d) => d.id === departmentId);
   const moving = Boolean(patient && departmentId && departmentId !== patient.departmentId);
 
-  const onSubmit = handleSubmit(async (values) => {
+  const submit = async (values: PatientFormValues, allowDuplicateName: boolean) => {
     setFormError(null);
     try {
-      const saved = await save.mutateAsync({ id: patient?.id, values });
+      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, allowDuplicateName } });
       if (moving && patient?.currentChair) {
         toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
       } else {
@@ -58,11 +61,14 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
       onClose();
     } catch (error) {
       if (!(error instanceof ApiError)) return setFormError('השמירה נכשלה. נסו שוב.');
+      if (error.code === DUPLICATE_PATIENT_NAME) return setSameNameWarning(error.message);
       const matched = error.fieldErrors.filter((e) => (FORM_FIELDS as readonly string[]).includes(e.path));
       for (const e of matched) setError(e.path as (typeof FORM_FIELDS)[number], { message: e.message });
       if (matched.length === 0) setFormError(error.message);
     }
-  });
+  };
+  const onSubmit = handleSubmit((values) => submit(values, false));
+  const continueAnyway = handleSubmit((values) => submit(values, true));
 
   return (
     <Modal open onClose={onClose} title={patient ? `עריכת ${patient.displayName}` : 'הוספת מטופל/ת'}>
@@ -74,15 +80,22 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="שם משפחה" required error={errors.lastName?.message}>
-            {(p) => <input {...p} {...register('lastName')} className={inputClass} autoComplete="off" data-autofocus />}
+            {(p) => (
+              <input
+                {...p}
+                {...register('lastName', { onChange: () => setSameNameWarning(null) })}
+                className={inputClass}
+                autoComplete="off"
+                data-autofocus
+              />
+            )}
           </Field>
           <Field label="שם פרטי" required error={errors.firstName?.message}>
-            {(p) => <input {...p} {...register('firstName')} className={inputClass} autoComplete="off" />}
+            {(p) => (
+              <input {...p} {...register('firstName', { onChange: () => setSameNameWarning(null) })} className={inputClass} autoComplete="off" />
+            )}
           </Field>
         </div>
-        <Field label="מזהה פנימי" required hint="המזהה של המטופל/ת במוסד (לא מספר זהות)." error={errors.internalId?.message}>
-          {(p) => <input {...p} {...register('internalId')} className={`${inputClass} text-right`} dir="rtl" autoComplete="off" />}
-        </Field>
         <Field label="מחלקה" required error={errors.departmentId?.message}>
           {(p) => (
             <select {...p} {...register('departmentId')} className={inputClass}>
@@ -104,13 +117,25 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
         ) : null}
         <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
           <input type="checkbox" {...register('active')} className="size-5 accent-teal-700" />
-          מטופל/ת פעיל/ה
+          נמצא/ת במוסד
         </label>
+        {sameNameWarning ? (
+          <div role="alert" className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <div className="space-y-2">
+              <p>{sameNameWarning}</p>
+              <p className="text-sm">אם זה/זו מטופל/ת אחר/ת עם אותו שם, אפשר להמשיך.</p>
+              <button type="button" className={buttonClass('secondary')} onClick={() => void continueAnyway()} disabled={isSubmitting}>
+                להמשיך בכל זאת
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="flex flex-wrap justify-end gap-2 pt-2">
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
-          <button type="submit" className={buttonClass('primary')} disabled={isSubmitting}>
+          <button type="submit" className={buttonClass('primary')} disabled={isSubmitting || Boolean(sameNameWarning)}>
             {isSubmitting ? 'שומרים…' : 'שמירה'}
           </button>
         </div>
@@ -131,7 +156,7 @@ export function PatientsPage() {
     <>
       <PageHeader
         title="מטופלים"
-        description="רשומות מינימליות: שם, מזהה פנימי ומחלקה. בלי מידע רפואי."
+        description="רשומות מינימליות: שם ומחלקה. בלי מידע רפואי."
         actions={
           <span className="inline-flex flex-col items-start gap-1">
             <button type="button" className={buttonClass('primary')} disabled={!canEdit} onClick={() => setEditing('new')}>
@@ -159,7 +184,7 @@ export function PatientsPage() {
               id="patient-search"
               type="search"
               className={`${inputClass} ps-10`}
-              placeholder="שם משפחה, שם פרטי או מזהה פנימי"
+              placeholder="שם משפחה או שם פרטי"
               value={filters.q ?? ''}
               onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value || undefined }))}
             />
@@ -183,21 +208,15 @@ export function PatientsPage() {
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5 sm:w-40">
-          <label htmlFor="patient-status" className="font-medium text-navy-900">
-            סטטוס
-          </label>
-          <select
-            id="patient-status"
-            className={inputClass}
-            value={filters.status}
-            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as PatientQuery['status'] }))}
-          >
-            <option value="active">פעילים</option>
-            <option value="inactive">לא פעילים</option>
-            <option value="all">הכול</option>
-          </select>
-        </div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium text-navy-900 sm:pb-0.5">
+          <input
+            type="checkbox"
+            className="size-5 accent-teal-700"
+            checked={filters.status === 'all'}
+            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.checked ? 'all' : 'active' }))}
+          />
+          הצגת מטופלים שעזבו
+        </label>
       </div>
 
       <section className={cardClass} aria-label="רשימת מטופלים" aria-busy={patients.isFetching}>
@@ -212,20 +231,24 @@ export function PatientsPage() {
             {patients.data.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-4 py-4">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-lg font-semibold text-navy-950">{formatPatientName(p)}</p>
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-navy-700">
-                    <span>
-                      <span className="text-navy-500">מזהה: </span>
-                      <span dir="auto">{p.internalId}</span>
-                    </span>
-                    <span aria-hidden="true">·</span>
+                  <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-navy-950">
+                    {formatPatientName(p)}
+                    {p.active ? null : (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 ring-inset">
+                        עזב/ה את המוסד
+                      </span>
+                    )}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-navy-700">
                     <span>מחלקת {p.departmentName}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{p.active ? 'פעיל/ה' : 'לא פעיל/ה'}</span>
-                    <span aria-hidden="true">·</span>
                     {p.currentChair ? (
-                      <Link to={`/wheelchairs/${p.currentChair.id}`} className="font-medium text-navy-900 underline underline-offset-2 hover:text-teal-700">
-                        כיסא <span className="ltr-nums">{p.currentChair.assetCode}</span>
+                      <Link
+                        to={`/wheelchairs/${p.currentChair.id}`}
+                        className="font-medium text-navy-900 underline underline-offset-2 hover:text-teal-700"
+                        aria-label={`כיסא ${p.currentChair.modelName}, מידה ${p.currentChair.seatSizeLabel} (${p.currentChair.assetCode})`}
+                      >
+                        {p.currentChair.modelName} · <span className="ltr-nums">{p.currentChair.seatSizeLabel}</span>
                       </Link>
                     ) : (
                       <span className="text-navy-500">ללא כיסא</span>

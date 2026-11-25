@@ -86,6 +86,8 @@ export interface Location {
   type: LocationType;
   /** Set for department locations (each department has exactly one); null for storage rooms. */
   departmentId: string | null;
+  /** Optional, e.g. "2", "קרקע", "מינוס 1". */
+  floor: string | null;
   active: boolean;
 }
 
@@ -93,8 +95,6 @@ export interface Location {
 
 export interface Patient {
   id: string;
-  /** Internal institution identifier. Never a national ID number. */
-  internalId: string;
   firstName: string;
   /** Displayed first: "שם משפחה שם פרטי" (formatPatientName). */
   lastName: string;
@@ -184,6 +184,8 @@ export interface WheelchairQuery {
    * A storage location -> unassigned (non-retired) chairs kept there.
    */
   locationId?: string;
+  /** Only chairs still assigned to a patient who left the institution ("עזב/ה את המוסד"). */
+  patientLeft?: boolean;
   sortBy?: WheelchairSortField;
   sortDir?: 'asc' | 'desc';
   page?: number;

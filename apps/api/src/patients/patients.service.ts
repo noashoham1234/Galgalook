@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  DUPLICATE_PATIENT_NAME,
+  duplicatePatientNameMessage,
   formatAssetCode,
   formatPatientName,
+  formatSeatSize,
   PATIENT_MOVE_REASON,
   patientFormSchema,
   type PatientDetail,
@@ -18,20 +21,19 @@ type Tx = Prisma.TransactionClient;
 
 export const PATIENT_MESSAGES = {
   notFound: 'המטופל/ת לא נמצא/ה.',
-  internalIdTaken: 'המזהה הפנימי כבר קיים אצל מטופל/ת אחר/ת.',
   departmentMissing: 'יש לבחור מחלקה פעילה מהרשימה.',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | undefined): v is string => !!v && UUID.test(v);
-const fieldError = (status: 400 | 409, path: string, message: string) => {
-  const body = { statusCode: status, message, errors: [{ path, message }] };
-  return status === 400 ? new BadRequestException(body) : new ConflictException(body);
-};
+const NO_MATCH = '00000000-0000-0000-0000-000000000000';
 
 const patientInclude = {
   department: true,
-  assignments: { where: { endedAt: null }, include: { wheelchair: { select: { id: true, assetNumber: true } } } },
+  assignments: {
+    where: { endedAt: null },
+    include: { wheelchair: { select: { id: true, assetNumber: true, model: { select: { name: true } }, seatSize: true } } },
+  },
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
@@ -39,30 +41,30 @@ function toListItem(p: PatientRow): PatientListItem {
   const chair = p.assignments[0]?.wheelchair;
   return {
     id: p.id,
-    internalId: p.internalId,
     firstName: p.firstName,
     lastName: p.lastName,
     displayName: formatPatientName(p),
     departmentId: p.departmentId,
     departmentName: p.department.name,
     active: p.active,
-    currentChair: chair ? { id: chair.id, assetCode: formatAssetCode(chair.assetNumber) } : null,
+    currentChair: chair
+      ? { id: chair.id, assetCode: formatAssetCode(chair.assetNumber), modelName: chair.model.name, seatSizeLabel: formatSeatSize(chair.seatSize) }
+      : null,
   };
 }
 
-/** Each typed word must match the first name, last name or internal ID ("כהן דנה" finds Dana Cohen). */
+/** Each typed word must match the first or the last name ("כהן דנה" finds Dana Cohen). */
 export function patientSearchWhere(q: string): Prisma.PatientWhereInput {
   const words = q.trim().split(/\s+/).filter(Boolean);
   return {
     AND: words.map((w) => ({
-      OR: [
-        { firstName: { contains: w, mode: 'insensitive' as const } },
-        { lastName: { contains: w, mode: 'insensitive' as const } },
-        { internalId: { contains: w, mode: 'insensitive' as const } },
-      ],
+      OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }],
     })),
   };
 }
+
+type Snapshot = { firstName: string; lastName: string; departmentId: string; active: boolean };
+const snapshot = (v: Snapshot): Snapshot => ({ firstName: v.firstName, lastName: v.lastName, departmentId: v.departmentId, active: v.active });
 
 @Injectable()
 export class PatientsService {
@@ -73,11 +75,11 @@ export class PatientsService {
     const rows = await this.prisma.patient.findMany({
       where: {
         ...(query.q?.trim() ? patientSearchWhere(query.q) : {}),
-        ...(query.departmentId ? { departmentId: isUuid(query.departmentId) ? query.departmentId : '00000000-0000-0000-0000-000000000000' } : {}),
+        ...(query.departmentId ? { departmentId: isUuid(query.departmentId) ? query.departmentId : NO_MATCH } : {}),
         ...(status === 'all' ? {} : { active: status === 'active' }),
       },
       include: patientInclude,
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { createdAt: 'asc' }],
     });
     return rows.map(toListItem);
   }
@@ -108,24 +110,43 @@ export class PatientsService {
   }
 
   private async assertDepartment(tx: Tx, departmentId: string) {
-    const department = isUuid(departmentId) ? await tx.department.findUnique({ where: { id: departmentId }, include: { location: true } }) : null;
+    const department = isUuid(departmentId)
+      ? await tx.department.findUnique({ where: { id: departmentId }, include: { location: true } })
+      : null;
     if (!department || !department.active || !department.location) {
-      throw fieldError(400, 'departmentId', PATIENT_MESSAGES.departmentMissing);
+      const message = PATIENT_MESSAGES.departmentMissing;
+      throw new BadRequestException({ statusCode: 400, message, errors: [{ path: 'departmentId', message }] });
     }
     return department;
   }
 
-  private async assertInternalIdFree(tx: Tx, internalId: string, exceptId?: string) {
-    const other = await tx.patient.findUnique({ where: { internalId } });
-    if (other && other.id !== exceptId) throw fieldError(409, 'internalId', PATIENT_MESSAGES.internalIdTaken);
+  /**
+   * Same first + last name as another patient who is in the institution: a
+   * warning (409, code DUPLICATE_PATIENT_NAME) unless the user chose to continue.
+   */
+  private async warnSameName(tx: Tx, values: PatientFormValues, exceptId?: string) {
+    if (values.allowDuplicateName || !values.active) return;
+    const same = await tx.patient.findMany({
+      where: {
+        active: true,
+        firstName: { equals: values.firstName, mode: 'insensitive' },
+        lastName: { equals: values.lastName, mode: 'insensitive' },
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      include: { department: true },
+    });
+    if (same.length > 0) {
+      const departments = [...new Set(same.map((p) => p.department.name))];
+      throw new ConflictException({ statusCode: 409, code: DUPLICATE_PATIENT_NAME, message: duplicatePatientNameMessage(departments) });
+    }
   }
 
   async create(actorId: string, raw: unknown): Promise<PatientListItem> {
     const values = new ZodValidationPipe(patientFormSchema).transform(raw);
     const id = await this.prisma.$transaction(async (tx) => {
       await this.assertDepartment(tx, values.departmentId);
-      await this.assertInternalIdFree(tx, values.internalId);
-      const created = await tx.patient.create({ data: values });
+      await this.warnSameName(tx, values);
+      const created = await tx.patient.create({ data: snapshot(values) });
       await writeAudit(tx, { actorId, action: 'patient.created', entityType: 'patient', entityId: created.id, after: snapshot(values) });
       return created.id;
     });
@@ -141,16 +162,18 @@ export class PatientsService {
     const values = new ZodValidationPipe(patientFormSchema).transform(raw);
     await this.prisma.$transaction(async (tx) => {
       const current = await this.findOrThrow(tx, id);
-      await this.assertInternalIdFree(tx, values.internalId, id);
       const moved = values.departmentId !== current.departmentId;
       const target = moved ? await this.assertDepartment(tx, values.departmentId) : null;
+      const renamed = values.firstName !== current.firstName || values.lastName !== current.lastName;
+      const returning = values.active && !current.active;
+      if (renamed || returning) await this.warnSameName(tx, values, id);
 
       const before = snapshot(current);
       const after = snapshot(values);
-      const changed = (Object.keys(after) as Array<keyof typeof after>).filter((k) => before[k] !== after[k]);
+      const changed = (Object.keys(after) as Array<keyof Snapshot>).filter((k) => before[k] !== after[k]);
       if (changed.length === 0) return;
 
-      await tx.patient.update({ where: { id }, data: values });
+      await tx.patient.update({ where: { id }, data: after });
       await writeAudit(tx, {
         actorId,
         action: 'patient.updated',
@@ -185,8 +208,4 @@ export class PatientsService {
     });
     return toListItem(await this.findOrThrow(this.prisma, id));
   }
-}
-
-function snapshot(v: Pick<PatientFormValues, 'internalId' | 'firstName' | 'lastName' | 'departmentId' | 'active'>) {
-  return { internalId: v.internalId, firstName: v.firstName, lastName: v.lastName, departmentId: v.departmentId, active: v.active };
 }

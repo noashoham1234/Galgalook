@@ -155,6 +155,10 @@ export class WheelchairsService {
         and.push({ lifecycle: 'active', storageLocationId: location.id, assignments: { none: { endedAt: null } } });
       }
     }
+    if (query.patientLeft) {
+      // Still assigned to a patient who left the institution: to bring back to storage.
+      and.push({ assignments: { some: { endedAt: null, patient: { active: false } } } });
+    }
     return { where: and.length ? { AND: and } : {}, exactNumber: codeNumber };
   }
 
@@ -348,7 +352,7 @@ export class WheelchairsService {
   // ---------- Dashboard ----------
 
   async dashboard(): Promise<DashboardSummary> {
-    const [chairs, locations, events] = await Promise.all([
+    const [chairs, locations, events, models] = await Promise.all([
       this.prisma.wheelchair.findMany({ include: chairInclude }),
       this.prisma.location.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.locationEvent.findMany({
@@ -357,23 +361,36 @@ export class WheelchairsService {
         orderBy: [{ at: 'desc' }, { createdAt: 'desc' }],
         take: 6,
       }),
+      this.prisma.wheelchairModel.findMany({ orderBy: { sortOrder: 'asc' } }),
     ]);
     const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
     let inRepairAssigned = 0;
+    let leftPatientChairs = 0;
     const perLocation = new Map<string, number>();
+    const perLocationModel = new Map<string, Record<string, number>>();
     for (const chair of chairs) {
       const status = chairStatus(chair);
       byStatus[status]++;
       if (status === 'in_repair' && chair.assignments.length > 0) inRepairAssigned++;
+      if (chair.assignments[0] && !chair.assignments[0].patient.active) leftPatientChairs++;
       const location = chairLocation(chair);
-      if (location) perLocation.set(location.id, (perLocation.get(location.id) ?? 0) + 1);
+      if (location) {
+        perLocation.set(location.id, (perLocation.get(location.id) ?? 0) + 1);
+        const byModel = perLocationModel.get(location.id) ?? {};
+        byModel[chair.modelId] = (byModel[chair.modelId] ?? 0) + 1;
+        perLocationModel.set(location.id, byModel);
+      }
     }
     const countsFor = (type: 'department' | 'storage') =>
-      locations.filter((l) => l.type === type).map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0 }));
+      locations
+        .filter((l) => l.type === type)
+        .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
     return {
       totalOperational: OPERATIONAL_STATUSES.reduce((sum, s) => sum + byStatus[s], 0),
       byStatus,
       inRepairAssigned,
+      leftPatientChairs,
+      models: models.map((m) => ({ id: m.id, name: m.name })),
       byDepartment: countsFor('department'),
       byStorage: countsFor('storage'),
       recentMoves: events.map(toEventView),

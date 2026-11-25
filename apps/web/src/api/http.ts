@@ -11,12 +11,15 @@ export interface FieldError {
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: FieldError[];
+  /** A machine-readable reason, e.g. DUPLICATE_PATIENT_NAME (a warning the user may override). */
+  readonly code: string | undefined;
 
-  constructor(status: number, message: string, fieldErrors: FieldError[] = []) {
+  constructor(status: number, message: string, fieldErrors: FieldError[] = [], code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
 }
 
@@ -57,14 +60,14 @@ export async function rawRequest<T>(path: string, options: RawRequestOptions = {
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const body = (data ?? {}) as { message?: unknown; errors?: unknown };
+    const body = (data ?? {}) as { message?: unknown; errors?: unknown; code?: unknown };
     if (UNAVAILABLE_STATUSES.has(response.status)) {
       // Treated like "no connection" (status 0): the user stays logged in and can retry.
       throw new ApiError(0, NETWORK_ERROR_MESSAGE);
     }
     const message = typeof body.message === 'string' ? body.message : GENERIC_ERROR_MESSAGE;
     const errors = Array.isArray(body.errors) ? (body.errors as FieldError[]) : [];
-    throw new ApiError(response.status, message, errors);
+    throw new ApiError(response.status, message, errors, typeof body.code === 'string' ? body.code : undefined);
   }
   return data as T;
 }

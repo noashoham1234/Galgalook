@@ -169,3 +169,13 @@ test('retire is for the physio manager only, and never for an assigned chair', a
   await expect(retire).toBeDisabled();
   await expect(page.getByText('אי אפשר להוציא משימוש כיסא שמשויך למטופל/ת. יש להחזיר אותו קודם למחסן.', { exact: true })).toBeVisible();
 });
+
+test('no screen scrolls sideways (larger text, phone and desktop)', async ({ page }) => {
+  for (const path of ['/', '/wheelchairs', '/patients', '/locations', '/admin/users']) {
+    await page.goto(path);
+    await page.locator('h1').first().waitFor();
+    await page.waitForLoadState('networkidle');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBeLessThanOrEqual(1);
+  }
+});

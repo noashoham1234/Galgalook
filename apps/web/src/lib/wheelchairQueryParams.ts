@@ -12,6 +12,7 @@ export function countActiveFilters(query: WheelchairQuery): number {
   if (query.modelId) count++;
   if (query.seatSizeIds?.length) count++;
   if (query.locationId) count++;
+  if (query.patientLeft) count++;
   return count;
 }
 
@@ -27,4 +28,5 @@ export const CLEAR_ALL_FILTERS: Partial<WheelchairQuery> = {
   modelId: undefined,
   seatSizeIds: undefined,
   locationId: undefined,
+  patientLeft: undefined,
 };

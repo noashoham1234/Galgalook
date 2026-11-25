@@ -38,6 +38,7 @@ export function parseWheelchairQuery(params: URLSearchParams): WheelchairQuery {
   if (sizes.length) query.seatSizeIds = sizes;
   const location = params.get('location');
   if (location) query.locationId = location;
+  if (params.get('left') === '1') query.patientLeft = true;
 
   const sort = params.get('sort');
   if (sort && (WHEELCHAIR_SORT_FIELDS as readonly string[]).includes(sort)) {
@@ -60,6 +61,7 @@ export function toWheelchairSearchParams(query: WheelchairQuery): URLSearchParam
   if (query.modelId) params.set('model', query.modelId);
   for (const s of query.seatSizeIds ?? []) params.append('size', s);
   if (query.locationId) params.set('location', query.locationId);
+  if (query.patientLeft) params.set('left', '1');
   if (query.sortBy && query.sortBy !== 'assetCode') params.set('sort', query.sortBy);
   if (query.sortDir === 'desc') params.set('dir', 'desc');
   if (query.page && query.page > 1) params.set('page', String(query.page));

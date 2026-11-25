@@ -61,7 +61,7 @@ export class PlacesController {
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(createPlaceSchema)) body: z.output<typeof createPlaceSchema>,
   ): Promise<PlacesOverview> {
-    return this.places.createDepartment(auth.userId, body.name);
+    return this.places.createDepartment(auth.userId, body.name, body.floor ?? null);
   }
 
   @RequirePermission('catalogs.edit')
@@ -80,7 +80,7 @@ export class PlacesController {
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(createPlaceSchema)) body: z.output<typeof createPlaceSchema>,
   ): Promise<PlacesOverview> {
-    return this.places.createStorage(auth.userId, body.name);
+    return this.places.createStorage(auth.userId, body.name, body.floor ?? null);
   }
 
   @RequirePermission('catalogs.edit')

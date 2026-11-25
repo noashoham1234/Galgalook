@@ -79,7 +79,6 @@ export interface WheelchairDetail {
 export interface AssignmentView {
   id: string;
   patientDisplayName: string;
-  patientInternalId: string;
   patientDepartmentName: string;
   startedAt: string;
   endedAt: string | null;
@@ -101,6 +100,8 @@ export interface LocationCount {
   locationId: string;
   name: string;
   chairs: number;
+  /** The same chairs per model id (models without chairs are omitted). */
+  byModel: Record<string, number>;
 }
 
 export interface DashboardSummary {
@@ -110,6 +111,10 @@ export interface DashboardSummary {
   byStatus: Record<WheelchairStatus, number>;
   /** How many of the in_repair chairs are still assigned to a patient. */
   inRepairAssigned: number;
+  /** Chairs still assigned to a patient who left the institution (to bring back to storage). */
+  leftPatientChairs: number;
+  /** Models in catalog order – the fixed color order of the per-model chart. */
+  models: Array<{ id: string; name: string }>;
   /** Per department: chairs assigned to its patients (including those in repair). */
   byDepartment: LocationCount[];
   /** Per storage room: unassigned, non-retired chairs kept there (including those in repair). */

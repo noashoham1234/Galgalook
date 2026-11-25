@@ -24,6 +24,11 @@
     background-color: var(--color-surface);
     color: var(--color-navy-950);
     -webkit-text-size-adjust: 100%;
+    /* Larger base text for every screen (desktop and phone): many staff read on a
+       phone while working. All Tailwind sizes are in rem, so headings, buttons,
+       tags and spacing grow with it (16px → 18px). A user's own browser text-size
+       setting still applies on top (percent, not px). */
+    font-size: 112.5%;
   }
 
   body {

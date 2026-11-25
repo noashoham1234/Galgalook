@@ -1,7 +1,6 @@
 import { OPERATIONAL_STATUSES, WHEELCHAIR_STATUSES, type WheelchairStatus } from '@galgalook/shared';
 import { ArrowLeftRight, Plus, Warehouse } from 'lucide-react';
 import { Link } from 'react-router';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useDashboard } from '../api/hooks.ts';
 import { GuardedLink } from '../auth/permissions.tsx';
 import type { LocationCount } from '../api/types.ts';
@@ -11,6 +10,7 @@ import { ErrorState, LoadingState } from '../components/States.tsx';
 import { buttonClass, cardClass } from '../components/ui.ts';
 import { statusLabels } from '../i18n/he.ts';
 import { formatRelative } from '../lib/format.ts';
+import { DepartmentModelChart } from './dashboard/DepartmentModelChart.tsx';
 
 const statusCardStyle: Record<WheelchairStatus, string> = {
   available: 'border-s-teal-600',
@@ -49,50 +49,6 @@ function StatCard({
     </Link>
   ) : (
     <div className={className}>{body}</div>
-  );
-}
-
-const BAR_COLOR = '#1b3354'; // navy-900
-
-function DepartmentChart({ data }: { data: LocationCount[] }) {
-  return (
-    <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="dept-chart-title">
-      <h2 id="dept-chart-title" className="text-lg font-bold text-navy-950">
-        כיסאות לפי מחלקה
-      </h2>
-      <p className="mt-1 text-sm text-navy-600">
-        מספר הכיסאות המשויכים למטופלי כל מחלקה, כולל כיסאות משויכים שנמצאים בתיקון.
-      </p>
-      <div className="mt-4 h-72" aria-hidden="true">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e1e8f1" vertical={false} />
-            <XAxis dataKey="name" reversed tick={{ fontSize: 12, fill: '#2f4667' }} interval={0} />
-            <YAxis orientation="right" allowDecimals={false} tick={{ fontSize: 12, fill: '#2f4667' }} width={32} />
-            <Tooltip cursor={{ fill: '#f2f5f9' }} />
-            <Bar dataKey="chairs" name="כיסאות" fill={BAR_COLOR} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      {/* Accessible equivalent of the chart */}
-      <table className="sr-only">
-        <caption>כיסאות לפי מחלקה</caption>
-        <thead>
-          <tr>
-            <th scope="col">מחלקה</th>
-            <th scope="col">כיסאות</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.locationId}>
-              <th scope="row">{d.name}</th>
-              <td>{d.chairs}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
   );
 }
 
@@ -146,7 +102,7 @@ export function DashboardPage() {
         <ErrorState onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-6">
-          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <StatCard
               label="סה״כ כיסאות תקינים"
               hint="זמינים + משויכים"
@@ -171,11 +127,20 @@ export function DashboardPage() {
                 to={`/wheelchairs?status=${status}`}
               />
             ))}
+            {/* Chairs still assigned to patients who left: a reminder to bring them back to storage. */}
+            <StatCard
+              label="כיסאות של מטופלים שעזבו"
+              hint={data.leftPatientChairs > 0 ? 'יש להחזיר אותם למחסן' : 'אין כיסאות להחזרה'}
+              value={data.leftPatientChairs}
+              accent="border-s-rose-500"
+              to="/wheelchairs?left=1"
+              wide
+            />
           </section>
 
-          <div className="grid gap-6 xl:grid-cols-3">
-            <div className="xl:col-span-2">
-              <DepartmentChart data={data.byDepartment} />
+          <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
+            <div className="min-w-0 xl:col-span-2">
+              <DepartmentModelChart data={data.byDepartment} models={data.models} />
             </div>
 
             <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="recent-moves-title">

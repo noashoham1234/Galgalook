@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
 /**
- * Patients: minimal records (no medical details). The name is stored as two
- * fields and always displayed as "שם משפחה שם פרטי" (last name, then first name).
+ * Patients: minimal records (no medical details). Identified by their UUID only –
+ * the institution has no internal patient ID. The name is stored as two fields
+ * and always displayed as "שם משפחה שם פרטי" (last name, then first name).
+ * `active` means "נמצא/ת במוסד" (still in the institution); a patient who left
+ * is shown with the tag "עזב/ה את המוסד".
  */
 
 export interface PatientName {
@@ -23,32 +26,40 @@ const nameField = (label: string) =>
     .max(60, { error: `${label} יכול להכיל עד 60 תווים` });
 
 export const patientFormSchema = z.object({
-  internalId: z
-    .string({ error: 'יש להזין מזהה פנימי' })
-    .trim()
-    .min(1, { error: 'יש להזין מזהה פנימי' })
-    .max(40, { error: 'המזהה הפנימי יכול להכיל עד 40 תווים' }),
   firstName: nameField('שם פרטי'),
   lastName: nameField('שם משפחה'),
   departmentId: z.string({ error: 'יש לבחור מחלקה' }).min(1, { error: 'יש לבחור מחלקה' }),
+  /** "נמצא/ת במוסד" (checked by default). */
   active: z.boolean(),
+  /**
+   * Same first and last name as a patient who is in the institution: the server
+   * answers with a warning first; the user may continue by sending true.
+   */
+  allowDuplicateName: z.boolean().optional(),
 });
 export type PatientFormInput = z.input<typeof patientFormSchema>;
 export type PatientFormValues = z.output<typeof patientFormSchema>;
 
+/** Error code (409) of the "same name" warning; `message` names the department(s). */
+export const DUPLICATE_PATIENT_NAME = 'duplicate_patient_name';
+
+export function duplicatePatientNameMessage(departmentNames: string[]): string {
+  return `קיים/ת כבר מטופל/ת בשם הזה במחלקה ${departmentNames.join(', ')}.`;
+}
+
 /** One row in the patients list. */
 export interface PatientListItem {
   id: string;
-  internalId: string;
   firstName: string;
   lastName: string;
   /** "שם משפחה שם פרטי" */
   displayName: string;
   departmentId: string;
   departmentName: string;
+  /** In the institution ("נמצא/ת במוסד"); false = "עזב/ה את המוסד". */
   active: boolean;
   /** The chair assigned to the patient now (also while in repair). */
-  currentChair: { id: string; assetCode: string } | null;
+  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string } | null;
 }
 
 /** A patient with their chair history (newest first). */
@@ -57,9 +68,10 @@ export interface PatientDetail extends PatientListItem {
 }
 
 export interface PatientQuery {
-  /** Name (first or last) or internal ID. */
+  /** First or last name (each word matches either). */
   q?: string;
   departmentId?: string;
+  /** Default: only patients in the institution. 'all' adds those who left. */
   status?: 'active' | 'inactive' | 'all';
 }
 

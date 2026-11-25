@@ -67,6 +67,8 @@ model Location {
   type         LocationType
   departmentId String?         @unique @map("department_id") @db.Uuid
   department   Department?     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  /// Optional free text ("2", "קרקע", "מינוס 1"). A department's floor is kept on its location.
+  floor        String?
   sortOrder    Int             @map("sort_order")
   active       Boolean         @default(true)
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -123,8 +125,7 @@ model AccessoryType {
 /// Minimal patient record. No medical details.
 model Patient {
   id           String       @id @default(uuid(7)) @db.Uuid
-  /// Internal institution identifier – never a national ID number.
-  internalId   String       @unique @map("internal_id")
+  /// Identified by `id` only – the institution has no internal patient ID.
   firstName    String       @map("first_name")
   /// Shown first: "שם משפחה שם פרטי".
   lastName     String       @map("last_name")

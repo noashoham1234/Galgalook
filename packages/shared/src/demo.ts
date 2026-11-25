@@ -119,6 +119,7 @@ export function createDemoData(): DemoData {
     name: r.name,
     type: 'storage' as const,
     departmentId: null,
+    floor: null,
     active: true,
   }));
 
@@ -129,6 +130,7 @@ export function createDemoData(): DemoData {
       name: d.name,
       type: 'department' as const,
       departmentId: d.id,
+      floor: null,
       active: true,
     })),
     ...storageRooms,
@@ -140,7 +142,6 @@ export function createDemoData(): DemoData {
     const n = String(i + 1).padStart(2, '0');
     return {
       id: `patient-${n}`,
-      internalId: `P-DEMO-${String(i + 1).padStart(3, '0')}`,
       // Displayed "הדגמה מטופל/ת 07" (last name first).
       firstName: `מטופל/ת ${n}`,
       lastName: 'הדגמה',

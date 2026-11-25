@@ -122,7 +122,6 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     return {
       id: a.id,
       patientDisplayName: patient ? formatPatientName(patient) : '—',
-      patientInternalId: patient?.internalId ?? '—',
       patientDepartmentName: byId(db.departments, patient?.departmentId)?.name ?? '—',
       startedAt: a.startedAt,
       endedAt: a.endedAt,
@@ -177,6 +176,12 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       if (query.seatSizeIds?.length) chairs = chairs.filter((w) => query.seatSizeIds!.includes(w.seatSizeId));
       // Department -> chairs of its patients; storage -> unassigned chairs kept there.
       if (query.locationId) chairs = chairs.filter((w) => locationIdOf(w) === query.locationId);
+      if (query.patientLeft) {
+        chairs = chairs.filter((w) => {
+          const assignment = activeAssignmentFor(w.id);
+          return assignment !== null && byId(db.patients, assignment.patientId)?.active === false;
+        });
+      }
 
       const sizeOf = (w: Wheelchair) => byId(db.seatSizes, w.seatSizeId) ?? { widthCm: 0, depthCm: 0 };
       const dir = query.sortDir === 'desc' ? -1 : 1;
@@ -278,19 +283,28 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     async getDashboard(): Promise<DashboardSummary> {
       const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
       let inRepairAssigned = 0;
+      let leftPatientChairs = 0;
       const perLocation = new Map<string, number>();
+      const perLocationModel = new Map<string, Record<string, number>>();
       for (const w of db.wheelchairs) {
         const status = statusOf(w);
         byStatus[status]++;
-        if (status === 'in_repair' && activeAssignmentFor(w.id)) inRepairAssigned++;
+        const assignment = activeAssignmentFor(w.id);
+        if (status === 'in_repair' && assignment) inRepairAssigned++;
+        if (assignment && byId(db.patients, assignment.patientId)?.active === false) leftPatientChairs++;
         const locationId = locationIdOf(w);
-        if (locationId) perLocation.set(locationId, (perLocation.get(locationId) ?? 0) + 1);
+        if (locationId) {
+          perLocation.set(locationId, (perLocation.get(locationId) ?? 0) + 1);
+          const byModel = perLocationModel.get(locationId) ?? {};
+          byModel[w.modelId] = (byModel[w.modelId] ?? 0) + 1;
+          perLocationModel.set(locationId, byModel);
+        }
       }
 
       const countsFor = (type: 'department' | 'storage') =>
         db.locations
           .filter((l) => l.type === type)
-          .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0 }));
+          .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
 
       const recentMoves = [...db.locationEvents]
         .filter((e) => e.fromLocationId !== null)
@@ -303,6 +317,8 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         totalOperational,
         byStatus,
         inRepairAssigned,
+        leftPatientChairs,
+        models: [...db.models].sort((a, b) => a.sortOrder - b.sortOrder).map((m) => ({ id: m.id, name: m.name })),
         byDepartment: countsFor('department'),
         byStorage: countsFor('storage'),
         recentMoves,

@@ -1,6 +1,6 @@
-import { createPlaceSchema, type CreatePlaceInput } from '@galgalook/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, Pencil, Plus, Power, Warehouse } from 'lucide-react';
+import { createPlaceSchema, type CreatePlaceInput, type ModelCount } from '@galgalook/shared';
+import { Building2, ChevronLeft, Pencil, Plus, Power, Warehouse } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
@@ -16,15 +16,15 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 
 type Kind = 'departments' | 'storage';
-type Editing = { kind: Kind; id?: string; name?: string } | null;
+type Editing = { kind: Kind; id?: string; name?: string; floor?: string | null } | null;
 
 const KIND_WORDS = {
   departments: { one: 'מחלקה', add: 'הוספת מחלקה' },
   storage: { one: 'מחסן', add: 'הוספת מחסן' },
 } as const;
 
-/** Add (no id) or rename (id) a department / storage room. */
-function PlaceNameDialog({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
+/** Add (no id) or edit (id) a department / storage room: name and floor. */
+function PlaceDialog({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
   const add = useAddPlace();
   const update = useUpdatePlace();
   const toast = useToast();
@@ -33,14 +33,18 @@ function PlaceNameDialog({ editing, onClose }: { editing: NonNullable<Editing>; 
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<CreatePlaceInput>({ resolver: zodResolver(createPlaceSchema), defaultValues: { name: editing.name ?? '' } });
+  } = useForm<CreatePlaceInput>({
+    resolver: zodResolver(createPlaceSchema),
+    defaultValues: { name: editing.name ?? '', floor: editing.floor ?? '' },
+  });
   const word = KIND_WORDS[editing.kind].one;
 
-  const onSubmit = handleSubmit(async ({ name }) => {
+  const onSubmit = handleSubmit(async (values) => {
+    const input = { name: values.name, floor: values.floor ?? null };
     try {
-      if (editing.id) await update.mutateAsync({ kind: editing.kind, id: editing.id, input: { name } });
-      else await add.mutateAsync({ kind: editing.kind, input: { name } });
-      toast.show(editing.id ? `השם עודכן ל"${name}"` : `${word} "${name}" נוספ${editing.kind === 'departments' ? 'ה' : ''}`, 'success');
+      if (editing.id) await update.mutateAsync({ kind: editing.kind, id: editing.id, input });
+      else await add.mutateAsync({ kind: editing.kind, input });
+      toast.show(editing.id ? `"${values.name}" נשמר/ה` : `${word} "${values.name}" נוספ${editing.kind === 'departments' ? 'ה' : ''}`, 'success');
       onClose();
     } catch (error) {
       setError('name', { message: error instanceof ApiError ? error.message : 'השמירה נכשלה. נסו שוב.' });
@@ -48,10 +52,13 @@ function PlaceNameDialog({ editing, onClose }: { editing: NonNullable<Editing>; 
   });
 
   return (
-    <Modal open onClose={onClose} title={editing.id ? `שינוי שם: ${editing.name}` : KIND_WORDS[editing.kind].add}>
+    <Modal open onClose={onClose} title={editing.id ? `עריכת ${editing.name}` : KIND_WORDS[editing.kind].add}>
       <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
         <Field label={`שם ה${word}`} required error={errors.name?.message}>
           {(p) => <input {...p} {...register('name')} className={inputClass} autoComplete="off" data-autofocus />}
+        </Field>
+        <Field label="קומה" hint='רשות. למשל "2", "קרקע" או "מינוס 1".' error={errors.floor?.message}>
+          {(p) => <input {...p} {...register('floor')} className={inputClass} autoComplete="off" />}
         </Field>
         {editing.kind === 'departments' && !editing.id ? (
           <p className="text-sm text-navy-600">כל מחלקה היא גם מיקום: כיסאות של מטופלי המחלקה יוצגו במיקום הזה.</p>
@@ -69,37 +76,73 @@ function PlaceNameDialog({ editing, onClose }: { editing: NonNullable<Editing>; 
   );
 }
 
-function Section({
-  title,
-  icon,
-  addLabel,
-  onAdd,
-  children,
-}: {
-  title: string;
-  icon: ReactNode;
-  addLabel: string;
-  onAdd: (() => void) | null;
-  children: ReactNode;
-}) {
+/** Counts per model; each row opens the chair list filtered to this place and model. */
+function ModelBreakdown({ locationId, byModel }: { locationId: string; byModel: ModelCount[] }) {
+  if (byModel.length === 0) return null;
   return (
-    <section className={cardClass} aria-labelledby={`${title}-title`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-3">
-        <h2 id={`${title}-title`} className="flex items-center gap-2 text-lg font-bold text-navy-950">
-          {icon}
-          {title}
-        </h2>
-        {onAdd ? (
-          <button type="button" className={buttonClass('secondary')} onClick={onAdd}>
-            <Plus aria-hidden="true" className="size-5" />
-            {addLabel}
-          </button>
-        ) : null}
-      </div>
-      {children}
-    </section>
+    <ul aria-label="לפי דגם" className="mt-3 divide-y divide-navy-50 border-t border-navy-100">
+      {byModel.map((m) => (
+        <li key={m.modelId}>
+          <Link
+            to={`/wheelchairs?location=${locationId}&model=${m.modelId}`}
+            className="flex min-h-10 items-center gap-2 py-1.5 text-navy-800 hover:text-teal-800"
+          >
+            <span className="flex-1">{m.modelName}</span>
+            <span className="font-semibold tabular-nums">{m.chairs}</span>
+            <ChevronLeft aria-hidden="true" className="size-4 text-navy-400" />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
+
+function PlaceCard({
+  name,
+  floor,
+  active,
+  facts,
+  chairs,
+  locationId,
+  byModel,
+  actions,
+}: {
+  name: string;
+  floor: string | null;
+  active: boolean;
+  facts?: string;
+  chairs: string;
+  locationId: string;
+  byModel: ModelCount[];
+  actions: ReactNode;
+}) {
+  return (
+    <li className={`${cardClass} flex flex-col p-4 ${active ? '' : 'opacity-75'}`}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xl font-bold text-navy-950">{name}</h3>
+          <p className="text-navy-600">{floor ? `קומה ${floor}` : 'קומה לא הוזנה'}</p>
+          {active ? null : (
+            <span className="mt-1 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-700 ring-1 ring-slate-200 ring-inset">
+              מושבת/ת
+            </span>
+          )}
+        </div>
+        {actions}
+      </div>
+      <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-navy-800">
+        {facts ? <span>{facts}</span> : null}
+        <Link to={`/wheelchairs?location=${locationId}`} className="font-semibold underline underline-offset-2 hover:text-teal-700">
+          {chairs}
+        </Link>
+      </p>
+      <ModelBreakdown locationId={locationId} byModel={byModel} />
+    </li>
+  );
+}
+
+const chairsLabel = (n: number) => (n === 1 ? 'כיסא אחד' : `${n} כיסאות`);
+const patientsLabel = (n: number) => (n === 1 ? 'מטופל/ת אחד/ת' : `${n} מטופלים`);
 
 export function LocationsPage() {
   const places = usePlaces();
@@ -118,21 +161,34 @@ export function LocationsPage() {
     }
   };
 
-  const actions = (kind: Kind, id: string, name: string, active: boolean) =>
+  const actions = (kind: Kind, place: { id: string; name: string; floor: string | null; active: boolean }) =>
     canEdit ? (
       <ActionMenu
-        label={`פעולות עבור ${name}`}
+        label={`פעולות עבור ${place.name}`}
         items={[
-          { label: 'שינוי שם', icon: Pencil, onSelect: () => setEditing({ kind, id, name }) },
-          active
-            ? { label: 'השבתה', icon: Power, danger: true, onSelect: () => void setActive(kind, id, name, false) }
-            : { label: 'הפעלה מחדש', icon: Power, onSelect: () => void setActive(kind, id, name, true) },
+          { label: 'עריכת שם וקומה', icon: Pencil, onSelect: () => setEditing({ kind, ...place }) },
+          place.active
+            ? { label: 'השבתה', icon: Power, danger: true, onSelect: () => void setActive(kind, place.id, place.name, false) }
+            : { label: 'הפעלה מחדש', icon: Power, onSelect: () => void setActive(kind, place.id, place.name, true) },
         ]}
       />
     ) : null;
 
-  const status = (active: boolean) =>
-    active ? null : <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-700 ring-1 ring-slate-200 ring-inset">מושבת/ת</span>;
+  const grid = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4';
+  const heading = (title: string, icon: ReactNode, kind: Kind) => (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 id={`${kind}-title`} className="flex items-center gap-2 text-xl font-bold text-navy-950">
+        {icon}
+        {title}
+      </h2>
+      {canEdit ? (
+        <button type="button" className={buttonClass('secondary')} onClick={() => setEditing({ kind })}>
+          <Plus aria-hidden="true" className="size-5" />
+          {KIND_WORDS[kind].add}
+        </button>
+      ) : null}
+    </div>
+  );
 
   return (
     <>
@@ -140,66 +196,52 @@ export function LocationsPage() {
         title="מחלקות ומיקומים"
         description="כל מחלקה היא גם מיקום. כיסא משויך נמצא במחלקה של המטופל/ת; כיסא לא משויך נמצא במחסן."
       />
-      {!canEdit ? <p className="mb-4 text-sm text-navy-600">{deniedHint}</p> : null}
+      {!canEdit ? <p className="mb-4 text-navy-600">{deniedHint}</p> : null}
       {places.isPending ? (
         <LoadingState />
       ) : places.isError ? (
         <ErrorState onRetry={() => void places.refetch()} />
       ) : (
-        <div className="space-y-6">
-          <Section
-            title="מחלקות"
-            icon={<Building2 aria-hidden="true" className="size-5 text-teal-700" />}
-            addLabel="הוספת מחלקה"
-            onAdd={canEdit ? () => setEditing({ kind: 'departments' }) : null}
-          >
-            <ul className="divide-y divide-navy-100">
+        <div className="space-y-8">
+          <section aria-labelledby="departments-title">
+            {heading('מחלקות', <Building2 aria-hidden="true" className="size-6 text-teal-700" />, 'departments')}
+            <ul className={grid}>
               {places.data.departments.map((d) => (
-                <li key={d.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
-                      {d.name} {status(d.active)}
-                    </p>
-                    <p className="text-sm text-navy-700">
-                      {d.activePatients} מטופלים פעילים ·{' '}
-                      <Link to={`/wheelchairs?location=${d.locationId}`} className="underline underline-offset-2 hover:text-teal-700">
-                        {d.chairs} כיסאות משויכים
-                      </Link>
-                    </p>
-                  </div>
-                  {actions('departments', d.id, d.name, d.active)}
-                </li>
+                <PlaceCard
+                  key={d.id}
+                  name={d.name}
+                  floor={d.floor}
+                  active={d.active}
+                  facts={patientsLabel(d.activePatients)}
+                  chairs={chairsLabel(d.chairs)}
+                  locationId={d.locationId}
+                  byModel={d.byModel}
+                  actions={actions('departments', d)}
+                />
               ))}
             </ul>
-          </Section>
+          </section>
 
-          <Section
-            title="מחסנים"
-            icon={<Warehouse aria-hidden="true" className="size-5 text-teal-700" />}
-            addLabel="הוספת מחסן"
-            onAdd={canEdit ? () => setEditing({ kind: 'storage' }) : null}
-          >
-            <ul className="divide-y divide-navy-100">
+          <section aria-labelledby="storage-title">
+            {heading('מחסנים', <Warehouse aria-hidden="true" className="size-6 text-teal-700" />, 'storage')}
+            <ul className={grid}>
               {places.data.storageRooms.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
-                      {s.name} {status(s.active)}
-                    </p>
-                    <p className="text-sm text-navy-700">
-                      <Link to={`/wheelchairs?location=${s.id}`} className="underline underline-offset-2 hover:text-teal-700">
-                        {s.chairs} כיסאות במחסן
-                      </Link>
-                    </p>
-                  </div>
-                  {actions('storage', s.id, s.name, s.active)}
-                </li>
+                <PlaceCard
+                  key={s.id}
+                  name={s.name}
+                  floor={s.floor}
+                  active={s.active}
+                  chairs={chairsLabel(s.chairs)}
+                  locationId={s.id}
+                  byModel={s.byModel}
+                  actions={actions('storage', s)}
+                />
               ))}
             </ul>
-          </Section>
+          </section>
         </div>
       )}
-      {editing ? <PlaceNameDialog editing={editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? <PlaceDialog editing={editing} onClose={() => setEditing(null)} /> : null}
     </>
   );
 }
