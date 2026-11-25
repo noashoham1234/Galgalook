@@ -9,7 +9,7 @@ const catalogs = {
     { id: 'size-45x40', widthCm: 45, depthCm: 40, active: true },
     { id: 'size-45x45', widthCm: 45, depthCm: 45, active: true },
   ],
-  locations: [{ id: 'loc-sapir', name: 'ספיר', type: 'department', departmentId: 'dep-sapir', floor: null, active: true }],
+  locations: [{ id: 'loc-sapir', name: 'ספיר', type: 'department', departmentId: 'dep-sapir', floor: null, color: '#1a3d9e', active: true }],
   accessories: [],
   departments: [],
 } satisfies Catalogs;

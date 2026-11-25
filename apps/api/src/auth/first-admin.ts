@@ -1,4 +1,4 @@
-import { firstAdminSchema, type AuthUser, type FirstAdminInput } from '@galgalook/shared';
+import { firstAdminSchema, normalizeLoginName, type AuthUser, type FirstAdminInput } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import type { PrismaClient } from '../generated/prisma/client.ts';
 import { toAuthUser } from './auth-user.ts';
@@ -24,7 +24,7 @@ export async function createFirstAdmin(prisma: PrismaClient, input: FirstAdminIn
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:first-admin'))`;
     if ((await tx.user.count()) > 0) throw new FirstAdminExistsError();
     const user = await tx.user.create({
-      data: { username: data.username, fullName: data.fullName, role: 'physio_manager', passwordHash },
+      data: { loginName: normalizeLoginName(data.fullName), fullName: data.fullName, role: 'physio_manager', passwordHash },
     });
     await writeAudit(tx, {
       actorId: null,
@@ -32,7 +32,7 @@ export async function createFirstAdmin(prisma: PrismaClient, input: FirstAdminIn
       entityType: 'user',
       entityId: user.id,
       targetUserId: user.id,
-      after: { username: user.username, fullName: user.fullName, role: user.role },
+      after: { fullName: user.fullName, role: user.role },
     });
     return toAuthUser(user);
   });

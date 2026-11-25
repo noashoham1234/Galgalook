@@ -1,4 +1,4 @@
-import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole } from '@galgalook/shared';
+import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole, formatMobilePhone } from '@galgalook/shared';
 import { KeyRound, MonitorOff, Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { useResetPassword, useRevokeSessions, useSetUserActive, useUserAudit, useUsers, type UserFilters } from '../../api/users.ts';
@@ -139,7 +139,7 @@ function UsersTab({ myId }: { myId: string }) {
               id="user-search"
               type="search"
               className={`${inputClass} ps-10`}
-              placeholder="שם מלא או שם משתמש"
+              placeholder="שם מלא"
               value={filters.q ?? ''}
               onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value || undefined }))}
             />
@@ -201,11 +201,13 @@ function UsersTab({ myId }: { myId: string }) {
                     {user.id === myId ? <span className="ms-2 text-sm font-normal text-navy-500">(את/ה)</span> : null}
                   </p>
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-navy-700">
-                    <span>
-                      <span className="text-navy-500">שם משתמש: </span>
-                      <span dir="auto">{user.username}</span>
-                    </span>
                     <span className="font-medium">{roleLabels[user.role]}</span>
+                    {user.mobilePhone ? (
+                      <span>
+                        <span className="text-navy-500">טלפון נייד: </span>
+                        <span className="ltr-nums">{formatMobilePhone(user.mobilePhone)}</span>
+                      </span>
+                    ) : null}
                   </p>
                   <p className="flex flex-wrap items-center gap-2">
                     {user.active ? <Badge tone="green">פעיל/ה</Badge> : <Badge tone="grey">מושבת/ת</Badge>}

@@ -66,13 +66,15 @@ function Item({ item }: { item: PageItem }) {
  * On-screen preview of one printed page (same data as the PDF). Decorative
  * for screen readers: the page lists the labels as text next to it.
  */
-export function PagePreview({ page, className = '' }: { page: LabelPage; className?: string }) {
+export function PagePreview({ page, print = false }: { page: LabelPage; print?: boolean }) {
   return (
     <svg
       viewBox={`0 0 ${page.widthMm} ${page.heightMm}`}
-      className={`h-auto w-full bg-white shadow-md ring-1 ring-navy-200 ${className}`}
+      // Printed: the exact paper size in millimetres (print at 100%).
+      className={print ? 'print-page block bg-white' : 'h-auto w-full bg-white shadow-md ring-1 ring-navy-200'}
+      style={print ? { width: `${page.widthMm}mm`, height: `${page.heightMm}mm` } : undefined}
       aria-hidden="true"
-      data-testid="label-page-preview"
+      data-testid={print ? 'print-page' : 'label-page-preview'}
     >
       {page.items.map((item, i) => (
         <Item key={i} item={item} />

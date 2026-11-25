@@ -1,69 +1,42 @@
 import { chairQrLink } from '@galgalook/shared';
-import { ChevronLeft, ChevronRight, Download, Printer } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Printer, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { fileOutput } from '../../adapters/files.ts';
 import { useQrLabelChairs } from '../../api/hooks.ts';
 import { useQrLinkBase } from '../../api/settings.ts';
 import { Field } from '../../components/Field.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { loadLabelFonts } from '../../labels/fonts.ts';
 import { PagePreview } from '../../labels/PagePreview.tsx';
-import { labelsPerPage, layoutQrLabels, QR_LABEL_TEMPLATES, qrTemplateById } from '../../labels/qrLabels.ts';
-import type { LabelPage } from '../../labels/types.ts';
-
-const QR_PDF_FILE_NAME = 'galgalook-qr-labels.pdf';
-const SHOWN_CODES = 24;
-
-/** Builds the PDF in the background whenever the pages change. */
-function usePdf(pages: LabelPage[] | null, title: string) {
-  const [state, setState] = useState<{ pages: LabelPage[] | null; blob: Blob | null; failed: boolean }>({ pages: null, blob: null, failed: false });
-  useEffect(() => {
-    if (!pages?.length) return;
-    let cancelled = false;
-    Promise.all([import('../../labels/pdf.ts'), loadLabelFonts()])
-      .then(([{ renderLabelPdf }, fonts]) => renderLabelPdf(pages, fonts, title))
-      .then((bytes) => {
-        if (!cancelled) setState({ pages, blob: new Blob([bytes], { type: 'application/pdf' }), failed: false });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ pages, blob: null, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pages, title]);
-  // A result for older pages is not shown as ready.
-  return state.pages === pages ? state : { blob: null, failed: false };
-}
+import { PrintPages } from '../../labels/PrintPages.tsx';
+import { layoutQrLabels, QR_LABEL_TEMPLATES, qrTemplateById } from '../../labels/qrLabels.ts';
 
 /** QR labels for the chairs in the address (?chairs=id,id…). */
 export function QrLabelsSection({
   ids,
   templateId,
-  startAt,
-  onChange,
+  onTemplateChange,
+  onRemove,
 }: {
   ids: string[];
   templateId: string;
-  startAt: number;
-  onChange: (next: { template?: string; start?: number }) => void;
+  onTemplateChange: (id: string) => void;
+  /** Takes one chair out of this print. */
+  onRemove: (id: string) => void;
 }) {
   const chairs = useQrLabelChairs(ids);
   const base = useQrLinkBase();
-  const toast = useToast();
   const template = qrTemplateById(templateId);
-  const perPage = labelsPerPage(template);
-  const start = Math.min(Math.max(1, startAt), perPage);
   const [pageIndex, setPageIndex] = useState(0);
 
+  // Chairs taken out are dropped at once (the address changes, the old answer stays until reloaded).
+  const wanted = useMemo(() => new Set(ids), [ids]);
+  const found = useMemo(() => chairs.data?.filter((c) => wanted.has(c.id)) ?? [], [chairs.data, wanted]);
   const pages = useMemo(
-    () => (chairs.data ? layoutQrLabels(chairs.data.map((c) => ({ assetCode: c.assetCode, link: chairQrLink(base, c.qrToken) })), template, start) : null),
-    [chairs.data, base, template, start],
+    () => layoutQrLabels(found.map((c) => ({ assetCode: c.assetCode, link: chairQrLink(base, c.qrToken) })), template),
+    [found, base, template],
   );
-  const pdf = usePdf(pages, 'GalgaLook QR labels');
 
   if (ids.length === 0) {
     return (
@@ -82,8 +55,6 @@ export function QrLabelsSection({
   }
   if (chairs.isPending) return <LoadingState label="טוען את הכיסאות שנבחרו…" />;
   if (chairs.isError) return <ErrorState onRetry={() => void chairs.refetch()} />;
-
-  const found = chairs.data;
   if (found.length === 0) {
     return (
       <section className={cardClass}>
@@ -91,16 +62,10 @@ export function QrLabelsSection({
       </section>
     );
   }
-  const totalPages = pages?.length ?? 0;
-  const shownPage = Math.min(pageIndex, Math.max(0, totalPages - 1));
 
-  const open = () => {
-    if (!pdf.blob) return;
-    if (!fileOutput.openPdf(pdf.blob)) {
-      fileOutput.saveFile(QR_PDF_FILE_NAME, pdf.blob);
-      toast.show('הדפדפן לא אפשר לפתוח חלון חדש, ולכן הקובץ ירד למכשיר. פתחו אותו והדפיסו משם.', 'info');
-    }
-  };
+  const totalPages = pages.length;
+  const shownPage = Math.min(pageIndex, totalPages - 1);
+  const missing = wanted.size - found.length;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
@@ -114,62 +79,42 @@ export function QrLabelsSection({
             <strong className="ltr-nums">{totalPages}</strong> {totalPages === 1 ? 'עמוד' : 'עמודים'}
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="הכיסאות שיודפסו">
-            {found.slice(0, SHOWN_CODES).map((c) => (
-              <li key={c.id} className="ltr-nums rounded-full bg-navy-50 px-2.5 py-0.5 text-sm ring-1 ring-navy-100">
-                {c.assetCode}
+            {found.map((c) => (
+              <li key={c.id} className="flex items-center rounded-full bg-navy-50 ps-3 ring-1 ring-navy-100">
+                <span className="ltr-nums text-sm">{c.assetCode}</span>
+                <button
+                  type="button"
+                  onClick={() => onRemove(c.id)}
+                  className="flex size-9 items-center justify-center rounded-full text-navy-600 hover:bg-navy-100 hover:text-navy-950"
+                  aria-label={`הסרת ${c.assetCode} מההדפסה`}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
               </li>
             ))}
-            {found.length > SHOWN_CODES ? <li className="px-1 text-sm text-navy-600">ועוד {found.length - SHOWN_CODES}</li> : null}
           </ul>
-          {found.length < new Set(ids).size ? (
+          {missing > 0 ? (
             <p role="note" className="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
-              {new Set(ids).size - found.length} מהכיסאות שנבחרו לא נמצאו ולא יודפסו.
+              {missing} מהכיסאות שנבחרו לא נמצאו ולא יודפסו.
             </p>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="תבנית הדפסה" hint={template.description}>
-              {(props) => (
-                <select {...props} className={inputClass} value={template.id} onChange={(e) => onChange({ template: e.target.value, start: 1 })}>
-                  {QR_LABEL_TEMPLATES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field label="להתחיל ממדבקה מספר" hint="לגיליון מדבקות שחלקו כבר נוצל. הספירה מימין לשמאל, מלמעלה למטה.">
-              {(props) => (
-                <select {...props} className={inputClass} value={start} onChange={(e) => onChange({ start: Number(e.target.value) })}>
-                  {Array.from({ length: perPage }, (_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      {i + 1}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          </div>
+          <Field label="תבנית הדפסה" hint={template.description}>
+            {(props) => (
+              <select {...props} className={inputClass} value={template.id} onChange={(e) => onTemplateChange(e.target.value)}>
+                {QR_LABEL_TEMPLATES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={buttonClass('primary')} disabled={!pdf.blob} onClick={open}>
-              <Printer aria-hidden="true" className="size-5" />
-              פתיחה להדפסה
-            </button>
-            <button
-              type="button"
-              className={buttonClass('secondary')}
-              disabled={!pdf.blob}
-              onClick={() => pdf.blob && fileOutput.saveFile(QR_PDF_FILE_NAME, pdf.blob)}
-            >
-              <Download aria-hidden="true" className="size-5" />
-              הורדת PDF
-            </button>
-            <span role="status" aria-live="polite" className="text-sm text-navy-600">
-              {pdf.failed ? 'יצירת הקובץ נכשלה. רעננו את הדף ונסו שוב.' : pdf.blob ? 'הקובץ מוכן.' : 'מכינים את הקובץ…'}
-            </span>
-          </div>
+          <button type="button" className={buttonClass('primary')} onClick={() => fileOutput.printPage()}>
+            <Printer aria-hidden="true" className="size-5" />
+            הדפסה
+          </button>
         </section>
 
         <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="qr-labels-tips">
@@ -178,7 +123,7 @@ export function QrLabelsSection({
           </h2>
           <ul className="list-disc space-y-2 ps-5 text-navy-800">
             <li>
-              מדפיסים ב<strong>גודל אמיתי (100%)</strong>. בחלון ההדפסה מבטלים "התאמה לדף" / "Fit to page", כדי שהמדבקות לא יתכווצו.
+              בחלון ההדפסה בוחרים נייר A4 ו<strong>גודל אמיתי (100%)</strong>, בלי "התאמה לדף" / "Fit to page", כדי שהמדבקות לא יתכווצו.
             </li>
             <li>גוזרים לאורך הקווים המקווקווים. המרחק מהקו לקוד הוא שוליים בטוחים, כך ששום דבר חשוב לא ייחתך.</li>
             <li>
@@ -191,8 +136,11 @@ export function QrLabelsSection({
         </section>
       </div>
 
-      <section aria-label="תצוגה מקדימה" className="space-y-3">
-        {pages && pages[shownPage] ? <PagePreview page={pages[shownPage]} /> : null}
+      <section aria-labelledby="qr-preview-title" className="space-y-3">
+        <h2 id="qr-preview-title" className="text-lg font-bold text-navy-950">
+          תצוגה מקדימה
+        </h2>
+        <PagePreview page={pages[shownPage]!} />
         {totalPages > 1 ? (
           <div className="flex items-center justify-center gap-3">
             <button
@@ -219,6 +167,7 @@ export function QrLabelsSection({
           </div>
         ) : null}
       </section>
+      <PrintPages pages={pages} />
     </div>
   );
 }

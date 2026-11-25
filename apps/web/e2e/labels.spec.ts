@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
@@ -8,40 +7,71 @@ async function openChair(page: Page, code: string) {
   await expect(page.getByRole('heading', { level: 1 })).toContainText(code);
 }
 
-test('print one chair label: preview, a real A4 PDF to download, and printing tips', async ({ page }) => {
+/** Records window.print() instead of opening the real print window. */
+async function stubPrint(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printed: number };
+    w.__printed = 0;
+    window.print = () => {
+      w.__printed += 1;
+    };
+  });
+}
+
+test('print one chair label: preview, "הדפסה" opens the print window with exactly the label pages', async ({ page }) => {
+  await stubPrint(page);
   await loginViaApi(page, PHYSIO);
   await openChair(page, 'WC-000008');
   await page.getByRole('link', { name: 'הדפסת מדבקה' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('1 מדבקה')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toHaveText('WC-000008');
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toContainText('WC-000008');
+  await expect(page.getByRole('heading', { name: 'תצוגה מקדימה' })).toBeVisible();
   await expect(page.getByTestId('label-page-preview')).toBeVisible();
   await expect(page.getByText('גודל אמיתי (100%)')).toBeVisible();
   await expect(page.getByText('חלק קבוע של שלדת הכיסא')).toBeVisible();
-  await expect(page.getByText('הקובץ מוכן.')).toBeVisible();
+  // No file to download and no "start from label".
+  await expect(page.getByRole('button', { name: /PDF/ })).toHaveCount(0);
+  await expect(page.getByLabel('להתחיל ממדבקה מספר')).toHaveCount(0);
 
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'הורדת PDF' }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('galgalook-qr-labels.pdf');
-  const pdf = readFileSync(await download.path()).toString('latin1');
-  expect(pdf.startsWith('%PDF-')).toBe(true);
-  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
-  expect(pdf).toMatch(/\/MediaBox \[0 0 595\.2\d+ 841\.8\d+\]/);
+  await page.getByRole('button', { name: 'הדפסה', exact: true }).click();
+  expect(await page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
 
-  // "פתיחה להדפסה" opens the PDF in a new tab (the browser's viewer prints it).
-  const popupPromise = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'פתיחה להדפסה' }).click();
-  const popup = await popupPromise;
-  await popup.close();
-  // Opened in a tab, so no "downloaded instead" note.
-  await expect(page.getByText('הדפדפן לא אפשר לפתוח חלון חדש', { exact: false })).toHaveCount(0);
+  // What the printer gets: only the A4 label page, at its real size.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('print-page')).toHaveCount(1);
+  await expect(page.getByTestId('print-page')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeHidden();
+  const size = await page.getByTestId('print-page').evaluate((el) => [getComputedStyle(el).width, getComputedStyle(el).height]);
+  expect(size.map((v) => Math.round(parseFloat(v)))).toEqual([794, 1123]); // 210 × 297 mm at 96 px per inch
+  await page.emulateMedia({ media: 'screen' });
 
-  // Starting at label 6 of a used sheet: the 1 label still fits on one page.
-  await page.getByLabel('להתחיל ממדבקה מספר').selectOption('6');
-  await expect(page).toHaveURL(/start=6/);
+  // 12 per page.
+  await page.getByLabel('תבנית הדפסה').selectOption('a4-12');
+  await expect(page).toHaveURL(/template=a4-12/);
   await expect(page.getByText('1 עמוד')).toBeVisible();
+});
+
+test('several chairs from the list; X takes a chair out and the preview updates at once', async ({ page }) => {
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/wheelchairs');
+  for (const code of ['WC-000001', 'WC-000002', 'WC-000004']) {
+    await page.getByRole('checkbox', { name: `בחירת ${code}` }).filter({ visible: true }).check();
+  }
+  await page.getByRole('button', { name: 'הדפסת מדבקות QR' }).click();
+  const chips = page.getByRole('list', { name: 'הכיסאות שיודפסו' }).getByRole('listitem');
+  await expect(chips).toHaveCount(3);
+  await expect(page.getByText(/^3 מדבקות ·/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'הסרת WC-000002 מההדפסה' }).click();
+  await expect(chips).toHaveCount(2);
+  await expect(page.getByText(/^2 מדבקות ·/)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-000002');
+  await expect(page.getByTestId('label-page-preview')).toBeVisible();
+  // Same after a refresh (the choice is in the address).
+  await page.reload();
+  await expect(chips).toHaveCount(2);
 });
 
 test('without chairs the print screen explains how to choose them', async ({ page }) => {

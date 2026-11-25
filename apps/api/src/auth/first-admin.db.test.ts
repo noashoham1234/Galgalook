@@ -31,8 +31,8 @@ function runScript(answers: string[]) {
 
 describe('first admin', () => {
   it('creates the first user as physio manager, with a hashed password and an audit entry', async () => {
-    const user = await createFirstAdmin(prisma, { fullName: 'דנה לוי', username: 'Dana', password: 'first-admin-pass' });
-    expect(user).toMatchObject({ username: 'dana', role: 'physio_manager', mustChangePassword: false });
+    const user = await createFirstAdmin(prisma, { fullName: '  דנה   לוי ', password: 'first-admin-pass' });
+    expect(user).toMatchObject({ fullName: 'דנה לוי', role: 'physio_manager', mustChangePassword: false });
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
     expect(stored.passwordHash).not.toContain('first-admin-pass');
@@ -41,25 +41,26 @@ describe('first admin', () => {
   });
 
   it('works only once', async () => {
-    await createFirstAdmin(prisma, { fullName: 'דנה לוי', username: 'dana', password: 'first-admin-pass' });
+    await createFirstAdmin(prisma, { fullName: 'דנה לוי', password: 'first-admin-pass' });
     await expect(
-      createFirstAdmin(prisma, { fullName: 'יוסי', username: 'yossi', password: 'second-admin-pass' }),
+      createFirstAdmin(prisma, { fullName: 'יוסי', password: 'second-admin-pass' }),
     ).rejects.toBeInstanceOf(FirstAdminExistsError);
     expect(await prisma.user.count()).toBe(1);
   });
 
   it('the setup script asks again on invalid answers and creates the user', async () => {
-    const result = runScript(['דנה לוי', 'דנה לוי', 'דנה', 'short', 'long-enough-pass', 'mismatch-pass-1', 'long-enough-pass', 'long-enough-pass']);
+    const result = runScript(['דנה <לוי>', 'דנה לוי', 'short', 'long-enough-pass', 'mismatch-pass-1', 'long-enough-pass', 'long-enough-pass']);
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('אותיות בעברית או באנגלית'); // space in username rejected
+    expect(result.stdout).toContain('אותיות בעברית או באנגלית');
+    expect(result.stdout).toContain('"דנה לוי"'); // tells the login name // "<" is not allowed in a name
     expect(result.stdout).toContain('לפחות 10 תווים');
     expect(result.stdout).toContain('הסיסמאות אינן זהות');
     expect(result.stdout).not.toContain('long-enough-pass');
-    expect(await prisma.user.findUniqueOrThrow({ where: { username: 'דנה' } })).toMatchObject({ role: 'physio_manager' });
+    expect(await prisma.user.findUniqueOrThrow({ where: { loginName: 'דנה לוי' } })).toMatchObject({ role: 'physio_manager' });
   });
 
   it('the setup script refuses when users already exist', async () => {
-    await createFirstAdmin(prisma, { fullName: 'דנה לוי', username: 'dana', password: 'first-admin-pass' });
+    await createFirstAdmin(prisma, { fullName: 'דנה לוי', password: 'first-admin-pass' });
     const result = runScript([]);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain('כבר קיימים משתמשים');

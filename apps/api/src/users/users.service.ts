@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  normalizeUsername,
+  DUPLICATE_USER_NAME_MESSAGE,
+  normalizeLoginName,
   type ManagedUser,
   type TemporaryPasswordResponse,
   type UserAuditPage,
@@ -14,7 +15,7 @@ import { generateTemporaryPassword } from './temporary-password.ts';
 
 export const USER_MESSAGES = {
   notFound: 'המשתמש לא נמצא.',
-  usernameTaken: 'שם המשתמש כבר קיים. בחרו שם אחר.',
+  nameTaken: DUPLICATE_USER_NAME_MESSAGE,
   selfRole: 'אי אפשר לשנות את התפקיד של עצמך.',
   selfDeactivate: 'אי אפשר להשבית את עצמך.',
   selfReset: 'כדי לשנות את הסיסמה שלך, השתמשו ב"החלפת סיסמה".',
@@ -48,8 +49,8 @@ const conflict = (message: string, path?: string) =>
 export function toManagedUser(user: User, now = new Date()): ManagedUser {
   return {
     id: user.id,
-    username: user.username,
     fullName: user.fullName,
+    mobilePhone: user.mobilePhone,
     role: user.role as UserRole,
     active: user.active,
     mustChangePassword: user.mustChangePassword,
@@ -107,7 +108,7 @@ export class UsersService {
           ? {
               OR: [
                 { fullName: { contains: q, mode: 'insensitive' } },
-                { username: { contains: normalizeUsername(q) } },
+                { loginName: { contains: normalizeLoginName(q) } },
               ],
             }
           : {}),
@@ -118,15 +119,29 @@ export class UsersService {
     return users.map((u) => toManagedUser(u, now));
   }
 
-  async create(actorId: string, input: { fullName: string; username: string; role: UserRole }): Promise<TemporaryPasswordResponse> {
+  /** The full name is also the login name, so it must be unique (ignoring spaces and case). */
+  private async assertNameFree(tx: Tx, fullName: string, exceptId?: string) {
+    const other = await tx.user.findUnique({ where: { loginName: normalizeLoginName(fullName) } });
+    if (other && other.id !== exceptId) throw conflict(USER_MESSAGES.nameTaken, 'fullName');
+  }
+
+  async create(
+    actorId: string,
+    input: { fullName: string; role: UserRole; mobilePhone: string | null },
+  ): Promise<TemporaryPasswordResponse> {
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
     const user = await this.serialized(async (tx) => {
-      if (await tx.user.findUnique({ where: { username: input.username } })) {
-        throw conflict(USER_MESSAGES.usernameTaken, 'username');
-      }
+      await this.assertNameFree(tx, input.fullName);
       const created = await tx.user.create({
-        data: { fullName: input.fullName, username: input.username, role: input.role, passwordHash, mustChangePassword: true },
+        data: {
+          fullName: input.fullName,
+          loginName: normalizeLoginName(input.fullName),
+          mobilePhone: input.mobilePhone,
+          role: input.role,
+          passwordHash,
+          mustChangePassword: true,
+        },
       });
       await writeAudit(tx, {
         actorId,
@@ -134,14 +149,18 @@ export class UsersService {
         entityType: 'user',
         entityId: created.id,
         targetUserId: created.id,
-        after: { fullName: created.fullName, username: created.username, role: created.role },
+        after: { fullName: created.fullName, role: created.role, ...(created.mobilePhone ? { mobilePhone: created.mobilePhone } : {}) },
       });
       return created;
     });
     return { user: toManagedUser(user), temporaryPassword };
   }
 
-  async update(actorId: string, id: string, input: { fullName?: string; role?: UserRole }): Promise<ManagedUser> {
+  async update(
+    actorId: string,
+    id: string,
+    input: { fullName?: string; role?: UserRole; mobilePhone?: string | null },
+  ): Promise<ManagedUser> {
     const user = await this.serialized(async (tx) => {
       const current = await this.findOrThrow(tx, id);
       const roleChanges = input.role !== undefined && input.role !== current.role;
@@ -149,12 +168,19 @@ export class UsersService {
       if (roleChanges) await this.assertNotLastManager(tx, current);
 
       const data: Prisma.UserUpdateInput = {};
-      const before: Record<string, string> = {};
-      const after: Record<string, string> = {};
+      const before: Record<string, string | null> = {};
+      const after: Record<string, string | null> = {};
       if (input.fullName !== undefined && input.fullName !== current.fullName) {
+        await this.assertNameFree(tx, input.fullName, id);
         data.fullName = input.fullName;
+        data.loginName = normalizeLoginName(input.fullName);
         before.fullName = current.fullName;
         after.fullName = input.fullName;
+      }
+      if (input.mobilePhone !== undefined && input.mobilePhone !== current.mobilePhone) {
+        data.mobilePhone = input.mobilePhone;
+        before.mobilePhone = current.mobilePhone;
+        after.mobilePhone = input.mobilePhone;
       }
       if (roleChanges) {
         data.role = input.role;

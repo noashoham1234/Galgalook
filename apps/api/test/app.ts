@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { UserRole } from '@galgalook/shared';
+import { normalizeLoginName, type UserRole } from '@galgalook/shared';
 import { createApp } from '../src/app.factory.ts';
 import { hashPassword } from '../src/auth/password.ts';
 import { parseConfig } from '../src/config/env.ts';
@@ -24,12 +24,14 @@ export const TEST_PASSWORD = 'correct-horse-battery';
 /** Creates a user directly in the database (tests only). */
 export async function createTestUser(
   prisma: PrismaClient,
-  data: { username: string; role?: UserRole; active?: boolean; mustChangePassword?: boolean; password?: string },
+  /** `name` is the full name (also the login name). */
+  data: { name: string; role?: UserRole; active?: boolean; mustChangePassword?: boolean; password?: string; mobilePhone?: string | null },
 ) {
   return prisma.user.create({
     data: {
-      username: data.username,
-      fullName: `משתמש/ת בדיקה ${data.username}`,
+      loginName: normalizeLoginName(data.name),
+      fullName: data.name,
+      mobilePhone: data.mobilePhone ?? null,
       role: data.role ?? 'physiotherapist',
       active: data.active ?? true,
       mustChangePassword: data.mustChangePassword ?? false,
@@ -39,12 +41,12 @@ export async function createTestUser(
 }
 
 /** Creates a user with a role and returns request helpers that are logged in as them. */
-export async function loginAs(app: NestExpressApplication, prisma: PrismaClient, username: string, role: UserRole) {
+export async function loginAs(app: NestExpressApplication, prisma: PrismaClient, name: string, role: UserRole) {
   const { default: request } = await import('supertest');
   const web = { 'x-galgalook-client': 'web' };
-  const user = await createTestUser(prisma, { username, role });
-  const res = await request(app.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username, password: TEST_PASSWORD });
-  if (res.status !== 200) throw new Error(`login failed for ${username}: ${res.status}`);
+  const user = await createTestUser(prisma, { name, role });
+  const res = await request(app.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: name, password: TEST_PASSWORD });
+  if (res.status !== 200) throw new Error(`login failed for ${name}: ${res.status}`);
   const headers = { ...web, Authorization: `Bearer ${res.body.accessToken}` };
   const api = () => request(app.getHttpServer());
   return {

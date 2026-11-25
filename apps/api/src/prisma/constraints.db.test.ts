@@ -69,14 +69,14 @@ describe('assignment rules', () => {
 describe('location and chair rules', () => {
   it('a department location must link a department; a storage room must not', async () => {
     const { department } = await fixture();
-    await expect(prisma.location.create({ data: { name: 'מחלקה בלי קישור', type: 'department', sortOrder: 50 } })).rejects.toThrow();
+    await expect(prisma.location.create({ data: { name: 'מחלקה בלי קישור', type: 'department', color: '#c62828', sortOrder: 50 } })).rejects.toThrow();
     const other = await prisma.department.create({ data: { name: 'מחלקת בדיקה', sortOrder: 50 } });
     await expect(
-      prisma.location.create({ data: { name: 'מחסן עם מחלקה', type: 'storage', departmentId: other.id, sortOrder: 51 } }),
+      prisma.location.create({ data: { name: 'מחסן עם מחלקה', type: 'storage', color: '#6d4c41', departmentId: other.id, sortOrder: 51 } }),
     ).rejects.toThrow();
     // One location per department.
     await expect(
-      prisma.location.create({ data: { name: 'עוד מיקום לספיר', type: 'department', departmentId: department.id, sortOrder: 52 } }),
+      prisma.location.create({ data: { name: 'עוד מיקום לספיר', type: 'department', color: '#c62828', departmentId: department.id, sortOrder: 52 } }),
     ).rejects.toThrow();
   });
 

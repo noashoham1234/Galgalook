@@ -433,7 +433,7 @@ export class WheelchairsService {
     const countsFor = (type: 'department' | 'storage') =>
       locations
         .filter((l) => l.type === type)
-        .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
+        .map((l) => ({ locationId: l.id, name: l.name, color: l.color, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
     return {
       totalOperational: OPERATIONAL_STATUSES.reduce((sum, s) => sum + byStatus[s], 0),
       byStatus,

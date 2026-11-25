@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import { AUTH_RULES, normalizeUsername, type AuthUser, type ClientKind, type UserRole } from '@galgalook/shared';
+import { AUTH_RULES, normalizeLoginName, type AuthUser, type ClientKind, type UserRole } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import { APP_CONFIG, type AppConfig } from '../config/env.ts';
 import type { User } from '../generated/prisma/client.ts';
@@ -13,7 +13,7 @@ import { ACCESS_TOKEN_SECONDS, hashRefreshToken, newRefreshToken, signAccessToke
 export const REFRESH_REUSE_GRACE_MS = 30_000;
 
 export const AUTH_MESSAGES = {
-  wrongCredentials: 'שם המשתמש או הסיסמה שגויים',
+  wrongCredentials: 'השם המלא או הסיסמה שגויים',
   locked: (minutes: number) =>
     `בוצעו יותר מדי ניסיונות כניסה שגויים. אפשר לנסות שוב בעוד ${minutes === 1 ? 'דקה' : `${minutes} דקות`}.`,
   tooManyFromHere: (minutes: number) =>
@@ -56,14 +56,15 @@ export class AuthService {
     return new Date(from.getTime() + ms);
   }
 
-  async login(username: string, password: string, ctx: RequestContext, rememberMe = false): Promise<IssuedTokens> {
+  /** Login with the full name (spaces and English case do not matter). */
+  async login(fullName: string, password: string, ctx: RequestContext, rememberMe = false): Promise<IssuedTokens> {
     const waitSeconds = this.rateLimiter.hit(ctx.ip);
     if (waitSeconds > 0) {
       throw new HttpException(AUTH_MESSAGES.tooManyFromHere(Math.ceil(waitSeconds / 60)), HttpStatus.TOO_MANY_REQUESTS);
     }
 
     const now = new Date();
-    const user = await this.prisma.user.findUnique({ where: { username: normalizeUsername(username) } });
+    const user = await this.prisma.user.findUnique({ where: { loginName: normalizeLoginName(fullName) } });
 
     if (user?.lockedUntil && user.lockedUntil > now) {
       throw new HttpException(AUTH_MESSAGES.locked(minutesUntil(user.lockedUntil, now)), HttpStatus.TOO_MANY_REQUESTS);

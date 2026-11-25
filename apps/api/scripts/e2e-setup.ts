@@ -6,6 +6,7 @@
  * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users),
  * E2E_QR_TOKEN (optional fixed QR token for chair WC-000003).
  */
+import { normalizeLoginName } from '@galgalook/shared';
 import { hashPassword } from '../src/auth/password.ts';
 import { createPrismaClient } from '../src/prisma/create-client.ts';
 import { seedCatalogs, seedDemoData } from '../src/seed/seed.ts';
@@ -28,15 +29,15 @@ try {
   const passwordHash = await hashPassword(password);
   await prisma.user.createMany({
     data: [
-      { username: 'e2e.admin', fullName: 'מנהלת בדיקות', role: 'physio_manager', passwordHash },
-      { username: 'e2e.physio', fullName: 'פיזיותרפיסט בדיקות', role: 'physiotherapist', passwordHash },
-      { username: 'e2e.board', fullName: 'הנהלת בדיקות', role: 'management', passwordHash },
+      { loginName: normalizeLoginName('מנהלת בדיקות'), fullName: 'מנהלת בדיקות', role: 'physio_manager', passwordHash },
+      { loginName: normalizeLoginName('פיזיותרפיסט בדיקות'), fullName: 'פיזיותרפיסט בדיקות', role: 'physiotherapist', passwordHash },
+      { loginName: normalizeLoginName('הנהלת בדיקות'), fullName: 'הנהלת בדיקות', role: 'management', passwordHash },
       // One per browser project: logs out of all devices (tests run in parallel).
-      { username: 'e2e.all.desktop', fullName: 'יציאה כללית מחשב', role: 'physiotherapist', passwordHash },
-      { username: 'e2e.all.phone', fullName: 'יציאה כללית טלפון', role: 'physiotherapist', passwordHash },
+      { loginName: normalizeLoginName('יציאה כללית מחשב'), fullName: 'יציאה כללית מחשב', role: 'physiotherapist', passwordHash },
+      { loginName: normalizeLoginName('יציאה כללית טלפון'), fullName: 'יציאה כללית טלפון', role: 'physiotherapist', passwordHash },
       // One user with a temporary password per browser project (tests run in parallel).
-      { username: 'e2e.temp.desktop', fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
-      { username: 'e2e.temp.phone', fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },
+      { loginName: normalizeLoginName('משתמש זמני מחשב'), fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
+      { loginName: normalizeLoginName('משתמש זמני טלפון'), fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },
     ],
   });
   console.log('E2E test database ready');

@@ -1,16 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   createUserSchema,
+  formatMobilePhone,
+  smsLink,
+  temporaryPasswordMessage,
   updateUserSchema,
+  whatsAppLink,
   USER_ROLES,
   type CreateUserInput,
   type ManagedUser,
   type TemporaryPasswordResponse,
   type UpdateUserInput,
 } from '@galgalook/shared';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, MessageCircle, MessageSquareText } from 'lucide-react';
 import { useState, type SelectHTMLAttributes } from 'react';
-import { useForm, type FieldValues, type Path, type UseFormSetError } from 'react-hook-form';
+import { useForm, type FieldValues, type Path, type UseFormRegisterReturn, type UseFormSetError } from 'react-hook-form';
 import { ApiError } from '../../api/http.ts';
 import { useCreateUser, useUpdateUser } from '../../api/users.ts';
 import { Field } from '../../components/Field.tsx';
@@ -25,6 +29,17 @@ function applyServerErrors<T extends FieldValues>(error: unknown, fields: Array<
   const matched = error.fieldErrors.filter((e) => (fields as string[]).includes(e.path));
   for (const e of matched) setError(e.path as Path<T>, { message: e.message });
   return matched.length ? null : error.message;
+}
+
+const FULL_NAME_HINT = 'משמש גם לכניסה למערכת, ולכן חייב להיות ייחודי. אם יש כבר עובד/ת בשם הזה, הוסיפו אות או מספר.';
+
+/** "טלפון נייד" – optional; only for sending a temporary password. */
+function PhoneField({ error, register }: { error?: string; register: UseFormRegisterReturn }) {
+  return (
+    <Field label="טלפון נייד" hint="רשות. משמש רק לשליחת סיסמה זמנית בוואטסאפ או ב-SMS. רק מנהלי משתמשים רואים אותו." error={error}>
+      {(p) => <input {...p} {...register} type="tel" inputMode="tel" dir="ltr" className={`${inputClass} text-right`} autoComplete="off" placeholder="050-1234567" />}
+    </Field>
+  );
 }
 
 function RoleSelect({ value, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -59,7 +74,7 @@ export function AddUserDialog({
     formState: { errors, isSubmitting },
   } = useForm<CreateUserInput>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { fullName: '', username: '', role: 'physiotherapist' },
+    defaultValues: { fullName: '', role: 'physiotherapist', mobilePhone: '' },
   });
   const role = watch('role');
 
@@ -76,7 +91,7 @@ export function AddUserDialog({
       reset();
       onCreated(result);
     } catch (error) {
-      setFormError(applyServerErrors(error, ['fullName', 'username', 'role'], setError));
+      setFormError(applyServerErrors(error, ['fullName', 'role', 'mobilePhone'], setError));
     }
   });
 
@@ -88,27 +103,10 @@ export function AddUserDialog({
             {formError}
           </p>
         ) : null}
-        <Field label="שם מלא" required error={errors.fullName?.message}>
+        <Field label="שם מלא" required hint={FULL_NAME_HINT} error={errors.fullName?.message}>
           {(p) => <input {...p} {...register('fullName')} className={inputClass} autoComplete="off" data-autofocus />}
         </Field>
-        <Field
-          label="שם משתמש"
-          required
-          hint="אותיות בעברית או באנגלית, ספרות, נקודה, מקף או קו תחתון. בלי רווחים."
-          error={errors.username?.message}
-        >
-          {(p) => (
-            <input
-              {...p}
-              {...register('username')}
-              className={`${inputClass} text-right`}
-              dir="rtl"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          )}
-        </Field>
+        <PhoneField error={errors.mobilePhone?.message} register={register('mobilePhone')} />
         <Field label="תפקיד" required hint={roleDescriptions[role]} error={errors.role?.message}>
           {(p) => <RoleSelect {...p} {...register('role')} />}
         </Field>
@@ -142,7 +140,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
     formState: { errors, isSubmitting },
   } = useForm<UpdateUserInput>({
     resolver: zodResolver(updateUserSchema),
-    defaultValues: { fullName: user.fullName, role: user.role },
+    defaultValues: { fullName: user.fullName, role: user.role, mobilePhone: user.mobilePhone ? formatMobilePhone(user.mobilePhone) : '' },
   });
   const role = watch('role') ?? user.role;
 
@@ -153,7 +151,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
       toast.show(`הפרטים של ${values.fullName ?? user.fullName} נשמרו`, 'success');
       onClose();
     } catch (error) {
-      setFormError(applyServerErrors(error, ['fullName', 'role'], setError));
+      setFormError(applyServerErrors(error, ['fullName', 'role', 'mobilePhone'], setError));
     }
   });
 
@@ -165,12 +163,10 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
             {formError}
           </p>
         ) : null}
-        <Field label="שם משתמש" hint="שם המשתמש קבוע ואינו ניתן לשינוי.">
-          {(p) => <input {...p} value={user.username} disabled readOnly className={`${inputClass} text-right`} dir="rtl" />}
-        </Field>
-        <Field label="שם מלא" required error={errors.fullName?.message}>
+        <Field label="שם מלא" required hint={`${FULL_NAME_HINT} שינוי השם משנה גם את השם לכניסה.`} error={errors.fullName?.message}>
           {(p) => <input {...p} {...register('fullName')} className={inputClass} autoComplete="off" data-autofocus />}
         </Field>
+        <PhoneField error={errors.mobilePhone?.message} register={register('mobilePhone')} />
         <Field
           label="תפקיד"
           hint={isSelf ? 'אי אפשר לשנות את התפקיד של עצמך.' : roleDescriptions[role]}
@@ -219,7 +215,7 @@ export function TemporaryPasswordDialog({
     <Modal open onClose={close} title={kind === 'created' ? 'המשתמש נוסף' : 'הסיסמה אופסה'} role="alertdialog">
       <div className="mt-3 space-y-4">
         <p className="text-navy-800">
-          הסיסמה הזמנית של <strong>{result.user.fullName}</strong> (שם משתמש: <span dir="auto">{result.user.username}</span>):
+          הסיסמה הזמנית של <strong>{result.user.fullName}</strong>. השם לכניסה: <strong>{result.user.fullName}</strong>
         </p>
         <div className="flex items-center gap-2 rounded-lg border-2 border-dashed border-teal-300 bg-teal-50 p-3">
           <code dir="ltr" className="flex-1 text-center font-mono text-2xl font-bold tracking-wider text-navy-950" data-testid="temporary-password">
@@ -230,6 +226,7 @@ export function TemporaryPasswordDialog({
             {copied ? 'הועתק' : 'העתקה'}
           </button>
         </div>
+        <SendButtons result={result} />
         <p className="text-sm text-navy-700">
           הסיסמה מוצגת <strong>פעם אחת בלבד</strong>. מסרו אותה לעובד/ת באופן אישי. בכניסה הראשונה המערכת תבקש לבחור סיסמה חדשה.
         </p>
@@ -242,3 +239,53 @@ export function TemporaryPasswordDialog({
     </Modal>
   );
 }
+
+/**
+ * "שליחה בוואטסאפ" / "שליחה ב-SMS": open a ready message to the user's phone
+ * in the manager's own app – the manager presses "send". The system itself
+ * sends nothing and keeps no copy of the password.
+ */
+function SendButtons({ result }: { result: TemporaryPasswordResponse }) {
+  const phone = result.user.mobilePhone;
+  const text = temporaryPasswordMessage(result.user.fullName, result.temporaryPassword);
+  if (!phone) {
+    return (
+      <div className="space-y-1">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass('secondary')} disabled>
+            <MessageCircle aria-hidden="true" className="size-5" />
+            שליחה בוואטסאפ
+            <span className="sr-only"> – {NO_PHONE_HINT}</span>
+          </button>
+          <button type="button" className={buttonClass('secondary')} disabled>
+            <MessageSquareText aria-hidden="true" className="size-5" />
+            שליחה ב-SMS
+            <span className="sr-only"> – {NO_PHONE_HINT}</span>
+          </button>
+        </div>
+        <p aria-hidden="true" className="text-sm text-navy-600">
+          {NO_PHONE_HINT}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap gap-2">
+        <a href={whatsAppLink(phone, text)} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary')}>
+          <MessageCircle aria-hidden="true" className="size-5" />
+          שליחה בוואטסאפ
+        </a>
+        <a href={smsLink(phone, text)} className={buttonClass('secondary')}>
+          <MessageSquareText aria-hidden="true" className="size-5" />
+          שליחה ב-SMS
+        </a>
+      </div>
+      <p className="text-sm text-navy-600">
+        נפתחת הודעה מוכנה למספר <span className="ltr-nums">{formatMobilePhone(phone)}</span>. נשאר רק ללחוץ &quot;שלח&quot;.
+      </p>
+    </div>
+  );
+}
+
+const NO_PHONE_HINT = 'לא הוזן טלפון נייד לעובד/ת. אפשר להוסיף אותו ב"עריכה" ואז לאפס סיסמה, או להעתיק ולמסור באופן אישי.';

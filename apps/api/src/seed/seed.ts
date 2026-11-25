@@ -1,6 +1,7 @@
 import {
   formatAssetCode,
   INITIAL_DEPARTMENTS,
+  INITIAL_PLACE_COLORS,
   INITIAL_MODELS,
   INITIAL_SEAT_SIZES,
   INITIAL_STORAGE_ROOMS,
@@ -51,7 +52,7 @@ export async function seedCatalogs(prisma: PrismaClient): Promise<CatalogSummary
     const location = await prisma.location.findUnique({ where: { departmentId: department.id } });
     if (!location) {
       await prisma.location.create({
-        data: { name: d.name, type: 'department', departmentId: department.id, sortOrder: i + 1 },
+        data: { name: d.name, color: INITIAL_PLACE_COLORS[d.name]!, type: 'department', departmentId: department.id, sortOrder: i + 1 },
       });
     }
   }
@@ -60,7 +61,7 @@ export async function seedCatalogs(prisma: PrismaClient): Promise<CatalogSummary
     await prisma.location.upsert({
       where: { name: room.name },
       update: {},
-      create: { name: room.name, type: 'storage', sortOrder: 100 + i + 1 },
+      create: { name: room.name, color: INITIAL_PLACE_COLORS[room.name]!, type: 'storage', sortOrder: 100 + i + 1 },
     });
   }
 

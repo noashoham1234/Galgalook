@@ -101,6 +101,8 @@ export interface LocationEventView {
 export interface LocationCount {
   locationId: string;
   name: string;
+  /** The place color (dot next to the name). */
+  color: string;
   chairs: number;
   /** The same chairs per model id (models without chairs are omitted). */
   byModel: Record<string, number>;

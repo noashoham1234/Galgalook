@@ -1,8 +1,27 @@
-import { Table2 } from 'lucide-react';
+import { BarChart3, Table2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import type { LocationCount } from '../../api/types.ts';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
+
+/** The last choice (chart or table) is remembered on this device. */
+const VIEW_KEY = 'galgalook.departmentChart.view';
+type View = 'chart' | 'table';
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'chart';
+  } catch {
+    return 'chart';
+  }
+}
+function saveView(view: View) {
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage may be blocked (private mode) – the choice is then just not remembered.
+  }
+}
 
 /**
  * Categorical colors for chair models, in FIXED catalog order (a model keeps its
@@ -34,7 +53,7 @@ function buildSeries(models: Array<{ id: string; name: string }>, data: Location
     .filter((s) => used(s.id));
   if (folded.some(used)) series.push({ id: OTHER_ID, name: 'אחר', color: OTHER_COLOR });
   const rows = data.map((d) => {
-    const row: Record<string, number | string> = { name: d.name, total: d.chairs };
+    const row: Record<string, number | string> = { name: d.name, color: d.color, total: d.chairs };
     for (const s of series) {
       row[s.id] = s.id === OTHER_ID ? folded.reduce((sum, id) => sum + (d.byModel[id] ?? 0), 0) : (d.byModel[s.id] ?? 0);
     }
@@ -68,13 +87,19 @@ function ChartTooltip({ active, payload, label, series }: TooltipContentProps<nu
 
 /** "כיסאות לפי מחלקה": one stacked bar per department, split by model. */
 export function DepartmentModelChart({ data, models }: { data: LocationCount[]; models: Array<{ id: string; name: string }> }) {
-  const [showTable, setShowTable] = useState(false);
+  const [view, setView] = useState<View>(readView);
+  const showTable = view === 'table';
+  const toggle = () => {
+    const next: View = showTable ? 'chart' : 'table';
+    setView(next);
+    saveView(next);
+  };
   const tableId = useId();
   const { series, rows } = buildSeries(models, data);
 
-  // The wrapper is hidden (sr-only), not the table: a table never shrinks below its
-  // content, so a hidden wide table would still push the phone page sideways.
-  // When shown, the wrapper scrolls sideways on narrow screens instead of the page.
+  // Chart view: the table stays for screen readers (sr-only wrapper – a hidden wide
+  // table would otherwise push the phone page sideways). Table view: the table
+  // replaces the chart and scrolls sideways on narrow screens instead of the page.
   const table = (
     <div id={tableId} className={showTable ? 'mt-4 overflow-x-auto' : 'sr-only'}>
     <table className="w-full text-start text-sm">
@@ -86,7 +111,10 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
           </th>
           {series.map((s) => (
             <th key={s.id} scope="col" className="px-2 py-2 text-start font-semibold">
-              {s.name}
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: s.color }} data-model-color={s.color} />
+                {s.name}
+              </span>
             </th>
           ))}
           <th scope="col" className="py-2 text-start font-semibold">
@@ -97,8 +125,11 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
       <tbody className="divide-y divide-navy-50">
         {rows.map((r) => (
           <tr key={String(r.name)}>
-            <th scope="row" className="py-1.5 text-start font-medium text-navy-900">
-              {r.name}
+            <th scope="row" className="py-2 text-start text-base font-bold whitespace-nowrap text-navy-950">
+              <span className="inline-flex items-center gap-2">
+                <PlaceDot color={String(r.color)} />
+                {r.name}
+              </span>
             </th>
             {series.map((s) => (
               <td key={s.id} className="px-2 py-1.5 tabular-nums">
@@ -127,15 +158,16 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
         <button
           type="button"
           className={buttonClass('ghost', 'min-h-9 text-sm')}
-          aria-expanded={showTable}
           aria-controls={tableId}
-          onClick={() => setShowTable((v) => !v)}
+          onClick={toggle}
         >
-          <Table2 aria-hidden="true" className="size-4" />
-          {showTable ? 'הסתרת הטבלה' : 'הצגה כטבלה'}
+          {showTable ? <BarChart3 aria-hidden="true" className="size-4" /> : <Table2 aria-hidden="true" className="size-4" />}
+          {showTable ? 'הצגה כגרף' : 'הצגה כטבלה'}
         </button>
       </div>
 
+      {showTable ? null : (
+        <>
       {/* Legend: color + name, so identity never depends on color alone. */}
       <ul aria-label="מקרא דגמים" className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
         {series.map((s) => (
@@ -184,6 +216,8 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
           </BarChart>
         </ResponsiveContainer>
       </div>
+        </>
+      )}
       {table}
       <p className="sr-only" style={{ color: INK }}>
         הטבלה מציגה את אותם נתונים.

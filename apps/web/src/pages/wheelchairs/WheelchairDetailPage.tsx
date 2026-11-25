@@ -7,6 +7,7 @@ import { GuardedLink } from '../../auth/permissions.tsx';
 import { NotFoundError } from '../../api/types.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
@@ -217,9 +218,12 @@ export function WheelchairDetailPage() {
               <p className="font-medium text-navy-800">לכיסא שהוצא משימוש אין מיקום.</p>
             ) : location ? (
               <>
-                <p className="text-xl font-bold text-navy-950">
-                  {location.type === 'department' ? 'מחלקת ' : ''}
-                  {formatPlaceWithFloor(location)}
+                <p className="flex items-center gap-2 text-xl font-bold text-navy-950">
+                  <PlaceDot color={location.color} className="size-3.5" />
+                  <span>
+                    {location.type === 'department' ? 'מחלקת ' : ''}
+                    {formatPlaceWithFloor(location)}
+                  </span>
                 </p>
                 <p className="mt-2 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">
                   {currentAssignment

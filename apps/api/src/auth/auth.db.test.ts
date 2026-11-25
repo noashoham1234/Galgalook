@@ -23,7 +23,7 @@ function refreshCookie(res: request.Response): string | undefined {
 }
 
 const login = (username: string, password = TEST_PASSWORD, headers = web) =>
-  api().post('/api/v1/auth/login').set(headers).send({ username, password });
+  api().post('/api/v1/auth/login').set(headers).send({ fullName: username, password });
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -36,10 +36,10 @@ afterAll(async () => {
 
 describe('login', () => {
   it('logs in, returns an access token and sets an httpOnly, SameSite=Strict refresh cookie', async () => {
-    await createTestUser(prisma, { username: 'דנה' });
+    await createTestUser(prisma, { name: 'דנה' });
     const res = await login('  דנה ');
     expect(res.status).toBe(200);
-    expect(res.body.user).toMatchObject({ username: 'דנה', role: 'physiotherapist', mustChangePassword: false });
+    expect(res.body.user).toMatchObject({ fullName: 'דנה', role: 'physiotherapist', mustChangePassword: false });
     expect(res.body.accessToken).toEqual(expect.any(String));
     expect(res.body.refreshToken).toBeUndefined();
     const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).join(';');
@@ -49,30 +49,31 @@ describe('login', () => {
     expect(await prisma.auditLog.count({ where: { action: 'auth.login' } })).toBe(1);
   });
 
-  it('is case-insensitive for English usernames', async () => {
-    await createTestUser(prisma, { username: 'dana.levi' });
-    expect((await login('Dana.Levi')).status).toBe(200);
+  it('logs in with the full name: spaces at the ends, double spaces and English case do not matter', async () => {
+    await createTestUser(prisma, { name: 'Dana Levi' });
+    expect((await login('  dana   LEVI ')).status).toBe(200);
+    expect((await login('DanaLevi')).status).toBe(401);
   });
 
   it('gives the same Hebrew message for a wrong password and an unknown user', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const wrong = await login('dana', 'wrong-password-1');
     const unknown = await login('nobody', 'wrong-password-1');
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
-    expect(wrong.body.message).toBe('שם המשתמש או הסיסמה שגויים');
+    expect(wrong.body.message).toBe('השם המלא או הסיסמה שגויים');
     expect(unknown.body.message).toBe(wrong.body.message);
   });
 
   it('requires the client header (CSRF protection) and validates the body in Hebrew', async () => {
-    expect((await api().post('/api/v1/auth/login').send({ username: 'a', password: 'b' })).status).toBe(400);
-    const empty = await api().post('/api/v1/auth/login').set(web).send({ username: '', password: '' });
+    expect((await api().post('/api/v1/auth/login').send({ fullName: 'a', password: 'b' })).status).toBe(400);
+    const empty = await api().post('/api/v1/auth/login').set(web).send({ fullName: '', password: '' });
     expect(empty.status).toBe(400);
-    expect(empty.body.message).toBe('יש להזין שם משתמש');
+    expect(empty.body.message).toBe('יש להזין שם מלא');
   });
 
   it('locks the account for 5 minutes after 5 wrong passwords, even for the right password', async () => {
-    const user = await createTestUser(prisma, { username: 'dana' });
+    const user = await createTestUser(prisma, { name: 'dana' });
     for (let i = 0; i < 4; i++) expect((await login('dana', 'wrong-password-1')).status).toBe(401);
     const fifth = await login('dana', 'wrong-password-1');
     expect(fifth.status).toBe(429);
@@ -86,7 +87,7 @@ describe('login', () => {
   });
 
   it('refuses a deactivated user with a clear message', async () => {
-    await createTestUser(prisma, { username: 'dana', active: false });
+    await createTestUser(prisma, { name: 'dana', active: false });
     const res = await login('dana');
     expect(res.status).toBe(403);
     expect(res.body.message).toContain('הושבת');
@@ -96,9 +97,9 @@ describe('login', () => {
     const limited = await createTestApp({ LOGIN_RATE_LIMIT: '3' });
     try {
       for (let i = 0; i < 3; i++) {
-        await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'x', password: 'y' });
+        await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'x', password: 'y' });
       }
-      const blocked = await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'x', password: 'y' });
+      const blocked = await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'x', password: 'y' });
       expect(blocked.status).toBe(429);
     } finally {
       await limited.close();
@@ -114,16 +115,16 @@ describe('protected endpoints and sessions', () => {
   });
 
   it('returns the current user for a valid token', async () => {
-    await createTestUser(prisma, { username: 'dana', role: 'physio_manager' });
+    await createTestUser(prisma, { name: 'dana', role: 'physio_manager' });
     const { body } = await login('dana');
     const me = await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${body.accessToken}`);
     expect(me.status).toBe(200);
-    expect(me.body).toMatchObject({ username: 'dana', role: 'physio_manager' });
+    expect(me.body).toMatchObject({ fullName: 'dana', role: 'physio_manager' });
     expect(me.body.passwordHash).toBeUndefined();
   });
 
   it('stops accepting the access token right after logout or deactivation', async () => {
-    const user = await createTestUser(prisma, { username: 'dana' });
+    const user = await createTestUser(prisma, { name: 'dana' });
     const first = await login('dana');
     const token = first.body.accessToken;
     await api().post('/api/v1/auth/logout').set(web).set('Cookie', `${REFRESH_COOKIE}=${refreshCookie(first)}`).expect(204);
@@ -137,18 +138,18 @@ describe('protected endpoints and sessions', () => {
 
 describe('refresh tokens', () => {
   it('rotates the refresh cookie on every refresh', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const first = refreshCookie(await login('dana'))!;
     const res = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', `${REFRESH_COOKIE}=${first}`);
     expect(res.status).toBe(200);
     const second = refreshCookie(res)!;
     expect(second).toBeDefined();
     expect(second).not.toBe(first);
-    expect(res.body.user.username).toBe('dana');
+    expect(res.body.user.fullName).toBe('dana');
   });
 
   it('tolerates a parallel reuse within the grace period, but revokes the session on later reuse', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const first = refreshCookie(await login('dana'))!;
     const cookie = `${REFRESH_COOKIE}=${first}`;
     expect((await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie)).status).toBe(200);
@@ -166,7 +167,7 @@ describe('refresh tokens', () => {
   });
 
   it('ends a session after 12 hours', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const cookie = `${REFRESH_COOKIE}=${refreshCookie(await login('dana'))}`;
     await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     const res = await api().post('/api/v1/auth/refresh').set(web).set('Cookie', cookie);
@@ -175,7 +176,7 @@ describe('refresh tokens', () => {
   });
 
   it('native apps receive and send the refresh token in the body instead of a cookie', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const res = await login('dana', TEST_PASSWORD, native);
     expect(res.body.refreshToken).toEqual(expect.any(String));
     expect(refreshCookie(res)).toBeUndefined();
@@ -193,7 +194,7 @@ describe('"זכור אותי" (remember me)', () => {
   };
 
   it('without it, the session ends 12 hours after login and is not extended', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const res = await login('dana');
     expect(cookieExpiry(res) - Date.now()).toBeGreaterThan(11.9 * 3600_000);
     expect(cookieExpiry(res) - Date.now()).toBeLessThan(12.1 * 3600_000);
@@ -204,8 +205,8 @@ describe('"זכור אותי" (remember me)', () => {
   });
 
   it('with it, the session lasts 14 days and moves forward on every use', async () => {
-    await createTestUser(prisma, { username: 'dana' });
-    const res = await api().post('/api/v1/auth/login').set(web).send({ username: 'dana', password: TEST_PASSWORD, rememberMe: true });
+    await createTestUser(prisma, { name: 'dana' });
+    const res = await api().post('/api/v1/auth/login').set(web).send({ fullName: 'dana', password: TEST_PASSWORD, rememberMe: true });
     expect(res.status).toBe(200);
     expect(cookieExpiry(res) - Date.now()).toBeGreaterThan(13.9 * DAY);
     const session = await prisma.session.findFirstOrThrow();
@@ -224,8 +225,8 @@ describe('"זכור אותי" (remember me)', () => {
     try {
       const res = await request(custom.getHttpServer()).get('/api/v1/auth/settings');
       expect(res.body).toEqual({ sessionHours: 8, rememberMeDays: 30, demoMode: true, publicAppUrl: null });
-      await createTestUser(prisma, { username: 'dana' });
-      const short = await request(custom.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username: 'dana', password: TEST_PASSWORD });
+      await createTestUser(prisma, { name: 'dana' });
+      const short = await request(custom.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'dana', password: TEST_PASSWORD });
       expect(cookieExpiry(short) - Date.now()).toBeLessThan(8.1 * 3600_000);
     } finally {
       await custom.close();
@@ -235,7 +236,7 @@ describe('"זכור אותי" (remember me)', () => {
 
 describe('change password', () => {
   it('with a temporary password, only "me" and "change password" are allowed until it is changed', async () => {
-    await createTestUser(prisma, { username: 'dana', mustChangePassword: true });
+    await createTestUser(prisma, { name: 'dana', mustChangePassword: true });
     const { body } = await login('dana');
     const bearer = { Authorization: `Bearer ${body.accessToken}` };
     expect(body.user.mustChangePassword).toBe(true);
@@ -259,7 +260,7 @@ describe('change password', () => {
   });
 
   it('ends the other sessions of the user but keeps the current one', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const phone = await login('dana');
     const desktop = await login('dana');
     await api()
@@ -272,7 +273,7 @@ describe('change password', () => {
   });
 
   it('accepts passwords with Hebrew, English, digits and symbols', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const { body } = await login('dana');
     const mixed = 'סיסמה-Secret 123!@#';
     await api()
@@ -284,7 +285,7 @@ describe('change password', () => {
   });
 
   it('rejects a short new password with the Hebrew message', async () => {
-    await createTestUser(prisma, { username: 'dana' });
+    await createTestUser(prisma, { name: 'dana' });
     const { body } = await login('dana');
     const res = await api()
       .post('/api/v1/auth/change-password')

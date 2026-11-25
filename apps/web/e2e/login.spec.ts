@@ -9,20 +9,20 @@ test('login: redirect, wrong password, success, reload, logout', async ({ page }
 
   // Empty form → Hebrew field messages.
   await page.getByRole('button', { name: 'כניסה' }).click();
-  await expect(page.getByText('יש להזין שם משתמש')).toBeVisible();
+  await expect(page.getByText('יש להזין שם מלא')).toBeVisible();
 
   // Wrong password → one clear message.
-  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill('wrong-password-1');
   await page.getByRole('button', { name: 'כניסה' }).click();
-  await expect(page.getByRole('alert')).toHaveText('שם המשתמש או הסיסמה שגויים');
+  await expect(page.getByRole('alert')).toHaveText('השם המלא או הסיסמה שגויים');
 
   // Show-password button.
   await page.getByRole('button', { name: 'הצגת הסיסמה' }).click();
   await expect(page.getByLabel('סיסמה', { exact: true })).toHaveAttribute('type', 'text');
 
-  // Correct password (username typed with capitals and spaces) → the requested page.
-  await page.getByLabel('שם משתמש').fill(`  ${ADMIN.username.toUpperCase()} `);
+  // Correct password (full name typed with extra spaces) → the requested page.
+  await page.getByLabel('שם מלא').fill(`  ${ADMIN.fullName.replace(' ', '   ')} `);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
@@ -48,7 +48,7 @@ test('login: redirect, wrong password, success, reload, logout', async ({ page }
 test('a temporary password must be changed before using the app', async ({ page }, testInfo) => {
   const user = tempUser(testInfo);
   await page.goto('/login');
-  await page.getByLabel('שם משתמש').fill(user.username);
+  await page.getByLabel('שם מלא').fill(user.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
 
@@ -72,7 +72,7 @@ test('a temporary password must be changed before using the app', async ({ page 
 
 test('login fields: right-aligned text, eye on the left inside the password field', async ({ page }) => {
   await page.goto('/login');
-  const username = page.getByLabel('שם משתמש');
+  const username = page.getByLabel('שם מלא');
   const password = page.getByLabel('סיסמה', { exact: true });
   await password.fill('Secret-123');
   for (const field of [username, password]) {
@@ -92,7 +92,7 @@ test('login fields: right-aligned text, eye on the left inside the password fiel
 
 test('logout from the top-bar user menu', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
@@ -109,7 +109,7 @@ test('logout from the top-bar user menu', async ({ page }) => {
 test('"זכור אותי במכשיר הזה" keeps the login for 14 days', async ({ page, context }) => {
   await page.goto('/login');
   await expect(page.getByText('החיבור יישאר פעיל 14 יום ויתחדש בכל שימוש. לא לסמן במחשב משותף.')).toBeVisible();
-  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('checkbox', { name: 'זכור אותי במכשיר הזה' }).check();
   await page.getByRole('button', { name: 'כניסה' }).click();
@@ -124,7 +124,7 @@ test('"זכור אותי במכשיר הזה" keeps the login for 14 days', asyn
 test('phone: the logo in the top bar opens the full menu; the bottom bar stays', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'phone layout only');
   await page.goto('/login');
-  await page.getByLabel('שם משתמש').fill(ADMIN.username);
+  await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();

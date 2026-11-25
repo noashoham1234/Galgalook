@@ -1,4 +1,4 @@
-import type { UserAuditEntry, UserRole } from '@galgalook/shared';
+import { formatMobilePhone, type UserAuditEntry, type UserRole } from '@galgalook/shared';
 import { roleLabels } from '../i18n/he.ts';
 
 /**
@@ -32,10 +32,12 @@ export function describeAuditEntry(entry: UserAuditEntry): string {
   }
 }
 
-const FIELD_LABELS: Record<string, string> = { role: 'תפקיד', fullName: 'שם מלא', username: 'שם משתמש' };
+/** `username` appears only in entries from before full-name login (2026-11-26). */
+const FIELD_LABELS: Record<string, string> = { role: 'תפקיד', fullName: 'שם מלא', mobilePhone: 'טלפון נייד', username: 'שם משתמש' };
 
 function valueLabel(field: string, value: unknown): string {
   if (field === 'role' && typeof value === 'string' && value in roleLabels) return roleLabels[value as UserRole];
+  if (field === 'mobilePhone') return typeof value === 'string' ? formatMobilePhone(value) : 'ללא';
   return String(value);
 }
 

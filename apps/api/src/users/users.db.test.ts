@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { UserRole } from '@galgalook/shared';
+import { DUPLICATE_USER_NAME_MESSAGE, type UserRole } from '@galgalook/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, createTestUser, TEST_PASSWORD } from '../../test/app.ts';
@@ -14,8 +14,8 @@ const api = () => request(app.getHttpServer());
 
 /** Creates a user and returns a logged-in "agent" (Authorization header) for them. */
 async function asUser(username: string, role: UserRole) {
-  const user = await createTestUser(prisma, { username, role });
-  const res = await api().post('/api/v1/auth/login').set(web).send({ username, password: TEST_PASSWORD });
+  const user = await createTestUser(prisma, { name: username, role });
+  const res = await api().post('/api/v1/auth/login').set(web).send({ fullName: username, password: TEST_PASSWORD });
   expect(res.status).toBe(200);
   const auth = { ...web, Authorization: `Bearer ${res.body.accessToken}` };
   return {
@@ -27,7 +27,7 @@ async function asUser(username: string, role: UserRole) {
 }
 
 const loginStatus = async (username: string, password = TEST_PASSWORD) =>
-  (await api().post('/api/v1/auth/login').set(web).send({ username, password })).status;
+  (await api().post('/api/v1/auth/login').set(web).send({ fullName: username, password })).status;
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -48,7 +48,7 @@ describe('who may manage users (server-enforced)', () => {
     const denied = await physio.get('/users');
     expect(denied.status).toBe(403);
     expect(denied.body.message).toBe('אין לך הרשאה לבצע את הפעולה הזו.');
-    expect((await physio.post('/users', { fullName: 'x y', username: 'xyz', role: 'physio_manager' })).status).toBe(403);
+    expect((await physio.post('/users', { fullName: 'x y', role: 'physio_manager' })).status).toBe(403);
     expect((await physio.get('/users/audit')).status).toBe(403);
   });
 
@@ -64,12 +64,12 @@ describe('who may manage users (server-enforced)', () => {
 describe('add user', () => {
   it('creates the user with a temporary password shown once; it must be changed at first login', async () => {
     const manager = await asUser('manager', 'physio_manager');
-    const res = await manager.post('/users', { fullName: 'יוסי כהן', username: 'Yossi', role: 'physiotherapist' });
+    const res = await manager.post('/users', { fullName: 'יוסי כהן', role: 'physiotherapist' });
     expect(res.status).toBe(201);
-    expect(res.body.user).toMatchObject({ username: 'yossi', role: 'physiotherapist', active: true, mustChangePassword: true });
+    expect(res.body.user).toMatchObject({ fullName: 'יוסי כהן', mobilePhone: null, role: 'physiotherapist', active: true, mustChangePassword: true });
     expect(res.body.temporaryPassword).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
 
-    const login = await api().post('/api/v1/auth/login').set(web).send({ username: 'yossi', password: res.body.temporaryPassword });
+    const login = await api().post('/api/v1/auth/login').set(web).send({ fullName: 'יוסי כהן', password: res.body.temporaryPassword });
     expect(login.body.user.mustChangePassword).toBe(true);
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'user.created' } });
@@ -79,17 +79,36 @@ describe('add user', () => {
 
   it('management may also add a physio manager (approved)', async () => {
     const management = await asUser('board', 'management');
-    expect((await management.post('/users', { fullName: 'דנה לוי', username: 'דנה', role: 'physio_manager' })).status).toBe(201);
+    expect((await management.post('/users', { fullName: 'דנה לוי', role: 'physio_manager' })).status).toBe(201);
   });
 
-  it('rejects a taken username (any letter case) and invalid input in Hebrew', async () => {
-    const manager = await asUser('manager', 'physio_manager');
-    const taken = await manager.post('/users', { fullName: 'מישהו', username: 'MANAGER', role: 'management' });
+  it('the full name is the login name: a taken name (spaces / English case ignored) is refused with a clear message', async () => {
+    const manager = await asUser('Manager One', 'physio_manager');
+    const taken = await manager.post('/users', { fullName: '  manager   ONE ', role: 'management' });
     expect(taken.status).toBe(409);
-    expect(taken.body.errors).toContainEqual({ path: 'username', message: 'שם המשתמש כבר קיים. בחרו שם אחר.' });
-    const bad = await manager.post('/users', { fullName: '', username: 'a b', role: 'admin' });
+    expect(taken.body.errors).toContainEqual({ path: 'fullName', message: DUPLICATE_USER_NAME_MESSAGE });
+    expect((await manager.post('/users', { fullName: 'Manager One 2', role: 'management' })).status).toBe(201);
+    const bad = await manager.post('/users', { fullName: 'a<b', role: 'admin', mobilePhone: '123' });
     expect(bad.status).toBe(400);
-    expect(bad.body.errors.map((e: { path: string }) => e.path).sort()).toEqual(['fullName', 'role', 'username']);
+    expect(bad.body.errors.map((e: { path: string }) => e.path).sort()).toEqual(['fullName', 'mobilePhone', 'role']);
+    // Renaming into another user's name is refused too.
+    const other = await asUser('other', 'physiotherapist');
+    expect((await manager.patch(`/users/${other.user.id}`, { fullName: 'MANAGER ONE' })).status).toBe(409);
+  });
+
+  it('stores the mobile phone (Israeli format accepted), shows it only in user management, and the name change changes the login', async () => {
+    const manager = await asUser('manager', 'physio_manager');
+    const res = await manager.post('/users', { fullName: 'נועה שהם', role: 'physiotherapist', mobilePhone: '050-123 4567' });
+    expect(res.body.user.mobilePhone).toBe('+972501234567');
+    const list = await manager.get('/users?q=נועה');
+    expect(list.body[0].mobilePhone).toBe('+972501234567');
+    const login = await api().post('/api/v1/auth/login').set(web).send({ fullName: 'נועה שהם', password: res.body.temporaryPassword });
+    expect(login.body.user).not.toHaveProperty('mobilePhone');
+    await manager.patch(`/users/${res.body.user.id}`, { fullName: 'נועה שהם כהן', mobilePhone: '' }).expect(200);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'user.updated' } });
+    expect(audit.after).toEqual({ fullName: 'נועה שהם כהן', mobilePhone: null });
+    expect(await loginStatus('נועה שהם', res.body.temporaryPassword)).toBe(401);
+    expect(await loginStatus('נועה שהם כהן', res.body.temporaryPassword)).toBe(200);
   });
 });
 
@@ -117,7 +136,7 @@ describe('edit, deactivate and the rules that protect the system', () => {
 
   it('always keeps at least one active physio manager', async () => {
     const board = await asUser('board', 'management');
-    const onlyManager = await createTestUser(prisma, { username: 'onlymanager', role: 'physio_manager' });
+    const onlyManager = await createTestUser(prisma, { name: 'onlymanager', role: 'physio_manager' });
     for (const res of [
       await board.patch(`/users/${onlyManager.id}`, { role: 'physiotherapist' }),
       await board.post(`/users/${onlyManager.id}/deactivate`),
@@ -126,7 +145,7 @@ describe('edit, deactivate and the rules that protect the system', () => {
       expect(res.body.message).toBe('חייב להישאר לפחות מנהל/ת פיזיותרפיה פעיל/ה אחד/ת.');
     }
     // With a second active manager it is allowed.
-    await createTestUser(prisma, { username: 'second', role: 'physio_manager' });
+    await createTestUser(prisma, { name: 'second', role: 'physio_manager' });
     expect((await board.post(`/users/${onlyManager.id}/deactivate`)).status).toBe(200);
   });
 
@@ -166,7 +185,7 @@ describe('passwords and sessions', () => {
   it('"ניתוק מכל המכשירים" for a user ends all their sessions and is audited', async () => {
     const manager = await asUser('manager', 'physio_manager');
     const phone = await asUser('other', 'physiotherapist');
-    const desktop = await api().post('/api/v1/auth/login').set(web).send({ username: 'other', password: TEST_PASSWORD });
+    const desktop = await api().post('/api/v1/auth/login').set(web).send({ fullName: 'other', password: TEST_PASSWORD });
     const res = await manager.post(`/users/${phone.user.id}/revoke-sessions`);
     expect(res.body).toEqual({ sessionsEnded: 2 });
     expect((await phone.get('/auth/me')).status).toBe(401);
@@ -178,7 +197,7 @@ describe('passwords and sessions', () => {
 
   it('"יציאה מכל המכשירים" for oneself ends every own session, including this one', async () => {
     const me = await asUser('physio', 'physiotherapist');
-    const other = await api().post('/api/v1/auth/login').set(web).send({ username: 'physio', password: TEST_PASSWORD });
+    const other = await api().post('/api/v1/auth/login').set(web).send({ fullName: 'physio', password: TEST_PASSWORD });
     expect((await me.post('/auth/logout-all')).status).toBe(204);
     expect((await me.get('/auth/me')).status).toBe(401);
     expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${other.body.accessToken}`)).status).toBe(401);
@@ -189,7 +208,7 @@ describe('passwords and sessions', () => {
 describe('user-changes log', () => {
   it('lists user changes newest first with who did it and to whom (no login noise)', async () => {
     const manager = await asUser('manager', 'physio_manager');
-    const created = await manager.post('/users', { fullName: 'יוסי כהן', username: 'yossi', role: 'physiotherapist' });
+    const created = await manager.post('/users', { fullName: 'יוסי כהן', role: 'physiotherapist' });
     await manager.patch(`/users/${created.body.user.id}`, { role: 'management' }).expect(200);
     const res = await manager.get('/users/audit');
     expect(res.status).toBe(200);

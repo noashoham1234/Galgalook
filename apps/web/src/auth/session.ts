@@ -35,10 +35,10 @@ async function accept(response: AuthTokenResponse) {
   setState({ status: 'authenticated', user: response.user });
 }
 
-export async function login(username: string, password: string, rememberMe = false): Promise<AuthUser> {
+export async function login(fullName: string, password: string, rememberMe = false): Promise<AuthUser> {
   const response = await rawRequest<AuthTokenResponse>('/auth/login', {
     method: 'POST',
-    body: { username, password, rememberMe },
+    body: { fullName, password, rememberMe },
   });
   await accept(response);
   return response.user;

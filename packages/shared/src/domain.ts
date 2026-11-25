@@ -88,6 +88,8 @@ export interface Location {
   departmentId: string | null;
   /** Optional, e.g. "2", "קרקע", "מינוס 1". */
   floor: string | null;
+  /** Palette color, e.g. "#c62828" (see place-colors.ts). */
+  color: string;
   active: boolean;
 }
 

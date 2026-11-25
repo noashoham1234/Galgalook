@@ -13,45 +13,49 @@ export const AUTH_RULES = {
   lockoutMinutes: 5,
   passwordMinLength: 10,
   passwordMaxLength: 200,
-  usernameMinLength: 3,
-  usernameMaxLength: 32,
+  fullNameMinLength: 2,
+  fullNameMaxLength: 60,
 } as const;
 
 /**
- * Usernames: Hebrew and English letters, digits, ".", "-", "_".
- * Stored normalized (Unicode NFC, trimmed, lower-case) so "Dana" and "dana" are the same user.
+ * A user logs in with their FULL NAME (decided 2026-11-25: one field, "שם מלא").
+ * Spaces at the ends and repeated spaces do not matter, nor English upper/lower case.
  */
-export const USERNAME_PATTERN = /^[A-Za-zא-ת0-9._-]+$/;
-
-export function normalizeUsername(username: string): string {
-  return username.normalize('NFC').trim().toLowerCase();
+export function cleanFullName(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
-export const usernameSchema = z
-  .string({ error: 'יש להזין שם משתמש' })
-  .transform(normalizeUsername)
-  .pipe(
-    z
-      .string()
-      .min(AUTH_RULES.usernameMinLength, { error: `שם המשתמש צריך להכיל לפחות ${AUTH_RULES.usernameMinLength} תווים` })
-      .max(AUTH_RULES.usernameMaxLength, { error: `שם המשתמש יכול להכיל עד ${AUTH_RULES.usernameMaxLength} תווים` })
-      .regex(USERNAME_PATTERN, { error: 'שם המשתמש יכול להכיל אותיות בעברית או באנגלית, ספרות, נקודה, מקף וקו תחתון' }),
-  );
+/** The login key stored for a user (unique): the cleaned full name in lower case. */
+export function normalizeLoginName(name: string): string {
+  return cleanFullName(name).toLowerCase();
+}
+
+/** Hebrew or English letters, digits, spaces, hyphen, dot and apostrophes (גרש). */
+export const FULL_NAME_PATTERN = /^[\p{L}\p{M}0-9 '"׳״.-]+$/u;
+
+/** Shown when another user already has this name (409). */
+export const DUPLICATE_USER_NAME_MESSAGE = 'כבר קיים/ת עובד/ת בשם הזה. כדי להבדיל, הוסיפו אות או מספר (למשל "נועה שהם 2").';
 
 export const passwordSchema = z
   .string({ error: 'יש להזין סיסמה' })
   .min(AUTH_RULES.passwordMinLength, { error: `הסיסמה צריכה להכיל לפחות ${AUTH_RULES.passwordMinLength} תווים` })
   .max(AUTH_RULES.passwordMaxLength, { error: `הסיסמה יכולה להכיל עד ${AUTH_RULES.passwordMaxLength} תווים` });
 
+/** A user's full name – also the name used to log in. Stored cleaned (see cleanFullName). */
 export const fullNameSchema = z
   .string({ error: 'יש להזין שם מלא' })
-  .trim()
-  .min(2, { error: 'יש להזין שם מלא' })
-  .max(80, { error: 'השם יכול להכיל עד 80 תווים' });
+  .transform(cleanFullName)
+  .pipe(
+    z
+      .string()
+      .min(AUTH_RULES.fullNameMinLength, { error: 'יש להזין שם מלא' })
+      .max(AUTH_RULES.fullNameMaxLength, { error: `השם יכול להכיל עד ${AUTH_RULES.fullNameMaxLength} תווים` })
+      .regex(FULL_NAME_PATTERN, { error: 'השם יכול להכיל אותיות בעברית או באנגלית, ספרות, רווחים, מקף, נקודה וגרש' }),
+  );
 
 /** Login form: only checks that both fields were filled (format is not revealed). */
 export const loginSchema = z.object({
-  username: z.string({ error: 'יש להזין שם משתמש' }).trim().min(1, { error: 'יש להזין שם משתמש' }),
+  fullName: z.string({ error: 'יש להזין שם מלא' }).trim().min(1, { error: 'יש להזין שם מלא' }),
   password: z.string({ error: 'יש להזין סיסמה' }).min(1, { error: 'יש להזין סיסמה' }),
   /**
    * "זכור אותי במכשיר הזה": the session lasts REMEMBER_ME_DAYS (default 14) and is
@@ -77,7 +81,6 @@ export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 /** First user (physio manager), created by `npm run setup:first-admin`. */
 export const firstAdminSchema = z.object({
   fullName: fullNameSchema,
-  username: usernameSchema,
   password: passwordSchema,
 });
 export type FirstAdminInput = z.input<typeof firstAdminSchema>;
@@ -85,7 +88,7 @@ export type FirstAdminInput = z.input<typeof firstAdminSchema>;
 /** The logged-in user as returned by the API. */
 export interface AuthUser {
   id: string;
-  username: string;
+  /** Also the login name. */
   fullName: string;
   role: UserRole;
   /** true after an administrator set a temporary password. */

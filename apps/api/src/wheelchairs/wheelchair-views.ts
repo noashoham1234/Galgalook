@@ -41,7 +41,7 @@ export function patientName(patient: { firstName: string; lastName: string }): s
 }
 
 export function toLocation(row: LocationRow): Location {
-  return { id: row.id, name: row.name, type: row.type, departmentId: row.departmentId, floor: row.floor, active: row.active };
+  return { id: row.id, name: row.name, type: row.type, departmentId: row.departmentId, floor: row.floor, color: row.color, active: row.active };
 }
 
 /** The derived location row: patient's department when assigned, else the storage room, none when retired. */

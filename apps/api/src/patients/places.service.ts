@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ModelCount, PlacesOverview } from '@galgalook/shared';
+import { defaultPlaceColor, type ModelCount, type PlacesOverview } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
@@ -21,6 +21,8 @@ export interface PlaceChanges {
   name?: string;
   /** null clears the floor. */
   floor?: string | null;
+  /** A palette color (validated by the schema). */
+  color?: string;
   active?: boolean;
 }
 
@@ -83,6 +85,7 @@ export class PlacesService {
           id: d.id,
           name: d.name,
           floor: d.location?.floor ?? null,
+          color: d.location!.color,
           active: d.active,
           locationId: d.location!.id,
           activePatients: d._count.patients,
@@ -92,29 +95,38 @@ export class PlacesService {
       }),
       storageRooms: storageRooms.map((l) => {
         const models = modelsIn(stored, l.id);
-        return { id: l.id, name: l.name, floor: l.floor, active: l.active, chairs: models.length, byModel: countByModel(models) };
+        return { id: l.id, name: l.name, floor: l.floor, color: l.color, active: l.active, chairs: models.length, byModel: countByModel(models) };
       }),
     };
   }
 
-  async createDepartment(actorId: string, name: string, floor: string | null = null) {
+  /** Without a chosen color: the first palette color of that kind no place uses yet. */
+  private async colorFor(tx: Tx, kind: 'department' | 'storage', chosen?: string) {
+    if (chosen) return chosen;
+    const used = await tx.location.findMany({ where: { type: kind }, select: { color: true } });
+    return defaultPlaceColor(kind, used.map((l) => l.color));
+  }
+
+  async createDepartment(actorId: string, name: string, floor: string | null = null, chosenColor?: string) {
     await this.serialized(async (tx) => {
       await this.assertNameFree(tx, name);
+      const color = await this.colorFor(tx, 'department', chosenColor);
       const last = await tx.department.aggregate({ _max: { sortOrder: true } });
       const sortOrder = (last._max.sortOrder ?? 0) + 1;
       const department = await tx.department.create({ data: { name, sortOrder } });
-      await tx.location.create({ data: { name, floor, type: 'department', departmentId: department.id, sortOrder } });
-      await writeAudit(tx, { actorId, action: 'place.created', entityType: 'department', entityId: department.id, after: { name, floor } });
+      await tx.location.create({ data: { name, floor, color, type: 'department', departmentId: department.id, sortOrder } });
+      await writeAudit(tx, { actorId, action: 'place.created', entityType: 'department', entityId: department.id, after: { name, floor, color } });
     });
     return this.overview();
   }
 
-  async createStorage(actorId: string, name: string, floor: string | null = null) {
+  async createStorage(actorId: string, name: string, floor: string | null = null, chosenColor?: string) {
     await this.serialized(async (tx) => {
       await this.assertNameFree(tx, name);
+      const color = await this.colorFor(tx, 'storage', chosenColor);
       const last = await tx.location.aggregate({ where: { type: 'storage' }, _max: { sortOrder: true } });
-      const location = await tx.location.create({ data: { name, floor, type: 'storage', sortOrder: (last._max.sortOrder ?? 100) + 1 } });
-      await writeAudit(tx, { actorId, action: 'place.created', entityType: 'storage', entityId: location.id, after: { name, floor } });
+      const location = await tx.location.create({ data: { name, floor, color, type: 'storage', sortOrder: (last._max.sortOrder ?? 100) + 1 } });
+      await writeAudit(tx, { actorId, action: 'place.created', entityType: 'storage', entityId: location.id, after: { name, floor, color } });
     });
     return this.overview();
   }
@@ -135,17 +147,22 @@ export class PlacesService {
       await tx.department.update({ where: { id }, data: shared });
       await tx.location.update({
         where: { id: department.location.id },
-        data: { ...shared, ...(input.floor !== undefined ? { floor: input.floor } : {}) },
+        data: {
+          ...shared,
+          ...(input.floor !== undefined ? { floor: input.floor } : {}),
+          ...(input.color !== undefined ? { color: input.color } : {}),
+        },
       });
       await writeAudit(tx, {
         actorId,
         action: 'place.updated',
         entityType: 'department',
         entityId: id,
-        before: { name: department.name, floor: department.location.floor, active: department.active },
+        before: { name: department.name, floor: department.location.floor, color: department.location.color, active: department.active },
         after: {
           name: input.name ?? department.name,
           floor: input.floor !== undefined ? input.floor : department.location.floor,
+          color: input.color ?? department.location.color,
           active: input.active ?? department.active,
         },
       });
@@ -169,6 +186,7 @@ export class PlacesService {
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.floor !== undefined ? { floor: input.floor } : {}),
+          ...(input.color !== undefined ? { color: input.color } : {}),
           ...(input.active !== undefined ? { active: input.active } : {}),
         },
       });
@@ -177,10 +195,11 @@ export class PlacesService {
         action: 'place.updated',
         entityType: 'storage',
         entityId: id,
-        before: { name: location.name, floor: location.floor, active: location.active },
+        before: { name: location.name, floor: location.floor, color: location.color, active: location.active },
         after: {
           name: input.name ?? location.name,
           floor: input.floor !== undefined ? input.floor : location.floor,
+          color: input.color ?? location.color,
           active: input.active ?? location.active,
         },
       });

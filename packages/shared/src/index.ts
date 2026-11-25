@@ -9,3 +9,4 @@ export * from './wheelchair-query.ts';
 export * from './patients.ts';
 export * from './places.ts';
 export * from './qr.ts';
+export * from './place-colors.ts';

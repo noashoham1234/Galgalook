@@ -199,3 +199,31 @@ describe('places ("מחלקות ומיקומים")', () => {
     expect(await prisma.location.count({ where: { name: 'מחסן זמני' } })).toBe(1);
   });
 });
+
+describe('place colors (gemstones / neutral storage colors)', () => {
+  it('real places start with their color; a new place gets the first free one; editing accepts only palette colors', async () => {
+    const { body } = await board.get('/places');
+    const color = (name: string) => [...body.departments, ...body.storageRooms].find((p: { name: string }) => p.name === name).color;
+    expect(color('אודם')).toBe('#c62828');
+    expect(color('ספיר')).toBe('#1a3d9e');
+    expect(color('מחסן פיזיותרפיה')).toBe('#6d4c41');
+    expect((await board.get('/dashboard')).body.byDepartment[0]).toMatchObject({ name: 'אודם', color: '#c62828' });
+    expect((await board.get('/catalogs')).body.locations.every((l: { color: string }) => /^#[0-9a-f]{6}$/.test(l.color))).toBe(true);
+
+    const added = await physio.post('/places/departments', { name: 'פנינה' });
+    const pnina = added.body.departments.find((d: { name: string }) => d.name === 'פנינה');
+    expect(pnina.color).toBe('#c2185b');
+    const store = (await physio.post('/places/storage', { name: 'מחסן צבע', color: '#C2B8A3' })).body.storageRooms.find(
+      (s: { name: string }) => s.name === 'מחסן צבע',
+    );
+    expect(store.color).toBe('#c2b8a3');
+
+    const bad = await physio.patch(`/places/departments/${pnina.id}`, { color: '#123456' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.errors).toContainEqual({ path: 'color', message: 'יש לבחור צבע מהרשימה' });
+    await physio.patch(`/places/departments/${pnina.id}`, { color: '#7f8f2e' }).expect(200);
+    expect((await prisma.location.findFirstOrThrow({ where: { departmentId: pnina.id } })).color).toBe('#7f8f2e');
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'place.updated', entityId: pnina.id } });
+    expect(audit.after).toMatchObject({ color: '#7f8f2e' });
+  });
+});

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { safeNextPath } from './safeNextPath.ts';
 import { authedRequest, getAuthState, login, logout, refreshSession, restoreSession, setAuthStateForTests } from './session.ts';
 
-const user = { id: 'u1', username: 'dana', fullName: 'דנה', role: 'physiotherapist', mustChangePassword: false } as const;
+const user = { id: 'u1', fullName: 'דנה', role: 'physiotherapist', mustChangePassword: false } as const;
 const tokens = (accessToken: string) => ({ accessToken, expiresIn: 900, user });
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

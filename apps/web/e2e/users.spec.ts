@@ -2,15 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, BOARD, loginViaApi, logoutAllUser, PHYSIO } from './fixtures.ts';
 
 /** Logs in through the login form in a fresh page. */
-async function loginWithForm(page: Page, username: string, password: string) {
+async function loginWithForm(page: Page, fullName: string, password: string) {
   await page.goto('/login');
-  await page.getByLabel('שם משתמש').fill(username);
+  await page.getByLabel('שם מלא').fill(fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'כניסה' }).click();
 }
 
 test('manager: add a user (temporary password shown once), then deactivate; both appear in the log', async ({ page, browser }, testInfo) => {
-  const username = `חדש.${testInfo.project.name}`;
   const fullName = `עובד חדש ${testInfo.project.name}`;
   await loginViaApi(page, ADMIN);
   await page.goto('/admin/users');
@@ -21,24 +20,36 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   const add = page.getByRole('dialog', { name: 'הוספת משתמש' });
   await add.getByRole('button', { name: 'הוספה' }).click();
   await expect(add.getByText('יש להזין שם מלא')).toBeVisible();
+  // The full name is the login name: an existing name is refused with a clear message.
+  await add.getByLabel('שם מלא').fill(`  ${ADMIN.fullName} `);
+  await add.getByRole('button', { name: 'הוספה' }).click();
+  await expect(add.getByText('כבר קיים/ת עובד/ת בשם הזה')).toBeVisible();
   await add.getByLabel('שם מלא').fill(fullName);
-  await add.getByLabel('שם משתמש').fill(username);
+  await add.getByLabel('טלפון נייד').fill('03-1234567');
+  await add.getByRole('button', { name: 'הוספה' }).click();
+  await expect(add.getByText('מספר טלפון נייד לא תקין')).toBeVisible();
+  await add.getByLabel('טלפון נייד').fill('050-123-4567');
   await add.getByLabel('תפקיד').selectOption({ label: 'פיזיותרפיסט/ית' });
   await add.getByRole('button', { name: 'הוספה' }).click();
 
   const shown = page.getByRole('alertdialog', { name: 'המשתמש נוסף' });
   const temporaryPassword = (await shown.getByTestId('temporary-password').textContent())!.trim();
   expect(temporaryPassword).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  // Ready-made message to the user's phone (the manager presses "send" in their own app).
+  const text = `שלום ${fullName}, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: ${fullName}. סיסמה זמנית: ${temporaryPassword}. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.`;
+  await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', `https://wa.me/972501234567?text=${encodeURIComponent(text)}`);
+  await expect(shown.getByRole('link', { name: 'שליחה ב-SMS' })).toHaveAttribute('href', `sms:+972501234567?&body=${encodeURIComponent(text)}`);
   await shown.getByRole('button', { name: 'סיימתי' }).click();
 
   const row = page.getByRole('listitem').filter({ hasText: fullName });
   await expect(row).toContainText('סיסמה זמנית');
   await expect(row).toContainText('עדיין לא נכנס/ה');
+  await expect(row).toContainText('050-123-4567');
 
   // The new user logs in with the temporary password → must choose a new one.
   const other = await browser.newContext();
   const otherPage = await other.newPage();
-  await loginWithForm(otherPage, username, temporaryPassword);
+  await loginWithForm(otherPage, fullName, temporaryPassword);
   await expect(otherPage.getByRole('heading', { level: 1, name: 'בחירת סיסמה חדשה' })).toBeVisible();
 
   // Deactivate (with confirmation) → the other browser is logged out and cannot log in.
@@ -49,7 +60,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await page.getByLabel('סטטוס').selectOption({ label: 'מושבתים' });
   await expect(page.getByRole('listitem').filter({ hasText: fullName })).toContainText('מושבת/ת');
 
-  await loginWithForm(otherPage, username, temporaryPassword);
+  await loginWithForm(otherPage, fullName, temporaryPassword);
   await expect(otherPage.getByRole('alert')).toContainText('המשתמש הושבת');
   await other.close();
 

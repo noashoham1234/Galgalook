@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createPlaceSchema, type CreatePlaceInput, type ModelCount } from '@galgalook/shared';
+import { createPlaceSchema, defaultPlaceColor, placeTextColor, type CreatePlaceInput, type ModelCount } from '@galgalook/shared';
 import { Building2, ChevronLeft, Pencil, Plus, Power, Warehouse } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
@@ -10,21 +10,24 @@ import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
+import { PlaceColorPicker } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 
 type Kind = 'departments' | 'storage';
-type Editing = { kind: Kind; id?: string; name?: string; floor?: string | null } | null;
+type Editing = { kind: Kind; id?: string; name?: string; floor?: string | null; color?: string } | null;
 
 const KIND_WORDS = {
   departments: { one: 'מחלקה', add: 'הוספת מחלקה' },
   storage: { one: 'מחסן', add: 'הוספת מחסן' },
 } as const;
 
-/** Add (no id) or edit (id) a department / storage room: name and floor. */
-function PlaceDialog({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
+/** Add (no id) or edit (id) a department / storage room: name, floor and color. */
+function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Editing>; usedColors: string[]; onClose: () => void }) {
+  const colorKind = editing.kind === 'departments' ? 'department' : 'storage';
+  const [color, setColor] = useState(editing.color ?? defaultPlaceColor(colorKind, usedColors));
   const add = useAddPlace();
   const update = useUpdatePlace();
   const toast = useToast();
@@ -40,7 +43,7 @@ function PlaceDialog({ editing, onClose }: { editing: NonNullable<Editing>; onCl
   const word = KIND_WORDS[editing.kind].one;
 
   const onSubmit = handleSubmit(async (values) => {
-    const input = { name: values.name, floor: values.floor ?? null };
+    const input = { name: values.name, floor: values.floor ?? null, color };
     try {
       if (editing.id) await update.mutateAsync({ kind: editing.kind, id: editing.id, input });
       else await add.mutateAsync({ kind: editing.kind, input });
@@ -60,6 +63,7 @@ function PlaceDialog({ editing, onClose }: { editing: NonNullable<Editing>; onCl
         <Field label="קומה" hint='רשות. למשל "2", "קרקע" או "מינוס 1".' error={errors.floor?.message}>
           {(p) => <input {...p} {...register('floor')} className={inputClass} autoComplete="off" />}
         </Field>
+        <PlaceColorPicker kind={colorKind} value={color} onChange={setColor} />
         {editing.kind === 'departments' && !editing.id ? (
           <p className="text-sm text-navy-600">כל מחלקה היא גם מיקום: כיסאות של מטופלי המחלקה יוצגו במיקום הזה.</p>
         ) : null}
@@ -100,6 +104,7 @@ function ModelBreakdown({ locationId, byModel }: { locationId: string; byModel: 
 function PlaceCard({
   name,
   floor,
+  color,
   active,
   facts,
   chairs,
@@ -109,6 +114,7 @@ function PlaceCard({
 }: {
   name: string;
   floor: string | null;
+  color: string;
   active: boolean;
   facts?: string;
   chairs: string;
@@ -117,26 +123,29 @@ function PlaceCard({
   actions: ReactNode;
 }) {
   return (
-    <li className={`${cardClass} flex flex-col p-4 ${active ? '' : 'opacity-75'}`}>
-      <div className="flex items-start gap-2">
+    <li className={`${cardClass} flex flex-col overflow-hidden ${active ? '' : 'opacity-75'}`} data-place-color={color}>
+      {/* Colored top strip: the text color is chosen for contrast (white or dark). */}
+      <div className="flex items-start gap-2 px-4 py-3" style={{ backgroundColor: color, color: placeTextColor(color) }}>
         <div className="min-w-0 flex-1">
-          <h3 className="text-xl font-bold text-navy-950">{name}</h3>
-          <p className="text-navy-600">{floor ? `קומה ${floor}` : 'קומה לא הוזנה'}</p>
-          {active ? null : (
-            <span className="mt-1 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-700 ring-1 ring-slate-200 ring-inset">
-              מושבת/ת
-            </span>
-          )}
+          <h3 className="text-xl font-bold">{name}</h3>
+          {floor ? <p>קומה {floor}</p> : null}
         </div>
-        {actions}
+        {actions ? <div className="rounded-lg bg-white/90 text-navy-900">{actions}</div> : null}
       </div>
-      <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-navy-800">
+      {active ? null : (
+        <span className="mx-4 mt-3 inline-block self-start rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-700 ring-1 ring-slate-200 ring-inset">
+          מושבת/ת
+        </span>
+      )}
+      <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-4 text-navy-800">
         {facts ? <span>{facts}</span> : null}
         <Link to={`/wheelchairs?location=${locationId}`} className="font-semibold underline underline-offset-2 hover:text-teal-700">
           {chairs}
         </Link>
       </p>
-      <ModelBreakdown locationId={locationId} byModel={byModel} />
+      <div className="px-4 pb-4">
+        <ModelBreakdown locationId={locationId} byModel={byModel} />
+      </div>
     </li>
   );
 }
@@ -161,12 +170,12 @@ export function LocationsPage() {
     }
   };
 
-  const actions = (kind: Kind, place: { id: string; name: string; floor: string | null; active: boolean }) =>
+  const actions = (kind: Kind, place: { id: string; name: string; floor: string | null; color: string; active: boolean }) =>
     canEdit ? (
       <ActionMenu
         label={`פעולות עבור ${place.name}`}
         items={[
-          { label: 'עריכת שם וקומה', icon: Pencil, onSelect: () => setEditing({ kind, ...place }) },
+          { label: 'עריכת שם, קומה וצבע', icon: Pencil, onSelect: () => setEditing({ kind, ...place }) },
           place.active
             ? { label: 'השבתה', icon: Power, danger: true, onSelect: () => void setActive(kind, place.id, place.name, false) }
             : { label: 'הפעלה מחדש', icon: Power, onSelect: () => void setActive(kind, place.id, place.name, true) },
@@ -211,6 +220,7 @@ export function LocationsPage() {
                   key={d.id}
                   name={d.name}
                   floor={d.floor}
+                  color={d.color}
                   active={d.active}
                   facts={patientsLabel(d.activePatients)}
                   chairs={chairsLabel(d.chairs)}
@@ -230,6 +240,7 @@ export function LocationsPage() {
                   key={s.id}
                   name={s.name}
                   floor={s.floor}
+                  color={s.color}
                   active={s.active}
                   chairs={chairsLabel(s.chairs)}
                   locationId={s.id}
@@ -241,7 +252,13 @@ export function LocationsPage() {
           </section>
         </div>
       )}
-      {editing ? <PlaceDialog editing={editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <PlaceDialog
+          editing={editing}
+          usedColors={(editing.kind === 'departments' ? places.data?.departments : places.data?.storageRooms)?.map((p) => p.color) ?? []}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </>
   );
 }

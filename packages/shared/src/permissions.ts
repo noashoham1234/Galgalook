@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fullNameSchema, USER_ROLES, usernameSchema, type UserRole } from './auth.ts';
+import { fullNameSchema, USER_ROLES, type UserRole } from './auth.ts';
 
 /**
  * What each role may do – the single source for the server (enforcement) and the
@@ -45,10 +45,70 @@ export const FORBIDDEN_MESSAGE = 'אין לך הרשאה לבצע את הפעו�
 
 export const userRoleSchema = z.enum(USER_ROLES, { error: 'יש לבחור תפקיד' });
 
+// ---------- Mobile phone (for sending a temporary password) ----------
+
+/**
+ * "טלפון נייד" of a user – optional, seen only in user management (physio
+ * manager and management). Stored as +<country><number>; an Israeli number
+ * may be typed as 050-1234567.
+ */
+export function normalizeMobilePhone(input: string): string | null {
+  const raw = input.trim();
+  if (!/^\+?[\d\s().-]+$/.test(raw)) return null;
+  const digits = raw.replace(/\D/g, '');
+  let international: string;
+  if (raw.startsWith('+')) international = digits;
+  else if (digits.startsWith('00')) international = digits.slice(2);
+  else if (digits.startsWith('972')) international = digits;
+  else if (digits.startsWith('0')) international = `972${digits.slice(1)}`;
+  else return null;
+  if (international.startsWith('9720')) international = `972${international.slice(4)}`;
+  if (international.startsWith('972') && !/^9725\d{8}$/.test(international)) return null;
+  return /^\d{9,15}$/.test(international) ? `+${international}` : null;
+}
+
+/** "+972501234567" → "050-123-4567" (other countries as stored). */
+export function formatMobilePhone(phone: string): string {
+  const m = /^\+972(5\d)(\d{3})(\d{4})$/.exec(phone);
+  return m ? `0${m[1]}-${m[2]}-${m[3]}` : phone;
+}
+
+export const MOBILE_PHONE_ERROR = 'מספר טלפון נייד לא תקין. למשל 050-1234567';
+
+/** Optional: empty → null. */
+export const mobilePhoneSchema = z
+  .string()
+  .nullable()
+  .transform((value, ctx) => {
+    const text = (value ?? '').trim();
+    if (!text) return null;
+    const phone = normalizeMobilePhone(text);
+    if (!phone) {
+      ctx.addIssue({ code: 'custom', message: MOBILE_PHONE_ERROR });
+      return z.NEVER;
+    }
+    return phone;
+  });
+
+/** The ready-made message with a temporary password (sent by the manager from their own phone). */
+export function temporaryPasswordMessage(fullName: string, temporaryPassword: string): string {
+  return `שלום ${fullName}, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: ${fullName}. סיסמה זמנית: ${temporaryPassword}. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.`;
+}
+
+/** Opens WhatsApp with the message to this number. */
+export function whatsAppLink(phone: string, text: string): string {
+  return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+}
+
+/** Opens the phone's SMS app with the message ("?&body=" works on iPhone and Android). */
+export function smsLink(phone: string, text: string): string {
+  return `sms:${phone}?&body=${encodeURIComponent(text)}`;
+}
+
 export const createUserSchema = z.object({
   fullName: fullNameSchema,
-  username: usernameSchema,
   role: userRoleSchema,
+  mobilePhone: mobilePhoneSchema.optional().transform((v) => v ?? null),
 });
 export type CreateUserInput = z.input<typeof createUserSchema>;
 
@@ -56,15 +116,19 @@ export const updateUserSchema = z
   .object({
     fullName: fullNameSchema.optional(),
     role: userRoleSchema.optional(),
+    /** null or "" clears it. */
+    mobilePhone: mobilePhoneSchema.optional(),
   })
-  .refine((v) => v.fullName !== undefined || v.role !== undefined, { error: 'לא נשלח שינוי' });
+  .refine((v) => v.fullName !== undefined || v.role !== undefined || v.mobilePhone !== undefined, { error: 'לא נשלח שינוי' });
 export type UpdateUserInput = z.input<typeof updateUserSchema>;
 
 /** One row in the user management list (never includes the password hash). */
 export interface ManagedUser {
   id: string;
-  username: string;
+  /** Also the login name. */
   fullName: string;
+  /** "+972501234567" or null. Only in user management. */
+  mobilePhone: string | null;
   role: UserRole;
   active: boolean;
   /** A temporary password was set and not yet replaced. */

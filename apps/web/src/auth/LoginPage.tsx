@@ -32,7 +32,7 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: '', password: '', rememberMe: false },
+    defaultValues: { fullName: '', password: '', rememberMe: false },
   });
 
   if (auth.status === 'loading') return <LoadingState label="בודקים חיבור…" />;
@@ -41,7 +41,7 @@ export function LoginPage() {
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);
     try {
-      await login(values.username, values.password, values.rememberMe);
+      await login(values.fullName, values.password, values.rememberMe);
       navigate(next, { replace: true });
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : 'הכניסה נכשלה. נסו שוב.');
@@ -56,11 +56,11 @@ export function LoginPage() {
       {!serverError && auth.reason === 'logged-out-all' ? <FormAlert kind="info">יצאת מכל המכשירים.</FormAlert> : null}
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        <Field label="שם משתמש" error={errors.username?.message}>
+        <Field label="שם מלא" error={errors.fullName?.message}>
           {(p) => (
             <input
               {...p}
-              {...register('username')}
+              {...register('fullName')}
               className={`${inputClass} text-right`}
               dir="rtl"
               autoComplete="username"

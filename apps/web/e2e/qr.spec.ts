@@ -15,7 +15,7 @@ test('a label link asks for a login first, then opens the chair page (nothing sh
   await expect(page).toHaveURL(/\/login\?next=%2Fc%2F/);
   await expect(page.getByText(E2E_QR_CHAIR)).toHaveCount(0);
 
-  await page.getByLabel('שם משתמש').fill(PHYSIO.username);
+  await page.getByLabel('שם מלא').fill(PHYSIO.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(PHYSIO.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
   await expect(chairHeading(page)).toContainText(E2E_QR_CHAIR);
@@ -29,14 +29,29 @@ test('an unknown label shows a clear message', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'סריקה חוזרת' })).toBeVisible();
 });
 
-test('scanning a label with the camera opens the chair page', async ({ page }) => {
+test('scanning a label with the camera opens the chair page (phone)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'camera scanning is for phones');
   await loginViaApi(page, PHYSIO);
   await page.goto('/scan');
   // The fake camera shows the label of WC-000003.
   await expect(chairHeading(page)).toContainText(E2E_QR_CHAIR, { timeout: 20_000 });
 });
 
-test('without camera permission: a Hebrew explanation, and the chair code can be typed', async ({ page }) => {
+test('computer: no "סריקת QR" in the menu; the scan address offers only the chair-code search', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'desktop layout');
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'סריקת QR' })).toBeHidden();
+  await page.goto('/scan');
+  await expect(page.getByRole('heading', { level: 1, name: 'חיפוש כיסא לפי קוד' })).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
+  await page.getByLabel('קוד כיסא', { exact: true }).fill('WC-7');
+  await page.getByRole('button', { name: 'חיפוש הכיסא' }).click();
+  await expect(page).toHaveURL(/\/wheelchairs\?q=WC-7$/);
+});
+
+test('phone: without camera permission a Hebrew explanation, and the chair code can be typed', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'camera scanning is for phones');
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
   });

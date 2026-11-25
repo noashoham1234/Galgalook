@@ -86,7 +86,6 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page }
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('11 מדבקות')).toBeVisible();
   await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-000001');
-  await expect(page.getByText('הקובץ מוכן.')).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);

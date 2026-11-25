@@ -2,10 +2,10 @@
  * npm run setup:first-admin
  *
  * Creates the first user of the system (role: physio manager). Asks for the
- * name, username and password in the terminal – the password is not shown while
+ * full name (also the login name) and password in the terminal – the password is not shown while
  * typing and is never written to any file. Works only when there are no users yet.
  */
-import { firstAdminSchema, fullNameSchema, passwordSchema, usernameSchema } from '@galgalook/shared';
+import { firstAdminSchema, fullNameSchema, passwordSchema } from '@galgalook/shared';
 import type { z } from 'zod';
 import { createFirstAdmin, FirstAdminExistsError } from '../src/auth/first-admin.ts';
 import { loadConfig } from '../src/config/env.ts';
@@ -90,8 +90,7 @@ async function main() {
 
     console.log('יצירת המשתמש הראשון במערכת (מנהל/ת פיזיותרפיה)');
     console.log('───────────────────────────────────────────────');
-    const fullName = await askValid('שם מלא: ', fullNameSchema);
-    const username = await askValid('שם משתמש (עברית או אנגלית, בלי רווחים): ', usernameSchema);
+    const fullName = await askValid('שם מלא (משמש גם לכניסה למערכת): ', fullNameSchema);
     let password: string;
     for (;;) {
       password = await askValid('סיסמה (לפחות 10 תווים, לא תוצג): ', passwordSchema, true);
@@ -100,10 +99,10 @@ async function main() {
       console.log('  ✖ הסיסמאות אינן זהות. נסו שוב.');
     }
 
-    const user = await createFirstAdmin(prisma, firstAdminSchema.parse({ fullName, username, password }));
+    const user = await createFirstAdmin(prisma, firstAdminSchema.parse({ fullName, password }));
     console.log('');
-    console.log(`✔ נוצר/ה ${user.fullName} (שם משתמש: ${user.username}) בתפקיד מנהל/ת פיזיותרפיה.`);
-    console.log('  עכשיו אפשר להתחבר למערכת עם שם המשתמש והסיסמה שבחרת.');
+    console.log(`✔ נוצר/ה ${user.fullName} בתפקיד מנהל/ת פיזיותרפיה.`);
+    console.log(`  עכשיו אפשר להתחבר למערכת עם השם המלא "${user.fullName}" והסיסמה שבחרת.`);
   } catch (error) {
     if (error instanceof FirstAdminExistsError) {
       console.log('✖ כבר קיימים משתמשים במערכת, ולכן אי אפשר ליצור "משתמש ראשון".');

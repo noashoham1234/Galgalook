@@ -67,7 +67,8 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
             <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-navy-300">{group.label}</p>
             <ul className="space-y-1">
               {group.items.map((item) => (
-                <li key={item.to}>
+                // The desktop side bar (lg and up) leaves out phone-only screens.
+                <li key={item.to} className={item.phoneOnly ? 'lg:hidden' : undefined}>
                   <SideNavLink item={item} onNavigate={onNavigate} />
                 </li>
               ))}

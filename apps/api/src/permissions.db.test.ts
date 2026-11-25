@@ -97,7 +97,7 @@ const cases: Case[] = [
   { name: 'rename a department', allowed: EDITORS, run: (a) => a.patch(`/places/departments/${ids.sapir}`, { name: 'ספיר' }) },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
-  { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: 'משתמש הרשאות', username: `perm${unique()}`, role: 'physiotherapist' }) },
+  { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
 ];
 
 describe('permissions matrix (server-enforced)', () => {

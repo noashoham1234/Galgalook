@@ -29,6 +29,7 @@ import type {
   WheelchairModel,
 } from './domain.ts';
 import { formatAssetCode } from './rules.ts';
+import { INITIAL_PLACE_COLORS } from './place-colors.ts';
 
 /** Fixed "now" for the demo dataset so it is reproducible. */
 export const MOCK_REFERENCE_DATE = new Date('2026-11-20T10:00:00.000Z');
@@ -120,6 +121,7 @@ export function createDemoData(): DemoData {
     type: 'storage' as const,
     departmentId: null,
     floor: null,
+    color: INITIAL_PLACE_COLORS[r.name]!,
     active: true,
   }));
 
@@ -131,6 +133,7 @@ export function createDemoData(): DemoData {
       type: 'department' as const,
       departmentId: d.id,
       floor: null,
+      color: INITIAL_PLACE_COLORS[d.name]!,
       active: true,
     })),
     ...storageRooms,

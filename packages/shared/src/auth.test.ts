@@ -1,26 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { changePasswordSchema, normalizeUsername, passwordSchema, usernameSchema } from './auth.ts';
+import { changePasswordSchema, cleanFullName, fullNameSchema, normalizeLoginName, passwordSchema } from './auth.ts';
 
 const message = (result: { success: boolean; error?: { issues: Array<{ message: string }> } }) =>
   result.success ? null : result.error!.issues[0]!.message;
 
-describe('usernames', () => {
-  it('accepts Hebrew and English letters, digits, dot, dash and underscore', () => {
-    for (const name of ['dana.levi', 'דנה', 'דנה_לוי-2', 'Physio_01', 'יוסי.כהן']) {
-      expect(usernameSchema.safeParse(name).success).toBe(true);
+describe('full name = login name', () => {
+  it('accepts Hebrew and English names with spaces, digits, hyphen and apostrophes', () => {
+    for (const name of ['נועה שהם', 'Dana Levi', 'נועה שהם 2', "ג'ורג' בן-דוד", 'D. Levi']) {
+      expect(fullNameSchema.safeParse(name).success, name).toBe(true);
     }
   });
 
-  it('normalizes case and spaces, so Dana and dana are the same user', () => {
-    expect(normalizeUsername('  Dana.Levi ')).toBe('dana.levi');
-    expect(usernameSchema.parse(' DANA ')).toBe('dana');
+  it('cleans spaces; the login key also ignores English case', () => {
+    expect(fullNameSchema.parse('  נועה   שהם ')).toBe('נועה שהם');
+    expect(cleanFullName(' Dana	 Levi ')).toBe('Dana Levi');
+    expect(normalizeLoginName('  DANA   levi ')).toBe('dana levi');
+    expect(normalizeLoginName('נועה  שהם')).toBe(normalizeLoginName('נועה שהם'));
   });
 
-  it('rejects spaces, other scripts and symbols with a Hebrew message', () => {
-    for (const name of ['dana levi', 'дана', 'dana@x', 'ab']) {
-      expect(usernameSchema.safeParse(name).success).toBe(false);
+  it('rejects symbols and a too-short name with a Hebrew message', () => {
+    for (const name of ['dana@x', 'a<b', 'x', '   ']) {
+      expect(fullNameSchema.safeParse(name).success, name).toBe(false);
     }
-    expect(message(usernameSchema.safeParse('dana levi'))).toContain('אותיות בעברית או באנגלית');
+    expect(message(fullNameSchema.safeParse('dana@x'))).toContain('אותיות בעברית או באנגלית');
   });
 });
 

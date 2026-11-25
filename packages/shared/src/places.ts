@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { placeColorSchema } from './place-colors.ts';
 
 /**
  * Departments and storage rooms ("מחלקות ומיקומים"). Every department is also a
@@ -18,6 +19,7 @@ export interface DepartmentOverview {
   name: string;
   /** Optional, e.g. "2", "קרקע". */
   floor: string | null;
+  color: string;
   active: boolean;
   /** The department's location (used by the chair-list location filter). */
   locationId: string;
@@ -33,6 +35,7 @@ export interface StorageRoomOverview {
   id: string;
   name: string;
   floor: string | null;
+  color: string;
   active: boolean;
   /** Unassigned, non-retired chairs kept there. */
   chairs: number;
@@ -63,10 +66,18 @@ export const placeFloorSchema = z
   .transform((v) => (v === '' ? null : v))
   .nullable();
 
-export const createPlaceSchema = z.object({ name: placeNameSchema, floor: placeFloorSchema.optional() });
+/** Without a color the place gets the first free palette color of its kind. */
+export const createPlaceSchema = z.object({ name: placeNameSchema, floor: placeFloorSchema.optional(), color: placeColorSchema.optional() });
 export type CreatePlaceInput = z.input<typeof createPlaceSchema>;
 
 export const updatePlaceSchema = z
-  .object({ name: placeNameSchema.optional(), floor: placeFloorSchema.optional(), active: z.boolean().optional() })
-  .refine((v) => v.name !== undefined || v.floor !== undefined || v.active !== undefined, { error: 'לא נשלח שינוי' });
+  .object({
+    name: placeNameSchema.optional(),
+    floor: placeFloorSchema.optional(),
+    color: placeColorSchema.optional(),
+    active: z.boolean().optional(),
+  })
+  .refine((v) => v.name !== undefined || v.floor !== undefined || v.color !== undefined || v.active !== undefined, {
+    error: 'לא נשלח שינוי',
+  });
 export type UpdatePlaceInput = z.input<typeof updatePlaceSchema>;

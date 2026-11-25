@@ -75,7 +75,11 @@ test('places as cards: floor, patients, chairs per model; adding a storage room 
   const departments = page.getByRole('region', { name: 'מחלקות' });
   await expect(departments.getByRole('heading', { level: 3 })).toHaveCount(10);
   const odem = departments.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'אודם', exact: true }) });
-  await expect(odem).toContainText('קומה לא הוזנה');
+  // No floor entered → nothing about the floor; a colored strip (gemstone color) with readable text.
+  await expect(odem).not.toContainText('קומה');
+  await expect(odem).toHaveAttribute('data-place-color', '#c62828');
+  const yahalom = departments.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'יהלום', exact: true }) });
+  await expect(yahalom.getByRole('heading', { name: 'יהלום' })).toHaveCSS('color', 'rgb(11, 26, 46)');
   await expect(odem).toContainText(/\d+ מטופלים/);
   await expect(odem).not.toContainText('פעילים');
   // A model row opens the chair list filtered to this department and model.
@@ -90,9 +94,13 @@ test('places as cards: floor, patients, chairs per model; adding a storage room 
   const dialog = page.getByRole('dialog', { name: 'הוספת מחסן' });
   await dialog.getByLabel('שם המחסן').fill(name);
   await dialog.getByLabel('קומה').fill('מינוס 1');
+  // A new storage room gets the first free neutral color; another one can be chosen.
+  await expect(dialog.getByRole('radio', { name: 'טאופ' })).toBeChecked();
+  await dialog.getByText('חאקי בהיר').click();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   const card = page.getByRole('region', { name: 'מחסנים' }).getByRole('listitem').filter({ hasText: name });
   await expect(card).toContainText('קומה מינוס 1');
+  await expect(card).toHaveAttribute('data-place-color', '#c2b8a3');
 });
 
 test('management: patients and places are view-only (greyed out with the reason)', async ({ page }) => {
@@ -110,9 +118,18 @@ test('dashboard: per-model chart with legend and table view; "כיסאות של 
   await page.goto('/');
   const chart = page.getByRole('region', { name: 'כיסאות לפי מחלקה' });
   await expect(chart.getByRole('list', { name: 'מקרא דגמים' }).getByRole('listitem').first()).toBeVisible();
+  // The table replaces the chart (and back); the choice is remembered.
   await chart.getByRole('button', { name: 'הצגה כטבלה' }).click();
   await expect(chart.getByRole('table')).toBeVisible();
-  await expect(chart.getByRole('rowheader', { name: 'אודם' })).toBeVisible();
+  await expect(chart.getByRole('list', { name: 'מקרא דגמים' })).toHaveCount(0);
+  await expect(chart.getByRole('rowheader', { name: 'אודם' }).locator('[data-color="#c62828"]')).toBeVisible();
+  await expect(chart.getByRole('columnheader').locator('[data-model-color]').first()).toBeVisible();
+  await page.reload();
+  await expect(chart.getByRole('table')).toBeVisible();
+  await chart.getByRole('button', { name: 'הצגה כגרף' }).click();
+  await expect(chart.getByRole('list', { name: 'מקרא דגמים' })).toBeVisible();
+  // The table stays only for screen readers in chart view.
+  await expect(chart.locator('table').locator('..')).toHaveClass(/sr-only/);
 
   const card = page.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ });
   await expect(card).toBeVisible();

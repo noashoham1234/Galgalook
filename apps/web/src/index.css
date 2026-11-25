@@ -66,3 +66,24 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Label printing (PrintPages): only the label pages are printed, at their exact size. */
+.print-root {
+  display: none;
+}
+@media print {
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block;
+  }
+  .print-page {
+    break-after: page;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-page:last-child {
+    break-after: auto;
+  }
+}

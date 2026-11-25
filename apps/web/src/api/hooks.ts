@@ -65,6 +65,8 @@ export function useQrLabelChairs(ids: string[]) {
     queryKey: ['qr-labels', ids] as const,
     queryFn: () => api.getQrLabels(ids),
     enabled: ids.length > 0,
+    // Taking a chair out keeps the shown labels (filtered) instead of a loading state.
+    placeholderData: keepPreviousData,
   });
 }
 

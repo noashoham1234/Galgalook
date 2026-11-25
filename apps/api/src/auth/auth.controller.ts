@@ -46,7 +46,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthTokenResponse> {
     const client = clientKind(req);
-    const issued = await this.auth.login(body.username, body.password, { ip: req.ip ?? 'unknown', client }, body.rememberMe);
+    const issued = await this.auth.login(body.fullName, body.password, { ip: req.ip ?? 'unknown', client }, body.rememberMe);
     return this.respond(issued, client, res);
   }
 

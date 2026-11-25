@@ -319,7 +319,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       const countsFor = (type: 'department' | 'storage') =>
         db.locations
           .filter((l) => l.type === type)
-          .map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
+          .map((l) => ({ locationId: l.id, name: l.name, color: l.color, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
 
       const recentMoves = [...db.locationEvents]
         .filter((e) => e.fromLocationId !== null)

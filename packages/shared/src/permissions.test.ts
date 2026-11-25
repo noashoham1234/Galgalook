@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, createUserSchema, PERMISSIONS, updateUserSchema } from './permissions.ts';
+import { can, createUserSchema, PERMISSIONS, updateUserSchema, formatMobilePhone, normalizeMobilePhone, smsLink, temporaryPasswordMessage, whatsAppLink } from './permissions.ts';
 
 describe('permissions (spec matrix)', () => {
   it('physiotherapist: edits chairs, assignments, patients, labels; no retire, reports, users or request handling', () => {
@@ -33,17 +33,39 @@ describe('permissions (spec matrix)', () => {
 });
 
 describe('user schemas', () => {
-  it('create: full name, username (normalized) and role', () => {
-    expect(createUserSchema.parse({ fullName: ' יוסי כהן ', username: 'Yossi', role: 'management' })).toEqual({
+  it('create: full name (cleaned), role and an optional mobile phone', () => {
+    expect(createUserSchema.parse({ fullName: ' יוסי  כהן ', role: 'management' })).toEqual({
       fullName: 'יוסי כהן',
-      username: 'yossi',
       role: 'management',
+      mobilePhone: null,
     });
-    expect(createUserSchema.safeParse({ fullName: 'יוסי', username: 'yossi', role: 'admin' }).success).toBe(false);
+    expect(createUserSchema.parse({ fullName: 'יוסי', role: 'management', mobilePhone: '052-765 4321' }).mobilePhone).toBe('+972527654321');
+    expect(createUserSchema.safeParse({ fullName: 'יוסי', role: 'admin' }).success).toBe(false);
+    expect(createUserSchema.safeParse({ fullName: 'יוסי', role: 'management', mobilePhone: '03-1234567' }).success).toBe(false);
   });
 
   it('update: at least one field', () => {
     expect(updateUserSchema.safeParse({}).success).toBe(false);
     expect(updateUserSchema.safeParse({ role: 'physiotherapist' }).success).toBe(true);
+  });
+});
+
+describe('mobile phone and the ready-made temporary-password message', () => {
+  it('normalizes Israeli mobile numbers in common forms', () => {
+    for (const v of ['0501234567', '050-123-4567', '050 1234567', '+972 50-123-4567', '972501234567', '00972501234567', '+972 050 1234567']) {
+      expect(normalizeMobilePhone(v), v).toBe('+972501234567');
+    }
+    for (const v of ['03-1234567', '05012345', 'abc', '050-123-4567x']) expect(normalizeMobilePhone(v), v).toBeNull();
+    expect(normalizeMobilePhone('+44 7700 900123')).toBe('+447700900123');
+    expect(formatMobilePhone('+972501234567')).toBe('050-123-4567');
+  });
+
+  it('builds the message and the WhatsApp / SMS links (nothing is sent by the system)', () => {
+    const text = temporaryPasswordMessage('נועה שהם', 'k7mx-q9rt-a3fp');
+    expect(text).toBe(
+      'שלום נועה שהם, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: נועה שהם. סיסמה זמנית: k7mx-q9rt-a3fp. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.',
+    );
+    expect(whatsAppLink('+972501234567', 'שלום')).toBe('https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D');
+    expect(smsLink('+972501234567', 'a b')).toBe('sms:+972501234567?&body=a%20b');
   });
 });

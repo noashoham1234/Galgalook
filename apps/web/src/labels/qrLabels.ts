@@ -1,4 +1,4 @@
-import type { LabelPage, PageItem } from './types.ts';
+import { MM_PER_PT, type LabelPage, type PageItem } from './types.ts';
 
 /**
  * QR label sheet templates. A template is data only, so another sheet (a
@@ -24,6 +24,10 @@ export interface QrLabelTemplate {
   tieHole: boolean;
   /** Safe area inside each label: nothing is drawn closer to the edge. */
   paddingMm: number;
+  /** "גלגלוק" at the top. */
+  titleSizePt: number;
+  /** The chair code under the QR (shrinks to fit the label width if needed). */
+  codeSizePt: number;
 }
 
 export const QR_LABEL_TEMPLATES: QrLabelTemplate[] = [
@@ -40,6 +44,24 @@ export const QR_LABEL_TEMPLATES: QrLabelTemplate[] = [
     cutLines: true,
     tieHole: false,
     paddingMm: 7,
+    titleSizePt: 16,
+    codeSizePt: 24,
+  },
+  {
+    id: 'a4-12',
+    name: 'A4 – 12 מדבקות בעמוד (3 × 4)',
+    description: 'מדבקות קטנות יותר (כ-6.3 × 6.9 ס"מ), עם קווי חיתוך. קוד ה-QR כ-4 ס"מ – נסרק בנוחות.',
+    pageWidthMm: 210,
+    pageHeightMm: 297,
+    columns: 3,
+    rows: 4,
+    marginMm: 10,
+    gapMm: 0,
+    cutLines: true,
+    tieHole: false,
+    paddingMm: 5,
+    titleSizePt: 12,
+    codeSizePt: 18,
   },
 ];
 
@@ -80,10 +102,10 @@ const CUT = '#9aa5b4';
 /** Everything inside one label: app name, QR code, chair code (and a tie-hole mark). */
 export function qrLabelItems(t: QrLabelTemplate, cell: Cell, label: QrLabelData): PageItem[] {
   const p = t.paddingMm;
-  const titleSize = 16;
-  const codeSize = 24;
-  const titleBlock = 9; // mm reserved for the app name
-  const codeBlock = 12; // mm reserved for the chair code
+  const titleMm = t.titleSizePt * MM_PER_PT;
+  const codeMm = t.codeSizePt * MM_PER_PT;
+  const titleBlock = titleMm * 1.6; // space reserved for the app name
+  const codeBlock = codeMm * 1.4; // space reserved for the chair code
   const holeBlock = t.tieHole ? 7 : 0;
   const qrSize = Math.min(cell.w - 2 * p, cell.h - 2 * p - titleBlock - codeBlock - holeBlock - 4);
   const cx = cell.x + cell.w / 2;
@@ -91,15 +113,15 @@ export function qrLabelItems(t: QrLabelTemplate, cell: Cell, label: QrLabelData)
   const items: PageItem[] = [];
   if (t.tieHole) items.push({ kind: 'circle', cx, cy: cell.y + p + 2.5, r: 2.5, color: CUT, lineWidthMm: 0.3 });
   items.push(
-    { kind: 'text', x: cx, y: top + 6, text: 'גלגלוק', sizePt: titleSize, font: 'sans-bold', align: 'center', color: NAVY },
+    { kind: 'text', x: cx, y: top + titleMm * 1.07, text: 'גלגלוק', sizePt: t.titleSizePt, font: 'sans-bold', align: 'center', color: NAVY },
     { kind: 'qr', x: cx - qrSize / 2, y: top + titleBlock + 2, size: qrSize, value: label.link },
     {
       kind: 'text',
       x: cx,
-      y: cell.y + cell.h - p - 2,
+      y: cell.y + cell.h - p - codeMm * 0.25,
       text: label.assetCode,
-      sizePt: codeSize,
-      minSizePt: 14,
+      sizePt: t.codeSizePt,
+      minSizePt: 12,
       maxWidth: cell.w - 2 * p,
       font: 'sans-bold',
       align: 'center',
@@ -109,16 +131,11 @@ export function qrLabelItems(t: QrLabelTemplate, cell: Cell, label: QrLabelData)
   return items;
 }
 
-/**
- * Lays out the labels on pages. `startAt` (1-based) skips used positions on
- * the first sheet (sticker paper that was partly used).
- */
-export function layoutQrLabels(labels: QrLabelData[], t: QrLabelTemplate, startAt = 1): LabelPage[] {
+/** Lays out the labels on pages, always from the first place of the first sheet. */
+export function layoutQrLabels(labels: QrLabelData[], t: QrLabelTemplate): LabelPage[] {
   const perPage = labelsPerPage(t);
-  const skip = Math.min(Math.max(1, Math.floor(startAt)), perPage) - 1;
   const pages: LabelPage[] = [];
-  labels.forEach((label, i) => {
-    const slot = i + skip;
+  labels.forEach((label, slot) => {
     const pageIndex = Math.floor(slot / perPage);
     if (!pages[pageIndex]) pages[pageIndex] = { widthMm: t.pageWidthMm, heightMm: t.pageHeightMm, items: t.cutLines ? cutLines(t) : [] };
     pages[pageIndex].items.push(...qrLabelItems(t, cellAt(t, slot % perPage), label));
