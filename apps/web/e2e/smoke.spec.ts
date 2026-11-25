@@ -128,7 +128,8 @@ test('chair titles, size and location filters', async ({ page }) => {
   await expect(async () => {
     const texts = await titles.allInnerTexts();
     expect(texts.length).toBeGreaterThan(0);
-    for (const t of texts) expect(t).toMatch(/WC-\d{6} – מטופל\/ת הדגמה \d+ – (אחלמה|בתיקון)/);
+    // Patient names are shown "שם משפחה שם פרטי": "הדגמה מטופל/ת 07".
+    for (const t of texts) expect(t).toMatch(/WC-\d{6} – הדגמה מטופל\/ת \d+ – (אחלמה|בתיקון)/);
   }).toPass();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

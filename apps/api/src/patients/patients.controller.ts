@@ -1,0 +1,95 @@
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  createPlaceSchema,
+  updatePlaceSchema,
+  type PatientDetail,
+  type PatientListItem,
+  type PlacesOverview,
+} from '@galgalook/shared';
+import type { z } from 'zod';
+import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
+import { PatientsService } from './patients.service.ts';
+import { PlacesService } from './places.service.ts';
+
+/** Every logged-in role sees patients; physiotherapist and physio manager add, edit and move them. */
+@Controller('patients')
+export class PatientsController {
+  constructor(private readonly patients: PatientsService) {}
+
+  @Get()
+  list(@Query('q') q?: string, @Query('department') departmentId?: string, @Query('status') status?: string): Promise<PatientListItem[]> {
+    return this.patients.list({
+      q,
+      departmentId: departmentId || undefined,
+      status: status === 'inactive' || status === 'all' ? status : 'active',
+    });
+  }
+
+  @Get(':id')
+  detail(@Param('id') id: string): Promise<PatientDetail> {
+    return this.patients.detail(id);
+  }
+
+  @RequirePermission('patients.edit')
+  @Post()
+  create(@CurrentAuth() auth: AuthContext, @Body() body: unknown): Promise<PatientListItem> {
+    return this.patients.create(auth.userId, body);
+  }
+
+  /** Saves the patient form; a new department moves the patient and their chair. */
+  @RequirePermission('patients.edit')
+  @Put(':id')
+  update(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Body() body: unknown): Promise<PatientListItem> {
+    return this.patients.update(auth.userId, id, body);
+  }
+}
+
+/** "מחלקות ומיקומים": everyone sees them; physiotherapist and physio manager change them. */
+@Controller('places')
+export class PlacesController {
+  constructor(private readonly places: PlacesService) {}
+
+  @Get()
+  overview(): Promise<PlacesOverview> {
+    return this.places.overview();
+  }
+
+  @RequirePermission('catalogs.edit')
+  @Post('departments')
+  createDepartment(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(createPlaceSchema)) body: z.output<typeof createPlaceSchema>,
+  ): Promise<PlacesOverview> {
+    return this.places.createDepartment(auth.userId, body.name);
+  }
+
+  @RequirePermission('catalogs.edit')
+  @Patch('departments/:id')
+  updateDepartment(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updatePlaceSchema)) body: z.output<typeof updatePlaceSchema>,
+  ): Promise<PlacesOverview> {
+    return this.places.updateDepartment(auth.userId, id, body);
+  }
+
+  @RequirePermission('catalogs.edit')
+  @Post('storage')
+  createStorage(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(createPlaceSchema)) body: z.output<typeof createPlaceSchema>,
+  ): Promise<PlacesOverview> {
+    return this.places.createStorage(auth.userId, body.name);
+  }
+
+  @RequirePermission('catalogs.edit')
+  @Patch('storage/:id')
+  updateStorage(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updatePlaceSchema)) body: z.output<typeof updatePlaceSchema>,
+  ): Promise<PlacesOverview> {
+    return this.places.updateStorage(auth.userId, id, body);
+  }
+}

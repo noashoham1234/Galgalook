@@ -239,7 +239,7 @@ export function WheelchairListPage() {
                 id="wheelchair-search"
                 type="search"
                 className={`${inputClass} ps-10`}
-                placeholder="מספר כיסא (למשל 5), מספר סידורי, דגם או יצרן"
+                placeholder="מספר כיסא (למשל 5), שם מטופל/ת, דגם, יצרן או מספר סידורי"
                 value={query.q ?? ''}
                 onChange={(e) => update({ q: e.target.value || undefined })}
               />

@@ -20,6 +20,7 @@ import {
   type WheelchairStatus,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
+import { patientSearchWhere } from '../patients/patients.service.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
@@ -133,6 +134,8 @@ export class WheelchairsService {
           { model: { name: { contains: q, mode: 'insensitive' } } },
           { manufacturer: { contains: q, mode: 'insensitive' } },
           { serialNumber: { contains: q, mode: 'insensitive' } },
+          // The patient the chair is assigned to (name in any order, or internal ID).
+          { assignments: { some: { endedAt: null, patient: patientSearchWhere(q) } } },
         ],
       });
     }

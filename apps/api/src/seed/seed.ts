@@ -148,7 +148,8 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
         update: {},
         create: {
           internalId: p.internalId,
-          displayName: p.displayName,
+          firstName: p.firstName,
+          lastName: p.lastName,
           departmentId: required(departmentIds, p.departmentId),
           active: p.active,
         },

@@ -141,7 +141,9 @@ export function createDemoData(): DemoData {
     return {
       id: `patient-${n}`,
       internalId: `P-DEMO-${String(i + 1).padStart(3, '0')}`,
-      displayName: `מטופל/ת הדגמה ${n}`,
+      // Displayed "הדגמה מטופל/ת 07" (last name first).
+      firstName: `מטופל/ת ${n}`,
+      lastName: 'הדגמה',
       departmentId: departments[departmentIndex]!.id,
       active: i < 29,
     };

@@ -14,7 +14,7 @@ async function fixture() {
   const size = await prisma.seatSize.findFirstOrThrow();
   const newChair = () => prisma.wheelchair.create({ data: { modelId: model.id, seatSizeId: size.id } });
   const newPatient = (n: number) =>
-    prisma.patient.create({ data: { internalId: `P-TEST-${n}`, displayName: `מטופל/ת בדיקה ${n}`, departmentId: department.id } });
+    prisma.patient.create({ data: { internalId: `P-TEST-${n}`, firstName: `בדיקה ${n}`, lastName: 'מטופל/ת', departmentId: department.id } });
   return { department, newChair, newPatient };
 }
 

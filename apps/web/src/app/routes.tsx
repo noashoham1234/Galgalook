@@ -22,6 +22,8 @@ const form = () =>
       </RequirePermission>
     ),
   }));
+const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
+const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
@@ -55,6 +57,8 @@ export const routes: RouteObject[] = [
       { path: 'wheelchairs/:id', lazy: detail },
       { path: 'wheelchairs/:id/edit', lazy: form },
       { path: 'admin/users', lazy: users },
+      { path: 'patients', lazy: patients },
+      { path: 'locations', lazy: locations },
       // Target of QR deep links in Phase 3: /c/<public-token>
       {
         path: 'c/:token',

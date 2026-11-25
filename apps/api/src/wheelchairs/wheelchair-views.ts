@@ -2,6 +2,7 @@ import {
   deriveChairLocationId,
   deriveWheelchairStatus,
   formatAssetCode,
+  formatPatientName,
   formatSeatSize,
   type AssignmentView,
   type Location,
@@ -34,9 +35,9 @@ type LocationRow = Prisma.LocationGetPayload<object>;
 /** Shown when nobody is recorded as the actor (demo data, setup scripts). */
 export const SYSTEM_ACTOR = 'מערכת';
 
-/** Name shown for a patient. 2f switches this to "שם משפחה שם פרטי". */
-export function patientName(patient: { displayName: string }): string {
-  return patient.displayName;
+/** Name shown for a patient: "שם משפחה שם פרטי". */
+export function patientName(patient: { firstName: string; lastName: string }): string {
+  return formatPatientName(patient);
 }
 
 export function toLocation(row: LocationRow): Location {

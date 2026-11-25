@@ -125,7 +125,9 @@ model Patient {
   id           String       @id @default(uuid(7)) @db.Uuid
   /// Internal institution identifier – never a national ID number.
   internalId   String       @unique @map("internal_id")
-  displayName  String       @map("display_name")
+  firstName    String       @map("first_name")
+  /// Shown first: "שם משפחה שם פרטי".
+  lastName     String       @map("last_name")
   departmentId String       @map("department_id") @db.Uuid
   department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   active       Boolean      @default(true)
@@ -134,6 +136,7 @@ model Patient {
   assignments  Assignment[]
 
   @@index([departmentId])
+  @@index([lastName, firstName])
   @@map("patients")
 }
 

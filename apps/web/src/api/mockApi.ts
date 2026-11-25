@@ -5,6 +5,7 @@ import {
   deriveChairLocationId,
   deriveWheelchairStatus,
   formatAssetCode,
+  formatPatientName,
   formatSeatSize,
   OPERATIONAL_STATUSES,
   RETIRE_ASSIGNED_MESSAGE,
@@ -99,7 +100,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       modelName: byId(db.models, w.modelId)?.name ?? '—',
       seatSizeLabel: size ? formatSeatSize(size) : '—',
       patient: patient
-        ? { displayName: patient.displayName, departmentName: byId(db.departments, patient.departmentId)?.name ?? '—' }
+        ? { displayName: formatPatientName(patient), departmentName: byId(db.departments, patient.departmentId)?.name ?? '—' }
         : null,
       location: location ? { id: location.id, name: location.name, type: location.type } : null,
     };
@@ -120,7 +121,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     const patient = byId(db.patients, a.patientId);
     return {
       id: a.id,
-      patientDisplayName: patient?.displayName ?? '—',
+      patientDisplayName: patient ? formatPatientName(patient) : '—',
       patientInternalId: patient?.internalId ?? '—',
       patientDepartmentName: byId(db.departments, patient?.departmentId)?.name ?? '—',
       startedAt: a.startedAt,

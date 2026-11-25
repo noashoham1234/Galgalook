@@ -95,7 +95,9 @@ export interface Patient {
   id: string;
   /** Internal institution identifier. Never a national ID number. */
   internalId: string;
-  displayName: string;
+  firstName: string;
+  /** Displayed first: "שם משפחה שם פרטי" (formatPatientName). */
+  lastName: string;
   departmentId: string;
   active: boolean;
 }

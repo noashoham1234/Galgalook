@@ -29,6 +29,7 @@ export interface Catalogs {
 
 /** The patient a chair is assigned to, as shown in titles. */
 export interface AssignedPatientSummary {
+  /** "שם משפחה שם פרטי" */
   displayName: string;
   departmentName: string;
 }
