@@ -1,0 +1,128 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { UserRole } from '@galgalook/shared';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, loginAs } from '../test/app.ts';
+import { clearTestDatabase, testDatabaseUrl } from '../test/db.ts';
+import { createPrismaClient } from './prisma/create-client.ts';
+import { seedCatalogs, seedDemoData } from './seed/seed.ts';
+
+/**
+ * The permissions matrix of the spec ("Users and permissions"), checked on the
+ * server for every endpoint and every role. 403 = refused; anything else = allowed.
+ */
+const url = testDatabaseUrl();
+const prisma = createPrismaClient(url);
+let app: NestExpressApplication;
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+const agents = {} as Record<UserRole, Agent>;
+let counter = 0;
+const unique = () => `${++counter}`;
+
+/** Ids from the demo data, read once. */
+const ids = {} as { freeChairs: string[]; chair: string; patient: string; sapir: string; storage: string; model: string; size: string };
+
+beforeAll(async () => {
+  app = await createTestApp();
+  await clearTestDatabase(prisma, url);
+  await seedCatalogs(prisma);
+  await seedDemoData(prisma);
+  agents.physiotherapist = await loginAs(app, prisma, 'physio', 'physiotherapist');
+  agents.physio_manager = await loginAs(app, prisma, 'manager', 'physio_manager');
+  agents.management = await loginAs(app, prisma, 'board', 'management');
+  const free = await prisma.wheelchair.findMany({
+    where: { lifecycle: 'active', condition: 'ready', assignments: { none: { endedAt: null } } },
+    orderBy: { assetNumber: 'asc' },
+  });
+  ids.freeChairs = free.map((c) => c.id);
+  ids.chair = free[0]!.id;
+  ids.patient = (await prisma.patient.findUniqueOrThrow({ where: { internalId: 'P-DEMO-030' } })).id;
+  ids.sapir = (await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } })).id;
+  ids.storage = (await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } })).id;
+  ids.model = (await prisma.wheelchairModel.findUniqueOrThrow({ where: { name: 'TIS' } })).id;
+  ids.size = (await prisma.seatSize.findFirstOrThrow()).id;
+});
+afterAll(async () => {
+  await app.close();
+  await prisma.$disconnect();
+});
+
+const chairBody = () => ({
+  modelId: ids.model,
+  seatSizeId: ids.size,
+  condition: 'ready',
+  storageLocationId: ids.storage,
+  manufacturer: '',
+  serialNumber: '',
+  acquisitionDate: '',
+  footrestType: '',
+  armrestType: '',
+  accessoryIds: [],
+  notes: '',
+});
+const patientBody = () => ({ internalId: `P-PERM-${unique()}`, firstName: 'בדיקה', lastName: 'הרשאות', departmentId: ids.sapir, active: true });
+
+interface Case {
+  name: string;
+  allowed: UserRole[];
+  run: (agent: Agent, role: UserRole) => Promise<request.Response>;
+}
+
+const ALL: UserRole[] = ['physiotherapist', 'physio_manager', 'management'];
+const EDITORS: UserRole[] = ['physiotherapist', 'physio_manager'];
+const ADMINS: UserRole[] = ['physio_manager', 'management'];
+
+const cases: Case[] = [
+  { name: 'view chairs', allowed: ALL, run: (a) => a.get('/wheelchairs') },
+  { name: 'view a chair', allowed: ALL, run: (a) => a.get(`/wheelchairs/${ids.chair}`) },
+  { name: 'view catalogs', allowed: ALL, run: (a) => a.get('/catalogs') },
+  { name: 'view dashboard', allowed: ALL, run: (a) => a.get('/dashboard') },
+  { name: 'view patients (names)', allowed: ALL, run: (a) => a.get('/patients') },
+  { name: 'view places', allowed: ALL, run: (a) => a.get('/places') },
+  { name: 'add a chair', allowed: EDITORS, run: (a) => a.post('/wheelchairs', chairBody()) },
+  { name: 'edit a chair', allowed: EDITORS, run: (a) => a.put(`/wheelchairs/${ids.chair}`, { ...chairBody(), notes: unique() }) },
+  {
+    name: 'retire a chair',
+    allowed: ['physio_manager'],
+    // A different free chair per role, so an allowed retire never hides a later answer.
+    run: (a, role) => a.post(`/wheelchairs/${ids.freeChairs[ALL.indexOf(role) + 1]}/retire`, { reason: 'בדיקת הרשאות' }),
+  },
+  { name: 'add a patient', allowed: EDITORS, run: (a) => a.post('/patients', patientBody()) },
+  { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), internalId: 'P-DEMO-030', active: false }) },
+  { name: 'add a storage room', allowed: EDITORS, run: (a) => a.post('/places/storage', { name: `מחסן ${unique()}` }) },
+  { name: 'rename a department', allowed: EDITORS, run: (a) => a.patch(`/places/departments/${ids.sapir}`, { name: 'ספיר' }) },
+  { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
+  { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
+  { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: 'משתמש הרשאות', username: `perm${unique()}`, role: 'physiotherapist' }) },
+];
+
+describe('permissions matrix (server-enforced)', () => {
+  for (const c of cases) {
+    it(`${c.name}: allowed for ${c.allowed.join(', ')}`, async () => {
+      for (const role of ALL) {
+        const res = await c.run(agents[role], role);
+        if (c.allowed.includes(role)) {
+          expect(res.status, `${role} should be allowed (${res.status} ${JSON.stringify(res.body)})`).toBeLessThan(400);
+        } else {
+          expect(res.status, `${role} should be refused`).toBe(403);
+          expect(res.body.message).toBe('אין לך הרשאה לבצע את הפעולה הזו.');
+        }
+      }
+    });
+  }
+
+  it('without a login every data endpoint answers 401', async () => {
+    const anonymous = request(app.getHttpServer());
+    for (const path of ['/wheelchairs', '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+      expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
+    }
+  });
+
+  it('every change above was written to the audit log with its actor', async () => {
+    const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
+    const kinds = new Set(actions.map((a) => a.action));
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'patient.created', 'place.created', 'user.created']) {
+      expect(kinds.has(action), action).toBe(true);
+    }
+  });
+});

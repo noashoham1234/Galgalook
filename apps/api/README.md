@@ -1,24 +1,46 @@
 # apps/api – GalgaLook API
 
-NestJS 12 (ESM) + Prisma 7 + PostgreSQL 18 (Docker). Status: **Phase 2a** – infrastructure only
-(health endpoint, database connection). Tables come in 2b, auth in 2c.
+NestJS 12 (ESM) + Prisma 7 + PostgreSQL 18 (Docker). Status: **Phase 2 complete** – login, roles,
+user management, chairs, patients, departments and storage rooms, audit log.
 
 ## How it runs
 - Source is TypeScript with `.ts` import extensions. `tsc` (`tsconfig.build.json`) compiles `src/` to `dist/`
   (rewriting `.ts` → `.js`) and emits the decorator metadata NestJS dependency injection needs.
 - `npm run dev` = initial build, then `tsc --watch` (incremental; build info in `apps/api/.tsbuildinfo`, outside `dist`) + `node --watch-path=dist --watch-path=../../packages/shared/src dist/main.js`. Only compiled API code and shared source trigger a restart – never `node_modules`.
 - `@galgalook/shared` is imported as TS source; Node ≥ 22.18 strips its types at runtime.
-- Tests: Vitest with `unplugin-swc` (decorator metadata). `*.test.ts` next to the code.
+- Scripts (`scripts/*.ts`: seed, first admin, e2e setup, setup-env) run directly with Node and may import only decorator-free files from `src/`.
+- Tests: Vitest with `unplugin-swc` (decorator metadata). `*.test.ts` = unit tests (`npm run test`); `*.db.test.ts` = tests on the `galgalook_test` database (`npm run test:db`, needs Docker).
 - Configuration: repo-root `.env` (from `npm run setup:env`), validated by `src/config/env.ts`.
 - Prisma: `prisma.config.ts` + `prisma/schema.prisma`; client generated into `src/generated/prisma`
   (git-ignored, re-generated on `npm install` and `npm run build`). Connection via `@prisma/adapter-pg`.
+- Every request (except `public`) needs `Authorization: Bearer <access token>` and the header `x-galgalook-client: web|native`. Permissions are checked on the server (`@RequirePermission`); refusals answer 403 with a Hebrew message. Validation errors answer 400 `{message, errors: [{path, message}]}` with the same Hebrew messages as the forms.
 
 ## Endpoints
-All under `/api/v1`.
+All under `/api/v1`. "Login" = any logged-in role.
 
-| Method | Path | Auth | Description |
+| Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/health` | public | `{"status":"ok","database":"ok"}`, or HTTP 503 when the database is unreachable |
+| GET | `/health` | public | `{"status":"ok","database":"ok"}`, or 503 when the database is unreachable |
+| GET | `/auth/settings` | public | session lengths and demo mode |
+| POST | `/auth/login` | public | `{username, password, rememberMe}` → access token (+ refresh cookie / body for native) |
+| POST | `/auth/refresh` · `/auth/logout` | public | rotate the refresh token · end this session |
+| POST | `/auth/logout-all` | login | end every session of the caller ("יציאה מכל המכשירים") |
+| GET | `/auth/me` | login | the caller |
+| POST | `/auth/change-password` | login | `{currentPassword, newPassword, confirmPassword}` |
+| GET | `/catalogs` · `/dashboard` | login | models, sizes, accessories, departments, locations · dashboard counts |
+| GET | `/wheelchairs` | login | list; query string as in the web URL: `q, status, model, size, location, sort, dir, page, pageSize` |
+| GET | `/wheelchairs/:id` | login | chair page data (derived status and location, history) |
+| POST · PUT/PATCH | `/wheelchairs` · `/wheelchairs/:id` | chairs.edit | add · save the edit form |
+| POST | `/wheelchairs/:id/retire` | chairs.retire | `{reason}`; not while assigned |
+| GET | `/patients` · `/patients/:id` | login | list (`q, department, status`) · one patient with chair history |
+| POST · PUT | `/patients` · `/patients/:id` | patients.edit | add · save (a department change moves the chair along) |
+| GET | `/places` | login | departments and storage rooms with counts |
+| POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |
+| GET | `/users` · `/users/audit` | users.manage | users · user-changes log |
+| POST · PATCH | `/users` · `/users/:id` | users.manage | add (temporary password) · name / role |
+| POST | `/users/:id/deactivate` · `reactivate` · `reset-password` · `revoke-sessions` | users.manage | |
+
+Permissions (shared `PERMISSIONS`): physiotherapist – chairs.edit, patients.edit, catalogs.edit, labels, requests; physio manager – everything; management – users.manage and reports only (everything else read-only).
 
 ## Databases (Docker)
 - `galgalook` – development data.
