@@ -126,6 +126,9 @@ export interface Wheelchair {
    * patient's department (see `deriveChairLocationId`), so the two can never contradict.
    */
   storageLocationId: string | null;
+  /** Set when the chair was retired ("הוצא משימוש"). */
+  retiredAt: IsoDateTime | null;
+  retirementReason: string | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }

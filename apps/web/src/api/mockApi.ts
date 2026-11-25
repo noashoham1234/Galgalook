@@ -1,11 +1,13 @@
 import {
   chairCodeContainsNumber,
+  DEFAULT_PAGE_SIZE,
   compareSeatSizes,
   deriveChairLocationId,
   deriveWheelchairStatus,
   formatAssetCode,
   formatSeatSize,
   OPERATIONAL_STATUSES,
+  RETIRE_ASSIGNED_MESSAGE,
   parseChairCodeQuery,
   WHEELCHAIR_STATUSES,
   type Assignment,
@@ -32,7 +34,6 @@ export interface MockApiOptions {
   db?: MockDb;
 }
 
-export const DEFAULT_PAGE_SIZE = 12;
 
 /** Validation the real API also performs (Phase 2), with Hebrew messages for the UI. */
 export class MockValidationError extends Error {
@@ -230,6 +231,8 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         assetCode: formatAssetCode(db.nextAssetSequence++),
         ...values,
         lifecycle: 'active',
+        retiredAt: null,
+        retirementReason: null,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
@@ -256,6 +259,17 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         }
       }
       const updated: Wheelchair = { ...current, ...values, storageLocationId, updatedAt: timestamp };
+      db.wheelchairs[index] = updated;
+      return wait(updated);
+    },
+
+    async retireWheelchair(id: string, reason: string) {
+      const index = db.wheelchairs.findIndex((x) => x.id === id);
+      const current = db.wheelchairs[index];
+      if (!current) throw new NotFoundError();
+      if (activeAssignmentFor(id)) throw new MockValidationError(RETIRE_ASSIGNED_MESSAGE);
+      const timestamp = new Date().toISOString();
+      const updated: Wheelchair = { ...current, lifecycle: 'retired', retiredAt: timestamp, retirementReason: reason, updatedAt: timestamp };
       db.wheelchairs[index] = updated;
       return wait(updated);
     },

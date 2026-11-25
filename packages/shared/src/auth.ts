@@ -105,6 +105,8 @@ export interface AuthTokenResponse {
 export interface AuthSettings {
   sessionHours: number;
   rememberMeDays: number;
+  /** The data is fictional (development / demo): show the "נתוני הדגמה" badge. */
+  demoMode: boolean;
 }
 
 /** Header every client sends; also blocks cross-site form posts (CSRF) on cookie endpoints. */

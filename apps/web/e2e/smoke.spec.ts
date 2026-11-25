@@ -147,6 +147,24 @@ test('adding a chair requires model, size and storage room', async ({ page }) =>
   await page.getByLabel('מחסן').selectOption({ label: 'מחסן מבואה' });
   await page.getByRole('button', { name: 'שמירה' }).click();
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000043 – פנוי – מחסן מבואה');
+  // Desktop and phone run in parallel, so the new chair is WC-000043 or WC-000044.
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText(/WC-0000(43|44) – פנוי – מחסן מבואה/);
   await expect(page.getByText('לא הוזן').first()).toBeVisible();
+  await expect(page.getByText(/כיסא חדש נוצר: WC-0000(43|44)/)).toBeVisible();
+
+  // Saved in the database: still there after a refresh.
+  const title = await heading.textContent();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
+  await expect(page.getByText('קליטה למלאי')).toBeVisible();
+});
+
+test('retire is for the physio manager only, and never for an assigned chair', async ({ page }) => {
+  // Default login (beforeEach) is the physio manager; WC-000001 is assigned to a patient.
+  await page.goto('/wheelchairs');
+  await page.getByRole('link', { name: /WC-000001 – / }).filter({ visible: true }).first().click();
+  const retire = page.getByRole('button', { name: /הוצאה משימוש/ });
+  await expect(retire).toBeDisabled();
+  await expect(page.getByText('אי אפשר להוציא משימוש כיסא שמשויך למטופל/ת. יש להחזיר אותו קודם למחסן.', { exact: true })).toBeVisible();
 });

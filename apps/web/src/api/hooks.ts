@@ -47,3 +47,17 @@ export function useSaveWheelchair(id: string | undefined) {
     },
   });
 }
+
+/** "הוצאה משימוש" (physio manager only; the server checks it too). */
+export function useRetireWheelchair(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => api.retireWheelchair(id, reason),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.wheelchairs }),
+        client.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      ]);
+    },
+  });
+}

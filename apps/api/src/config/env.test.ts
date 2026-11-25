@@ -17,6 +17,7 @@ describe('parseConfig', () => {
       loginRateLimit: 30,
       sessionHours: 12,
       rememberMeDays: 14,
+      demoMode: true,
     });
   });
 

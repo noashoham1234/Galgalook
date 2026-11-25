@@ -205,6 +205,8 @@ export function createDemoData(): DemoData {
       lifecycle,
       // An assigned chair is in its patient's department, so it has no storage room.
       storageLocationId: patient ? null : storageId,
+      retiredAt: lifecycle === 'retired' ? daysAgo(30 + i, 10) : null,
+      retirementReason: lifecycle === 'retired' ? 'שלדה סדוקה (נתוני הדגמה)' : null,
       createdAt,
       updatedAt: createdAt,
     });

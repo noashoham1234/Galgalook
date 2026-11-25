@@ -1,7 +1,8 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAuthStateForTests } from '../auth/session.ts';
 import { ToastProvider } from '../components/ToastProvider.tsx';
 import { AppShell } from './AppShell.tsx';
@@ -21,13 +22,23 @@ function renderShell(path = '/') {
     { initialEntries: [path] },
   );
   return render(
-    <ToastProvider>
-      <RouterProvider router={router} />
-    </ToastProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
   );
 }
 
 const manager = { id: 'u1', username: 'dana', fullName: 'דנה הדגמה', role: 'physio_manager', mustChangePassword: false } as const;
+
+// The server settings (GET /auth/settings): demo mode on.
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ sessionHours: 12, rememberMeDays: 14, demoMode: true }), { status: 200 })),
+  );
+});
 
 describe('AppShell', () => {
   afterEach(() => setAuthStateForTests({ status: 'loading' }));
@@ -42,10 +53,10 @@ describe('AppShell', () => {
     expect(within(account).getByRole('button', { name: 'יציאה' })).toBeInTheDocument();
   });
 
-  it('shows the Hebrew app name and the demo-data badge', () => {
+  it('shows the Hebrew app name and, in demo mode, the demo-data badge', async () => {
     renderShell();
     expect(screen.getAllByText('גלגלוק').length).toBeGreaterThan(0);
-    expect(screen.getByText('נתוני הדגמה')).toBeInTheDocument();
+    expect(await screen.findByText('נתוני הדגמה')).toBeInTheDocument();
   });
 
   it('top-bar user menu: opens with change password and logout, closes with Escape', async () => {

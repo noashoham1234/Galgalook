@@ -63,6 +63,8 @@ export const chairTitleWords = {
 export const common = {
   demoData: 'נתוני הדגמה',
   demoDataExplanation: 'כל הנתונים במסך זה בדויים ונועדו להדגמה בלבד. שינויים נשמרים רק בדפדפן ונמחקים ברענון.',
+  /** Demo data in the real database (development): changes are kept. */
+  demoDataSavedExplanation: 'כל הנתונים במסך זה בדויים ונועדו לבדיקה בלבד. שינויים נשמרים במסד הנתונים.',
   loading: 'טוען…',
   retry: 'נסו שוב',
   errorTitle: 'משהו השתבש',

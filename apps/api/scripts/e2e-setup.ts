@@ -1,13 +1,13 @@
 /**
  * Prepares the TEST database for the browser tests (npm run test:e2e):
- * empties it, adds the catalogs and creates the test users.
+ * empties it, adds the catalogs and the demo data, and creates the test users.
  * Refuses any database whose name does not end with "_test".
  *
  * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users).
  */
 import { hashPassword } from '../src/auth/password.ts';
 import { createPrismaClient } from '../src/prisma/create-client.ts';
-import { seedCatalogs } from '../src/seed/seed.ts';
+import { seedCatalogs, seedDemoData } from '../src/seed/seed.ts';
 import { assertTestDatabase, clearTestDatabase } from '../test/db.ts';
 
 const url = process.env.DATABASE_URL;
@@ -19,6 +19,8 @@ const prisma = createPrismaClient(url);
 try {
   await clearTestDatabase(prisma, url);
   await seedCatalogs(prisma);
+  // The same fictional chairs and patients as the demo screens (42 chairs).
+  await seedDemoData(prisma);
   const passwordHash = await hashPassword(password);
   await prisma.user.createMany({
     data: [

@@ -14,6 +14,7 @@ import { ArrowRight, Save } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ApiError } from '../../api/http.ts';
 import { useCatalogs, useSaveWheelchair, useWheelchair } from '../../api/hooks.ts';
 import type { AssignmentView, Catalogs } from '../../api/types.ts';
 import { DemoNotice } from '../../components/DemoBadge.tsx';
@@ -90,6 +91,7 @@ function WheelchairForm({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isDirty, isSubmitting, submitCount },
   } = useForm<WheelchairFormInput, unknown, WheelchairFormValues>({
     // An assigned chair has no storage room; every other chair must have one.
@@ -101,15 +103,13 @@ function WheelchairForm({
   const onSubmit = handleSubmit(async (values) => {
     try {
       const saved = await save.mutateAsync(values);
-      toast.show(
-        wheelchairId
-          ? `השינויים בכיסא ${saved.assetCode} נשמרו (בדפדפן בלבד – נתוני הדגמה)`
-          : `כיסא חדש נוצר: ${saved.assetCode} (בדפדפן בלבד – נתוני הדגמה)`,
-        'success',
-      );
+      toast.show(wheelchairId ? `השינויים בכיסא ${saved.assetCode} נשמרו` : `כיסא חדש נוצר: ${saved.assetCode}`, 'success');
       navigate(`/wheelchairs/${saved.id}`);
-    } catch {
-      toast.show('השמירה נכשלה. נסו שוב.', 'error');
+    } catch (error) {
+      // Field problems found by the server are shown next to the fields, like the browser's own checks.
+      const fieldErrors = error instanceof ApiError ? error.fieldErrors : [];
+      for (const e of fieldErrors) setError(e.path as keyof WheelchairFormInput, { message: e.message });
+      if (fieldErrors.length === 0) toast.show(error instanceof ApiError ? error.message : 'השמירה נכשלה. נסו שוב.', 'error');
     }
   });
 

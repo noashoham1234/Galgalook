@@ -1,0 +1,115 @@
+import { RETIRE_ASSIGNED_MESSAGE, type Wheelchair } from '@galgalook/shared';
+import { Archive } from 'lucide-react';
+import { useId, useState } from 'react';
+import { ApiError } from '../../api/http.ts';
+import { useRetireWheelchair } from '../../api/hooks.ts';
+import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { Modal } from '../../components/Modal.tsx';
+import { useToast } from '../../components/toast-context.ts';
+import { buttonClass, inputClass } from '../../components/ui.ts';
+import { formatDate } from '../../lib/format.ts';
+
+/**
+ * "הוצאה משימוש" – physio manager only, for a chair that is not assigned.
+ * Otherwise the button is greyed out with the reason. Never deletes the chair.
+ */
+export function RetireChairButton({ chair, assigned }: { chair: Wheelchair; assigned: boolean }) {
+  const allowed = useCan('chairs.retire');
+  const deniedHint = useDeniedHint();
+  const [open, setOpen] = useState(false);
+  if (chair.lifecycle === 'retired') return null;
+  const blocked = !allowed ? deniedHint : assigned ? RETIRE_ASSIGNED_MESSAGE : null;
+
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button type="button" className={buttonClass('secondary')} disabled={Boolean(blocked)} onClick={() => setOpen(true)}>
+        <Archive aria-hidden="true" className="size-5" />
+        הוצאה משימוש
+        {blocked ? <span className="sr-only"> – {blocked}</span> : null}
+      </button>
+      {blocked ? (
+        <span aria-hidden="true" className="max-w-64 text-xs text-navy-600">
+          {blocked}
+        </span>
+      ) : null}
+      {open ? <RetireDialog chair={chair} onClose={() => setOpen(false)} /> : null}
+    </span>
+  );
+}
+
+function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => void }) {
+  const retire = useRetireWheelchair(chair.id);
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const fieldId = useId();
+
+  const submit = async () => {
+    if (reason.trim().length < 2) {
+      setError('יש לכתוב את סיבת ההוצאה משימוש');
+      return;
+    }
+    try {
+      await retire.mutateAsync(reason.trim());
+      toast.show(`הכיסא ${chair.assetCode} הוצא משימוש`, 'success');
+      onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`הוצאה משימוש של ${chair.assetCode}`} role="alertdialog">
+      <div className="mt-3 space-y-4">
+        <p className="text-navy-800">
+          הכיסא לא יימחק: ההיסטוריה שלו נשמרת, אבל לא יהיה אפשר לשייך אותו יותר. הפעולה מיועדת לכיסא שאינו ראוי לשימוש.
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={fieldId} className="font-medium text-navy-900">
+            סיבה <span className="text-red-700" aria-hidden="true">*</span>
+          </label>
+          <textarea
+            id={fieldId}
+            rows={3}
+            className={`${inputClass} py-2`}
+            value={reason}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${fieldId}-error` : undefined}
+            onChange={(e) => setReason(e.target.value)}
+            data-autofocus
+          />
+          {error ? (
+            <p id={`${fieldId}-error`} className="text-sm font-medium text-red-700">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+            ביטול
+          </button>
+          <button type="button" className={buttonClass('danger')} disabled={retire.isPending} onClick={() => void submit()}>
+            {retire.isPending ? 'מוציאים משימוש…' : 'הוצאה משימוש'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Shown on the chair page of a retired chair. */
+export function RetiredNotice({ chair }: { chair: Wheelchair }) {
+  if (chair.lifecycle !== 'retired') return null;
+  return (
+    <p role="note" className="mb-6 rounded-lg border border-slate-300 bg-slate-50 p-3 text-slate-800">
+      <strong>הכיסא הוצא משימוש</strong>
+      {chair.retiredAt ? (
+        <>
+          {' '}
+          בתאריך <span className="ltr-nums">{formatDate(chair.retiredAt)}</span>
+        </>
+      ) : null}
+      {chair.retirementReason ? <> · סיבה: {chair.retirementReason}</> : null}
+    </p>
+  );
+}

@@ -1,0 +1,397 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  assignedWheelchairFormSchema,
+  compareSeatSizes,
+  DEFAULT_PAGE_SIZE,
+  formatAssetCode,
+  OPERATIONAL_STATUSES,
+  parseChairCodeQuery,
+  RETIRE_ASSIGNED_MESSAGE,
+  WHEELCHAIR_STATUSES,
+  wheelchairFormSchema,
+  type Catalogs,
+  type DashboardSummary,
+  type Paginated,
+  type Wheelchair,
+  type WheelchairDetail,
+  type WheelchairFormValues,
+  type WheelchairListItem,
+  type WheelchairQuery,
+  type WheelchairStatus,
+} from '@galgalook/shared';
+import { writeAudit } from '../audit/write-audit.ts';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
+import type { Prisma } from '../generated/prisma/client.ts';
+import { PrismaService } from '../prisma/prisma.service.ts';
+import {
+  assignmentInclude,
+  chairInclude,
+  chairLocation,
+  chairStatus,
+  eventInclude,
+  toAssignmentView,
+  toEventView,
+  toListItem,
+  toLocation,
+  toWheelchair,
+  type ChairRow,
+} from './wheelchair-views.ts';
+
+type Tx = Prisma.TransactionClient;
+
+export const CHAIR_MESSAGES = {
+  notFound: 'הכיסא לא נמצא.',
+  modelMissing: 'הדגם שנבחר אינו קיים. בחרו דגם מהרשימה.',
+  sizeMissing: 'המידה שנבחרה אינה קיימת. בחרו מידה מהרשימה.',
+  storageMissing: 'יש לבחור מחסן',
+  accessoryMissing: 'אחד האביזרים שנבחרו אינו קיים.',
+  alreadyRetired: 'הכיסא כבר הוצא משימוש.',
+} as const;
+
+/** Movement history reasons (same words as the demo data). */
+export const MOVE_REASONS = {
+  received: 'קליטה למלאי',
+  storageMove: 'העברה בין מחסנים',
+} as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (v: string | undefined): v is string => !!v && UUID.test(v);
+
+const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
+
+/** Fields recorded in the audit log when they change (before / after). */
+const AUDITED_FIELDS = [
+  'modelId',
+  'seatSizeId',
+  'condition',
+  'storageLocationId',
+  'manufacturer',
+  'serialNumber',
+  'acquisitionDate',
+  'footrestType',
+  'armrestType',
+  'accessoryIds',
+  'notes',
+] as const;
+
+/** The database filter for one displayed status (status is derived, never stored). */
+function statusWhere(status: WheelchairStatus): Prisma.WheelchairWhereInput {
+  switch (status) {
+    case 'retired':
+      return { lifecycle: 'retired' };
+    case 'in_repair':
+      return { lifecycle: 'active', condition: 'in_repair' };
+    case 'assigned':
+      return { lifecycle: 'active', condition: 'ready', assignments: { some: { endedAt: null } } };
+    case 'available':
+      return { lifecycle: 'active', condition: 'ready', assignments: { none: { endedAt: null } } };
+  }
+}
+
+@Injectable()
+export class WheelchairsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ---------- Catalogs ----------
+
+  async catalogs(): Promise<Catalogs> {
+    const [models, seatSizes, accessories, departments, locations] = await Promise.all([
+      this.prisma.wheelchairModel.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.seatSize.findMany({ where: { active: true } }),
+      this.prisma.accessoryType.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+      this.prisma.department.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.location.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
+    ]);
+    return {
+      models: models.map((m) => ({ id: m.id, name: m.name, sortOrder: m.sortOrder, active: m.active })),
+      seatSizes: seatSizes
+        .map((s) => ({ id: s.id, widthCm: s.widthCm, depthCm: s.depthCm, active: s.active }))
+        .sort(compareSeatSizes),
+      accessories: accessories.map((a) => ({ id: a.id, name: a.name, active: a.active })),
+      departments: departments.map((d) => ({ id: d.id, name: d.name, active: d.active })),
+      locations: locations.map(toLocation),
+    };
+  }
+
+  // ---------- List ----------
+
+  /** Search + filters, as one database filter. */
+  private async listWhere(query: WheelchairQuery): Promise<{ where: Prisma.WheelchairWhereInput; exactNumber: number | null }> {
+    const and: Prisma.WheelchairWhereInput[] = [];
+    const q = query.q?.trim();
+    const codeNumber = q ? parseChairCodeQuery(q) : null;
+
+    if (q && codeNumber !== null) {
+      // "5", "0005", "WC-5": every chair whose number contains these digits (or exact serial number).
+      const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM wheelchairs
+        WHERE asset_number::text LIKE ${`%${codeNumber}%`} OR lower(serial_number) = ${q.toLowerCase()}`;
+      and.push({ id: { in: rows.map((r) => r.id) } });
+    } else if (q) {
+      and.push({
+        OR: [
+          { model: { name: { contains: q, mode: 'insensitive' } } },
+          { manufacturer: { contains: q, mode: 'insensitive' } },
+          { serialNumber: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (query.statuses?.length) and.push({ OR: query.statuses.map(statusWhere) });
+    if (query.modelId) and.push({ modelId: isUuid(query.modelId) ? query.modelId : { in: [] } });
+    if (query.seatSizeIds?.length) and.push({ seatSizeId: { in: query.seatSizeIds.filter(isUuid) } });
+
+    if (query.locationId) {
+      const location = isUuid(query.locationId) ? await this.prisma.location.findUnique({ where: { id: query.locationId } }) : null;
+      if (!location) and.push({ id: { in: [] } });
+      else if (location.type === 'department') {
+        // A department: chairs of its patients (also in repair).
+        and.push({ lifecycle: 'active', assignments: { some: { endedAt: null, patient: { departmentId: location.departmentId! } } } });
+      } else {
+        // A storage room: unassigned, non-retired chairs kept there.
+        and.push({ lifecycle: 'active', storageLocationId: location.id, assignments: { none: { endedAt: null } } });
+      }
+    }
+    return { where: and.length ? { AND: and } : {}, exactNumber: codeNumber };
+  }
+
+  async list(query: WheelchairQuery): Promise<Paginated<WheelchairListItem>> {
+    const { where, exactNumber } = await this.listWhere(query);
+    const dir = query.sortDir === 'desc' ? 'desc' : 'asc';
+    const orderBy: Prisma.WheelchairOrderByWithRelationInput[] =
+      query.sortBy === 'seatSize'
+        ? [{ seatSize: { widthCm: dir } }, { seatSize: { depthCm: dir } }, { assetNumber: 'asc' }]
+        : [{ assetNumber: dir }];
+
+    const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
+    const total = await this.prisma.wheelchair.count({ where });
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, query.page ?? 1), lastPage);
+
+    // The exact code match (WC-000005 for "5") is always first; the rest follow the sort.
+    const exact = exactNumber
+      ? await this.prisma.wheelchair.findFirst({ where: { AND: [where, { assetNumber: exactNumber }] }, include: chairInclude })
+      : null;
+    let rows: ChairRow[];
+    if (exact) {
+      const rest: Prisma.WheelchairWhereInput = { AND: [where, { id: { not: exact.id } }] };
+      const skip = page === 1 ? 0 : (page - 1) * pageSize - 1;
+      const take = page === 1 ? pageSize - 1 : pageSize;
+      const others = await this.prisma.wheelchair.findMany({ where: rest, orderBy, skip, take, include: chairInclude });
+      rows = page === 1 ? [exact, ...others] : others;
+    } else {
+      rows = await this.prisma.wheelchair.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, include: chairInclude });
+    }
+    return { items: rows.map(toListItem), total, page, pageSize };
+  }
+
+  // ---------- Detail ----------
+
+  private async findChair(db: Tx | PrismaService, id: string): Promise<ChairRow> {
+    const chair = isUuid(id) ? await db.wheelchair.findUnique({ where: { id }, include: chairInclude }) : null;
+    if (!chair) throw new NotFoundException(CHAIR_MESSAGES.notFound);
+    return chair;
+  }
+
+  async detail(id: string): Promise<WheelchairDetail> {
+    const chair = await this.findChair(this.prisma, id);
+    const [accessories, assignments, events] = await Promise.all([
+      this.prisma.accessoryType.findMany({ where: { id: { in: chair.accessories.map((a) => a.accessoryTypeId) } }, orderBy: { name: 'asc' } }),
+      this.prisma.assignment.findMany({ where: { wheelchairId: id }, include: assignmentInclude, orderBy: { startedAt: 'desc' } }),
+      this.prisma.locationEvent.findMany({ where: { wheelchairId: id }, include: eventInclude, orderBy: [{ at: 'desc' }, { createdAt: 'desc' }] }),
+    ]);
+    const active = assignments.find((a) => a.endedAt === null) ?? null;
+    const location = chairLocation(chair);
+    return {
+      wheelchair: toWheelchair(chair),
+      status: chairStatus(chair),
+      model: { id: chair.model.id, name: chair.model.name, sortOrder: chair.model.sortOrder, active: chair.model.active },
+      seatSize: { id: chair.seatSize.id, widthCm: chair.seatSize.widthCm, depthCm: chair.seatSize.depthCm, active: chair.seatSize.active },
+      accessories: accessories.map((a) => ({ id: a.id, name: a.name, active: a.active })),
+      location: location ? toLocation(location) : null,
+      currentAssignment: active ? toAssignmentView(active) : null,
+      assignmentHistory: assignments.map(toAssignmentView),
+      locationHistory: events.map(toEventView),
+    };
+  }
+
+  // ---------- Create / update ----------
+
+  /** Model, size, storage room and accessories must exist (and be usable). */
+  private async assertReferences(tx: Tx, values: WheelchairFormValues, requireStorage: boolean) {
+    // One query at a time (one connection inside a transaction), and only with valid ids:
+    // a failed query would abort the whole transaction.
+    const model = isUuid(values.modelId) ? await tx.wheelchairModel.findUnique({ where: { id: values.modelId } }) : null;
+    if (!model) throw fieldError('modelId', CHAIR_MESSAGES.modelMissing);
+    const size = isUuid(values.seatSizeId) ? await tx.seatSize.findUnique({ where: { id: values.seatSizeId } }) : null;
+    if (!size) throw fieldError('seatSizeId', CHAIR_MESSAGES.sizeMissing);
+    const storage =
+      requireStorage && isUuid(values.storageLocationId ?? undefined)
+        ? await tx.location.findUnique({ where: { id: values.storageLocationId! } })
+        : null;
+    const accessories = await tx.accessoryType.count({ where: { id: { in: values.accessoryIds.filter(isUuid) } } });
+    if (requireStorage && (!storage || storage.type !== 'storage' || !storage.active)) {
+      throw fieldError('storageLocationId', CHAIR_MESSAGES.storageMissing);
+    }
+    if (accessories !== values.accessoryIds.length) throw fieldError('accessoryIds', CHAIR_MESSAGES.accessoryMissing);
+  }
+
+  private static data(values: WheelchairFormValues) {
+    return {
+      modelId: values.modelId,
+      seatSizeId: values.seatSizeId,
+      condition: values.condition,
+      manufacturer: values.manufacturer,
+      serialNumber: values.serialNumber,
+      acquisitionDate: values.acquisitionDate ? new Date(`${values.acquisitionDate}T00:00:00Z`) : null,
+      footrestType: values.footrestType,
+      armrestType: values.armrestType,
+      notes: values.notes,
+    };
+  }
+
+  async create(actorId: string, raw: unknown): Promise<Wheelchair> {
+    // A new chair is never assigned, so it needs a storage room.
+    const values = new ZodValidationPipe(wheelchairFormSchema).transform(raw);
+    const id = await this.prisma.$transaction(async (tx) => {
+      await this.assertReferences(tx, values, true);
+      const created = await tx.wheelchair.create({
+        data: {
+          ...WheelchairsService.data(values),
+          storageLocationId: values.storageLocationId,
+          accessories: { create: values.accessoryIds.map((accessoryTypeId) => ({ accessoryTypeId })) },
+        },
+      });
+      await tx.locationEvent.create({
+        data: { wheelchairId: created.id, toLocationId: values.storageLocationId!, at: new Date(), reason: MOVE_REASONS.received, actorId },
+      });
+      await writeAudit(tx, {
+        actorId,
+        action: 'wheelchair.created',
+        entityType: 'wheelchair',
+        entityId: created.id,
+        after: { assetCode: formatAssetCode(created.assetNumber), ...auditSnapshot(values) },
+      });
+      return created.id;
+    });
+    return toWheelchair(await this.findChair(this.prisma, id));
+  }
+
+  async update(actorId: string, id: string, raw: unknown): Promise<Wheelchair> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.findChair(tx, id);
+      const assigned = current.assignments.length > 0;
+      // Assigned: the location is the patient's department, never a storage room.
+      const values = new ZodValidationPipe(assigned ? assignedWheelchairFormSchema : wheelchairFormSchema).transform(raw);
+      await this.assertReferences(tx, values, !assigned);
+
+      const before = auditSnapshot(toWheelchair(current));
+      const after = auditSnapshot(values);
+      const changed = AUDITED_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(after[f]));
+
+      await tx.wheelchair.update({
+        where: { id },
+        data: { ...WheelchairsService.data(values), storageLocationId: assigned ? null : values.storageLocationId },
+      });
+      if (changed.includes('accessoryIds')) {
+        await tx.wheelchairAccessory.deleteMany({ where: { wheelchairId: id } });
+        await tx.wheelchairAccessory.createMany({ data: values.accessoryIds.map((accessoryTypeId) => ({ wheelchairId: id, accessoryTypeId })) });
+      }
+      if (!assigned && current.storageLocationId && values.storageLocationId !== current.storageLocationId) {
+        await tx.locationEvent.create({
+          data: {
+            wheelchairId: id,
+            fromLocationId: current.storageLocationId,
+            toLocationId: values.storageLocationId!,
+            at: new Date(),
+            reason: MOVE_REASONS.storageMove,
+            actorId,
+          },
+        });
+      }
+      if (changed.length) {
+        await writeAudit(tx, {
+          actorId,
+          action: 'wheelchair.updated',
+          entityType: 'wheelchair',
+          entityId: id,
+          before: Object.fromEntries(changed.map((f) => [f, before[f]])) as Prisma.InputJsonObject,
+          after: Object.fromEntries(changed.map((f) => [f, after[f]])) as Prisma.InputJsonObject,
+        });
+      }
+    });
+    return toWheelchair(await this.findChair(this.prisma, id));
+  }
+
+  /** "הוצאה משימוש": never deleted; keeps history. Only unassigned chairs. */
+  async retire(actorId: string, id: string, reason: string): Promise<Wheelchair> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.findChair(tx, id);
+      if (current.lifecycle === 'retired') throw new ConflictException(CHAIR_MESSAGES.alreadyRetired);
+      if (current.assignments.length > 0) throw new ConflictException(RETIRE_ASSIGNED_MESSAGE);
+      await tx.wheelchair.update({ where: { id }, data: { lifecycle: 'retired', retiredAt: new Date(), retirementReason: reason } });
+      await writeAudit(tx, {
+        actorId,
+        action: 'wheelchair.retired',
+        entityType: 'wheelchair',
+        entityId: id,
+        before: { lifecycle: 'active' },
+        after: { lifecycle: 'retired', reason },
+      });
+    });
+    return toWheelchair(await this.findChair(this.prisma, id));
+  }
+
+  // ---------- Dashboard ----------
+
+  async dashboard(): Promise<DashboardSummary> {
+    const [chairs, locations, events] = await Promise.all([
+      this.prisma.wheelchair.findMany({ include: chairInclude }),
+      this.prisma.location.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.locationEvent.findMany({
+        where: { fromLocationId: { not: null } },
+        include: eventInclude,
+        orderBy: [{ at: 'desc' }, { createdAt: 'desc' }],
+        take: 6,
+      }),
+    ]);
+    const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
+    let inRepairAssigned = 0;
+    const perLocation = new Map<string, number>();
+    for (const chair of chairs) {
+      const status = chairStatus(chair);
+      byStatus[status]++;
+      if (status === 'in_repair' && chair.assignments.length > 0) inRepairAssigned++;
+      const location = chairLocation(chair);
+      if (location) perLocation.set(location.id, (perLocation.get(location.id) ?? 0) + 1);
+    }
+    const countsFor = (type: 'department' | 'storage') =>
+      locations.filter((l) => l.type === type).map((l) => ({ locationId: l.id, name: l.name, chairs: perLocation.get(l.id) ?? 0 }));
+    return {
+      totalOperational: OPERATIONAL_STATUSES.reduce((sum, s) => sum + byStatus[s], 0),
+      byStatus,
+      inRepairAssigned,
+      byDepartment: countsFor('department'),
+      byStorage: countsFor('storage'),
+      recentMoves: events.map(toEventView),
+    };
+  }
+}
+
+/** The audited fields of a chair, in one comparable shape. */
+function auditSnapshot(v: Pick<Wheelchair, (typeof AUDITED_FIELDS)[number]>): Record<(typeof AUDITED_FIELDS)[number], Prisma.InputJsonValue | null> {
+  return {
+    modelId: v.modelId,
+    seatSizeId: v.seatSizeId,
+    condition: v.condition,
+    storageLocationId: v.storageLocationId,
+    manufacturer: v.manufacturer,
+    serialNumber: v.serialNumber,
+    acquisitionDate: v.acquisitionDate,
+    footrestType: v.footrestType,
+    armrestType: v.armrestType,
+    accessoryIds: [...v.accessoryIds].sort(),
+    notes: v.notes,
+  };
+}
+

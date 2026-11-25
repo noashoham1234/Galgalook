@@ -37,3 +37,21 @@ export async function createTestUser(
     },
   });
 }
+
+/** Creates a user with a role and returns request helpers that are logged in as them. */
+export async function loginAs(app: NestExpressApplication, prisma: PrismaClient, username: string, role: UserRole) {
+  const { default: request } = await import('supertest');
+  const web = { 'x-galgalook-client': 'web' };
+  const user = await createTestUser(prisma, { username, role });
+  const res = await request(app.getHttpServer()).post('/api/v1/auth/login').set(web).send({ username, password: TEST_PASSWORD });
+  if (res.status !== 200) throw new Error(`login failed for ${username}: ${res.status}`);
+  const headers = { ...web, Authorization: `Bearer ${res.body.accessToken}` };
+  const api = () => request(app.getHttpServer());
+  return {
+    user,
+    get: (path: string) => api().get(`/api/v1${path}`).set(headers),
+    post: (path: string, body?: object) => api().post(`/api/v1${path}`).set(headers).send(body ?? {}),
+    put: (path: string, body: object) => api().put(`/api/v1${path}`).set(headers).send(body),
+    patch: (path: string, body: object) => api().patch(`/api/v1${path}`).set(headers).send(body),
+  };
+}

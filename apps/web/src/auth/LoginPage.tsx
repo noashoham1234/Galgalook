@@ -1,11 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type AuthSettings, type LoginInput } from '@galgalook/shared';
-import { useQuery } from '@tanstack/react-query';
+import { loginSchema, type LoginInput } from '@galgalook/shared';
 import { LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ApiError, rawRequest } from '../api/http.ts';
+import { ApiError } from '../api/http.ts';
+import { useAppSettings } from '../api/settings.ts';
 import { Field } from '../components/Field.tsx';
 import { LoadingState } from '../components/States.tsx';
 import { buttonClass, inputClass } from '../components/ui.ts';
@@ -23,11 +23,7 @@ export function LoginPage() {
   const next = safeNextPath(params.get('next'));
   const [serverError, setServerError] = useState<string | null>(null);
   // Session lengths come from the server settings (REMEMBER_ME_DAYS).
-  const settings = useQuery({
-    queryKey: ['auth-settings'],
-    queryFn: () => rawRequest<AuthSettings>('/auth/settings'),
-    staleTime: Infinity,
-  });
+  const settings = useAppSettings();
   const rememberHint = rememberMeHint(settings.data?.rememberMeDays);
 
   const {

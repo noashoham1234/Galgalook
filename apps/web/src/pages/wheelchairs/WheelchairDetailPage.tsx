@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
 import { armrestLabels, common, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
+import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
 function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
@@ -109,9 +110,11 @@ export function WheelchairDetailPage() {
             </GuardedLink>
             <PlannedAction icon={<Printer aria-hidden="true" className="size-5" />} label="הדפסת מדבקה" phase={3} />
             <PlannedAction icon={<Wrench aria-hidden="true" className="size-5" />} label="דיווח תקלה" phase={4} />
+            <RetireChairButton chair={w} assigned={Boolean(currentAssignment)} />
           </>
         }
       />
+      <RetiredNotice chair={w} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

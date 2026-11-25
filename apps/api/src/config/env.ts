@@ -27,6 +27,8 @@ const envSchema = z
     SESSION_HOURS: z.coerce.number().int().min(1).max(24 * 7).default(12),
     /** "זכור אותי": the session lasts this many days and is extended on every use. */
     REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+    /** The data is fictional: screens show the "נתוני הדגמה" badge. Default: on, except in production. */
+    DEMO_MODE: z.enum(['true', 'false', '1', '0']).optional(),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
@@ -42,6 +44,7 @@ export type AppConfig = {
   loginRateLimit: number;
   sessionHours: number;
   rememberMeDays: number;
+  demoMode: boolean;
 };
 
 /** DI token for the validated configuration. */
@@ -66,6 +69,7 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     loginRateLimit: e.LOGIN_RATE_LIMIT,
     sessionHours: e.SESSION_HOURS,
     rememberMeDays: e.REMEMBER_ME_DAYS,
+    demoMode: e.DEMO_MODE === undefined ? e.NODE_ENV !== 'production' : e.DEMO_MODE === 'true' || e.DEMO_MODE === '1',
   };
 }
 

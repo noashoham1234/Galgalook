@@ -70,3 +70,22 @@ export const assignedWheelchairFormSchema = baseSchema.transform((v) => ({ ...v,
 export type WheelchairFormInput = z.input<typeof baseSchema>;
 /** Clean values after validation (what gets sent to the API). */
 export type WheelchairFormValues = z.output<typeof baseSchema>;
+
+/** Retiring a chair ("הוצאה משימוש") requires a reason. */
+export const retireWheelchairSchema = z.object({
+  reason: z
+    .string({ error: 'יש לכתוב את סיבת ההוצאה משימוש' })
+    .trim()
+    .min(2, { error: 'יש לכתוב את סיבת ההוצאה משימוש' })
+    .max(500, { error: 'הסיבה יכולה להכיל עד 500 תווים' }),
+});
+export type RetireWheelchairInput = z.input<typeof retireWheelchairSchema>;
+
+/** A chair still assigned to a patient must be returned (Phase 4) before it can be retired. */
+export const RETIRE_ASSIGNED_MESSAGE = 'אי אפשר להוציא משימוש כיסא שמשויך למטופל/ת. יש להחזיר אותו קודם למחסן.';
+
+/**
+ * Form schema without the storage-room rule; the API picks
+ * wheelchairFormSchema / assignedWheelchairFormSchema by the chair's state.
+ */
+export const wheelchairFormBaseSchema = baseSchema;

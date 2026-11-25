@@ -6,7 +6,8 @@ name: galgalook
 services:
   db:
     image: postgres:18-alpine
-    restart: unless-stopped
+    # Comes back whenever Docker Desktop starts (also after a computer restart).
+    restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Missing .env - run npm run setup:env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing .env - run npm run setup:env}
