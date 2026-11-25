@@ -59,13 +59,25 @@ export function useQrLookup(token: string | undefined) {
   });
 }
 
+/** Codes + tokens of the chairs to print (the print screen). */
+export function useQrLabelChairs(ids: string[]) {
+  return useQuery({
+    queryKey: ['qr-labels', ids] as const,
+    queryFn: () => api.getQrLabels(ids),
+    enabled: ids.length > 0,
+  });
+}
+
 /** "החלפת קוד QR" (physio manager only; the server checks it too). */
 export function useRotateWheelchairQr(id: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => api.rotateWheelchairQr(id),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: queryKeys.wheelchair(id) });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.wheelchair(id) }),
+        client.invalidateQueries({ queryKey: ['qr-labels'] }),
+      ]);
     },
   });
 }

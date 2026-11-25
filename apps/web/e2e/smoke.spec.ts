@@ -76,13 +76,17 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page }
   await page.getByRole('button', { name: 'ניקוי הכול' }).first().click();
   await expect(tag).toHaveCount(0);
 
-  // Select all chairs on the page, then print labels (Phase 3 message for now).
+  // Select all chairs on the page, then print labels: the print screen gets the selection.
   await page.getByRole('checkbox', { name: 'בחר הכול בעמוד' }).check();
   await expect(page.getByText('נבחרו 12 כיסאות').first()).toBeVisible();
   await page.getByRole('checkbox', { name: 'בחירת WC-000001' }).filter({ visible: true }).uncheck();
   await expect(page.getByText('נבחרו 11 כיסאות').first()).toBeVisible();
   await page.getByRole('button', { name: 'הדפסת מדבקות QR' }).click();
-  await expect(page.getByText(/תתווסף בשלב 3/)).toBeVisible();
+  await expect(page).toHaveURL(/\/labels\?chairs=/);
+  await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
+  await expect(page.getByText('11 מדבקות')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-000001');
+  await expect(page.getByText('הקובץ מוכן.')).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);

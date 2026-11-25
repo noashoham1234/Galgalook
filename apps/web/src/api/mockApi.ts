@@ -347,6 +347,16 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       return { id };
     },
 
+    async getQrLabels(ids: string[]) {
+      const wanted = new Set(ids);
+      return wait(
+        db.wheelchairs
+          .filter((w) => wanted.has(w.id))
+          .sort((a, b) => a.assetCode.localeCompare(b.assetCode))
+          .map((w) => ({ id: w.id, assetCode: w.assetCode, qrToken: qrTokenOf(w.id) })),
+      );
+    },
+
     async rotateWheelchairQr(id: string) {
       if (!byId(db.wheelchairs, id)) throw new NotFoundError();
       const qrToken = newMockQrToken();

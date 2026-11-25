@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * QR codes on chair labels (Phase 3).
  *
@@ -54,5 +56,23 @@ export interface QrLookupResult {
 
 /** Answer of POST /wheelchairs/:id/rotate-qr. */
 export interface QrRotateResult {
+  qrToken: string;
+}
+
+/** At most this many chairs per label print. */
+export const MAX_LABELS_PER_PRINT = 500;
+
+/** Body of POST /wheelchairs/qr-labels: the chairs to print, by id. */
+export const qrLabelsRequestSchema = z.object({
+  ids: z
+    .array(z.string(), { error: 'יש לבחור כיסאות להדפסה' })
+    .min(1, 'יש לבחור כיסאות להדפסה')
+    .max(MAX_LABELS_PER_PRINT, `אפשר להדפיס עד ${MAX_LABELS_PER_PRINT} מדבקות בפעם אחת`),
+});
+
+/** What a QR label needs: the chair code and the token for its link. */
+export interface QrLabelChair {
+  id: string;
+  assetCode: string;
   qrToken: string;
 }

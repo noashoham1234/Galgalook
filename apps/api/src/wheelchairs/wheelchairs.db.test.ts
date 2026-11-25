@@ -278,3 +278,20 @@ describe('QR labels (Phase 3a)', () => {
     await expect(prisma.wheelchair.update({ where: { id: a!.id }, data: { qrToken: b!.qrToken } })).rejects.toThrow();
   });
 });
+
+describe('QR label data (Phase 3b)', () => {
+  it('returns code + token in chair-code order, skips unknown ids, and needs labels.print', async () => {
+    const chairs = await prisma.wheelchair.findMany({ where: { assetNumber: { in: [7, 2, 30] } } });
+    const ids = [...chairs.map((c) => c.id), '00000000-0000-0000-0000-000000000000', 'not-an-id', chairs[0]!.id];
+    const res = await physio.post('/wheelchairs/qr-labels', { ids });
+    expect(res.status).toBe(200);
+    expect(res.body.map((r: { assetCode: string }) => r.assetCode)).toEqual(['WC-000002', 'WC-000007', 'WC-000030']);
+    for (const row of res.body as Array<{ id: string; qrToken: string }>) {
+      expect(row.qrToken).toBe(chairs.find((c) => c.id === row.id)!.qrToken);
+    }
+    expect((await board.post('/wheelchairs/qr-labels', { ids })).status).toBe(403);
+    const empty = await physio.post('/wheelchairs/qr-labels', { ids: [] });
+    expect(empty.status).toBe(400);
+    expect(empty.body.message).toContain('יש לבחור כיסאות להדפסה');
+  });
+});

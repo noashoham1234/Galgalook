@@ -10,6 +10,7 @@ import {
   parseChairCodeQuery,
   QR_NOT_FOUND_MESSAGE,
   RETIRE_ASSIGNED_MESSAGE,
+  type QrLabelChair,
   type QrLookupResult,
   type QrRotateResult,
   WHEELCHAIR_STATUSES,
@@ -232,6 +233,16 @@ export class WheelchairsService {
   }
 
   // ---------- QR (Phase 3) ----------
+
+  /** Data for printing QR labels, in chair-code order. Unknown ids are skipped. */
+  async qrLabels(ids: string[]): Promise<QrLabelChair[]> {
+    const rows = await this.prisma.wheelchair.findMany({
+      where: { id: { in: [...new Set(ids)].filter(isUuid) } },
+      select: { id: true, assetNumber: true, qrToken: true },
+      orderBy: { assetNumber: 'asc' },
+    });
+    return rows.map((r) => ({ id: r.id, assetCode: formatAssetCode(r.assetNumber), qrToken: r.qrToken }));
+  }
 
   /** A scanned label → the chair id only (the page then loads the chair as the logged-in user). */
   async findByQrToken(token: string): Promise<QrLookupResult> {

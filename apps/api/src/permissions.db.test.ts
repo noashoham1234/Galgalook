@@ -89,6 +89,7 @@ const cases: Case[] = [
     // A different free chair per role, so an allowed retire never hides a later answer.
     run: (a, role) => a.post(`/wheelchairs/${ids.freeChairs[ALL.indexOf(role) + 1]}/retire`, { reason: 'בדיקת הרשאות' }),
   },
+  { name: 'print QR labels', allowed: EDITORS, run: (a) => a.post('/wheelchairs/qr-labels', { ids: [ids.chair] }) },
   { name: 'replace a QR label', allowed: ['physio_manager'], run: (a) => a.post(`/wheelchairs/${ids.freeChairs[5]}/rotate-qr`) },
   { name: 'add a patient', allowed: EDITORS, run: (a) => a.post('/patients', patientBody()) },
   { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), active: false }) },

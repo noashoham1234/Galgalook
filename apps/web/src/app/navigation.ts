@@ -48,7 +48,7 @@ export const navGroups: NavGroup[] = [
       { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 4, description: 'דיווח תקלות, בדיקות ותיקונים' },
       { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים' },
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 3, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים' },
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 1, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים', permission: 'labels.print' },
     ],
   },
   {

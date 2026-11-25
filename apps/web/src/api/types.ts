@@ -2,6 +2,7 @@ import type {
   Catalogs,
   DashboardSummary,
   Paginated,
+  QrLabelChair,
   QrLookupResult,
   QrRotateResult,
   Wheelchair,
@@ -42,6 +43,8 @@ export interface GalgaLookApi {
   findWheelchairByQrToken(token: string): Promise<QrLookupResult>;
   /** "החלפת קוד QR" (physio manager only): a new token; the old label stops working. */
   rotateWheelchairQr(id: string): Promise<QrRotateResult>;
+  /** Chair codes + tokens for QR labels, in chair-code order (needs labels.print). Unknown ids are skipped. */
+  getQrLabels(ids: string[]): Promise<QrLabelChair[]>;
 }
 
 export class NotFoundError extends Error {

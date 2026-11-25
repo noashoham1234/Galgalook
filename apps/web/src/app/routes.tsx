@@ -26,6 +26,14 @@ const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => 
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
 const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Component: m.QrLinkPage }));
+const labels = () =>
+  import('../pages/labels/LabelsPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="labels.print">
+        <m.LabelsPage />
+      </RequirePermission>
+    ),
+  }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
@@ -62,6 +70,7 @@ export const routes: RouteObject[] = [
       { path: 'patients', lazy: patients },
       { path: 'locations', lazy: locations },
       { path: 'scan', lazy: scan },
+      { path: 'labels', lazy: labels },
       // Target of QR label links: /c/<public token> (login first, then the chair page).
       { path: 'c/:token', lazy: qrLink },
       ...plannedPages,

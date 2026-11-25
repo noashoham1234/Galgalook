@@ -1,7 +1,7 @@
 import type { WheelchairQuery } from '@galgalook/shared';
 import { ChevronLeft, Plus, QrCode, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
@@ -10,7 +10,6 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { Pagination } from '../../components/Pagination.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
-import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { sortOptions } from '../../i18n/he.ts';
@@ -100,16 +99,13 @@ function RowCheckbox({ item, selection }: { item: WheelchairListItem; selection:
 }
 
 function SelectionBar({ selection }: { selection: Selection }) {
-  const toast = useToast();
+  const navigate = useNavigate();
   const count = selection.selected.size;
 
   const canPrint = useCan('labels.print');
   const deniedHint = useDeniedHint();
-  const printLabels = () => {
-    // Phase 3: navigate to the label print screen with these ids, e.g.
-    // navigate('/qr-labels', { state: { wheelchairIds: [...selection.selected] } }).
-    toast.show('הדפסת מדבקות QR תתווסף בשלב 3. הבחירה שלך תעבור אז ישירות למסך ההדפסה.', 'info');
-  };
+  // The print screen gets the selected chairs in its address.
+  const printLabels = () => navigate(`/labels?chairs=${[...selection.selected].join(',')}`);
 
   return (
     <div

@@ -109,7 +109,10 @@ export function WheelchairDetailPage() {
               <Pencil aria-hidden="true" className="size-5" />
               עריכה
             </GuardedLink>
-            <PlannedAction icon={<Printer aria-hidden="true" className="size-5" />} label="הדפסת מדבקה" phase={3} />
+            <GuardedLink permission="labels.print" to={`/labels?chairs=${w.id}`} className={buttonClass('secondary')}>
+              <Printer aria-hidden="true" className="size-5" />
+              הדפסת מדבקה
+            </GuardedLink>
             <PlannedAction icon={<Wrench aria-hidden="true" className="size-5" />} label="דיווח תקלה" phase={4} />
             <RetireChairButton chair={w} assigned={Boolean(currentAssignment)} />
           </>

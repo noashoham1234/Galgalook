@@ -5,6 +5,8 @@ import {
   type Catalogs,
   type DashboardSummary,
   type Paginated,
+  qrLabelsRequestSchema,
+  type QrLabelChair,
   type QrLookupResult,
   type QrRotateResult,
   type Wheelchair,
@@ -34,6 +36,14 @@ export class WheelchairsController {
   @Get('by-qr/:token')
   byQrToken(@Param('token') token: string): Promise<QrLookupResult> {
     return this.chairs.findByQrToken(token);
+  }
+
+  /** Chair codes + tokens for the QR label PDF (printing needs labels.print). */
+  @RequirePermission('labels.print')
+  @Post('qr-labels')
+  @HttpCode(200)
+  qrLabels(@Body(new ZodValidationPipe(qrLabelsRequestSchema)) body: z.output<typeof qrLabelsRequestSchema>): Promise<QrLabelChair[]> {
+    return this.chairs.qrLabels(body.ids);
   }
 
   @Get(':id')
