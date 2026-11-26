@@ -108,16 +108,23 @@ export function toListItem(chair: ChairRow): WheelchairListItem {
 export const assignmentInclude = {
   patient: { include: { department: true } },
   assignedBy: { select: { fullName: true } },
+  endedBy: { select: { fullName: true } },
 } satisfies Prisma.AssignmentInclude;
 
 export function toAssignmentView(a: Prisma.AssignmentGetPayload<{ include: typeof assignmentInclude }>): AssignmentView {
   return {
     id: a.id,
+    patientId: a.patientId,
     patientDisplayName: patientName(a.patient),
     patientDepartmentName: a.patient.department.name,
+    patientLeft: !a.patient.active,
     startedAt: a.startedAt.toISOString(),
     endedAt: a.endedAt?.toISOString() ?? null,
     assignedBy: a.assignedBy?.fullName ?? SYSTEM_ACTOR,
+    endedBy: a.endedAt ? (a.endedBy?.fullName ?? SYSTEM_ACTOR) : null,
+    startNote: a.startNote,
+    endNote: a.endNote,
+    endCondition: a.endCondition,
   };
 }
 

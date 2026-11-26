@@ -213,6 +213,12 @@ model Assignment {
   assignedBy   User?      @relation("AssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
   endedById    String?    @map("ended_by_id") @db.Uuid
   endedBy      User?      @relation("AssignmentEndedBy", fields: [endedById], references: [id], onDelete: Restrict)
+  /// Optional note written when the chair was assigned (shown in the chair's and the patient's history).
+  startNote    String?    @map("start_note")
+  /// Optional note written when the chair came back (CHECK: only on an ended assignment).
+  endNote      String?    @map("end_note")
+  /// The answer at the return: "הכיסא תקין" (ready) or "צריך תיקון" (in_repair). Only on an ended assignment.
+  endCondition Condition? @map("end_condition")
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 

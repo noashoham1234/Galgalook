@@ -13,3 +13,4 @@ export * from './place-colors.ts';
 export * from './institution.ts';
 export * from './transliterate.ts';
 export * from './notifications.ts';
+export * from './assignments.ts';

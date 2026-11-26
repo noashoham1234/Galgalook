@@ -14,6 +14,8 @@ import { buttonClass, cardClass } from '../../components/ui.ts';
 import { armrestLabels, common, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { useIsPhone } from '../../lib/device.ts';
+import { ChairAssignmentActions } from '../assignments/ChairAssignmentActions.tsx';
+import { AssignmentNotes, LeftTag } from '../assignments/history.tsx';
 import { ChairQrSection } from './ChairQrSection.tsx';
 import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
@@ -200,16 +202,23 @@ export function WheelchairDetailPage() {
             ) : (
               <ul className="divide-y divide-navy-100">
                 {data.assignmentHistory.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div>
-                      <p className="font-medium text-navy-900">{a.patientDisplayName}</p>
-                      <p className="text-sm text-navy-600">{a.patientDepartmentName}</p>
+                  <li key={a.id} className="py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-navy-900">
+                          <Link to={`/patients/${a.patientId}`} className="underline underline-offset-2 hover:text-teal-700">
+                            {a.patientDisplayName}
+                          </Link>
+                        </p>
+                        <p className="text-sm text-navy-600">{a.patientDepartmentName}</p>
+                      </div>
+                      <p className="text-sm text-navy-700">
+                        <span className="ltr-nums">{formatDate(a.startedAt)}</span>
+                        {' – '}
+                        {a.endedAt ? <span className="ltr-nums">{formatDate(a.endedAt)}</span> : <strong>פעיל</strong>}
+                      </p>
                     </div>
-                    <p className="text-sm text-navy-700">
-                      <span className="ltr-nums">{formatDate(a.startedAt)}</span>
-                      {' – '}
-                      {a.endedAt ? <span className="ltr-nums">{formatDate(a.endedAt)}</span> : <strong>פעיל</strong>}
-                    </p>
+                    <AssignmentNotes item={a} />
                   </li>
                 ))}
               </ul>
@@ -244,7 +253,12 @@ export function WheelchairDetailPage() {
           <Section title="שיוך נוכחי" icon={<UserRound aria-hidden="true" className="size-5 text-teal-700" />}>
             {currentAssignment ? (
               <>
-                <p className="text-xl font-bold text-navy-950">{currentAssignment.patientDisplayName}</p>
+                <p className="flex flex-wrap items-center gap-2 text-xl font-bold text-navy-950">
+                  <Link to={`/patients/${currentAssignment.patientId}`} className="underline underline-offset-2 hover:text-teal-700">
+                    {currentAssignment.patientDisplayName}
+                  </Link>
+                  {currentAssignment.patientLeft ? <LeftTag /> : null}
+                </p>
                 <p className="text-sm text-navy-600">
                   מחלקת {currentAssignment.patientDepartmentName}
                 </p>
@@ -256,7 +270,7 @@ export function WheelchairDetailPage() {
               <p className="text-navy-700">הכיסא אינו משויך כרגע למטופל.</p>
             )}
             <div className="mt-4">
-              <PlannedAction icon={<UserRound aria-hidden="true" className="size-5" />} label={currentAssignment ? 'החזרה / החלפה' : 'שיוך למטופל'} phase={4} />
+              <ChairAssignmentActions detail={data} />
             </div>
           </Section>
 

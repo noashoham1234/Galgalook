@@ -20,7 +20,7 @@ let counter = 0;
 const unique = () => `${++counter}`;
 
 /** Ids from the demo data, read once. */
-const ids = {} as { freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
+const ids = {} as { flow: Record<UserRole, { assignChair: string; assignPatient: string; returnChair: string; replacePatient: string; replaceChair: string }>; freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -42,6 +42,28 @@ beforeAll(async () => {
   ids.storage = (await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } })).id;
   ids.model = (await prisma.wheelchairModel.findUniqueOrThrow({ where: { name: 'TIS' } })).id;
   ids.size = (await prisma.seatSize.findFirstOrThrow()).id;
+
+  // Per role: own chairs and patients for assign / return / replace (an allowed call never changes another role's case).
+  ids.flow = {} as typeof ids.flow;
+  const newChair = () => prisma.wheelchair.create({ data: { modelId: ids.model, seatSizeId: ids.size, storageLocationId: ids.storage } });
+  const newPatient = (n: string) => prisma.patient.create({ data: { firstName: n, lastName: 'הרשאות שיוך', departmentId: ids.sapir } });
+  const withChair = async (n: string) => {
+    const [chair, patient] = [await newChair(), await newPatient(n)];
+    await prisma.assignment.create({ data: { wheelchairId: chair.id, patientId: patient.id, startedAt: new Date() } });
+    await prisma.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
+    return { chair, patient };
+  };
+  for (const role of ['physiotherapist', 'physio_manager', 'management'] as const) {
+    const returning = await withChair(`החזרה ${role}`);
+    const replacing = await withChair(`החלפה ${role}`);
+    ids.flow[role] = {
+      assignChair: (await newChair()).id,
+      assignPatient: (await newPatient(`שיוך ${role}`)).id,
+      returnChair: returning.chair.id,
+      replacePatient: replacing.patient.id,
+      replaceChair: (await newChair()).id,
+    };
+  }
 });
 afterAll(async () => {
   await app.close();
@@ -106,6 +128,22 @@ const cases: Case[] = [
   { name: 'print name labels', allowed: EDITORS, run: (a) => a.post('/patients/name-labels', { ids: [ids.patient] }) },
   { name: 'see own notifications', allowed: ALL, run: (a) => a.get('/notifications') },
   { name: 'complete a patient name', allowed: EDITORS, run: (a) => a.patch(`/patients/${ids.patient}/names`, { lastNameEn: 'Hadgama' }) },
+  {
+    name: 'assign a chair',
+    allowed: EDITORS,
+    run: (a, role) => a.post('/assignments', { wheelchairId: ids.flow[role].assignChair, patientId: ids.flow[role].assignPatient }),
+  },
+  {
+    name: 'return a chair',
+    allowed: EDITORS,
+    run: (a, role) => a.post(`/wheelchairs/${ids.flow[role].returnChair}/return`, { storageLocationId: ids.storage, condition: 'ready' }),
+  },
+  {
+    name: 'replace a chair',
+    allowed: EDITORS,
+    run: (a, role) =>
+      a.post(`/patients/${ids.flow[role].replacePatient}/replace-chair`, { wheelchairId: ids.flow[role].replaceChair, storageLocationId: ids.storage, condition: 'ready' }),
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -128,7 +166,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of [`/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -136,7 +174,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

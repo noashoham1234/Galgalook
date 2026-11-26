@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Condition, WheelchairStatus } from './domain.ts';
 
 /**
  * Patients: minimal records (no medical details). Identified by their UUID only –
@@ -120,12 +121,28 @@ export interface PatientListItem {
   /** In the institution ("נמצא/ת במוסד"); false = "עזב/ה את המוסד". */
   active: boolean;
   /** The chair assigned to the patient now (also while in repair). */
-  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string } | null;
+  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; status: WheelchairStatus } | null;
+}
+
+/** One chair a patient had (or has), newest first. */
+export interface PatientChairHistoryItem {
+  id: string;
+  wheelchairId: string;
+  assetCode: string;
+  modelName: string;
+  seatSizeLabel: string;
+  startedAt: string;
+  endedAt: string | null;
+  assignedBy: string;
+  endedBy: string | null;
+  startNote: string | null;
+  endNote: string | null;
+  endCondition: Condition | null;
 }
 
 /** A patient with their chair history (newest first). */
 export interface PatientDetail extends PatientListItem {
-  assignments: Array<{ id: string; wheelchairId: string; assetCode: string; startedAt: string; endedAt: string | null }>;
+  assignments: PatientChairHistoryItem[];
 }
 
 export interface PatientQuery {

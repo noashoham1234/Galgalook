@@ -43,6 +43,9 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/wheelchairs/:id/rotate-qr` | qr.rotate | new token `{qrToken}`; the old label stops working; audit `wheelchair.qr_rotated` (no tokens logged) |
 | GET | `/patients` · `/patients/:id` | login | list (`q, department, status`) · one patient with chair history |
 | POST · PUT | `/patients` · `/patients/:id` | patients.edit | add · save (a department change moves the chair along) |
+| POST | `/assignments` | assignments.manage | `{wheelchairId, patientId, note?}` – an available chair to a patient in the institution without a chair |
+| POST | `/wheelchairs/:id/return` | assignments.manage | `{storageLocationId, condition: ready or in_repair, note?}` – ends the assignment |
+| POST | `/patients/:id/replace-chair` | assignments.manage | `{wheelchairId, storageLocationId, condition, note?}` – old chair returned + new chair assigned in one step |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |
 | GET | `/users` · `/users/audit` | users.manage | users · user-changes log |

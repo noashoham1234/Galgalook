@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  deriveWheelchairStatus,
   DUPLICATE_PATIENT_NAME,
   duplicatePatientNameMessage,
   formatAssetCode,
@@ -20,6 +21,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
+import { SYSTEM_ACTOR } from '../wheelchairs/wheelchair-views.ts';
 
 type Tx = Prisma.TransactionClient;
 
@@ -38,7 +40,9 @@ const patientInclude = {
   department: true,
   assignments: {
     where: { endedAt: null },
-    include: { wheelchair: { select: { id: true, assetNumber: true, model: { select: { name: true } }, seatSize: true } } },
+    include: {
+      wheelchair: { select: { id: true, assetNumber: true, lifecycle: true, condition: true, model: { select: { name: true } }, seatSize: true } },
+    },
   },
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
@@ -56,7 +60,13 @@ function toListItem(p: PatientRow): PatientListItem {
     departmentName: p.department.name,
     active: p.active,
     currentChair: chair
-      ? { id: chair.id, assetCode: formatAssetCode(chair.assetNumber), modelName: chair.model.name, seatSizeLabel: formatSeatSize(chair.seatSize) }
+      ? {
+          id: chair.id,
+          assetCode: formatAssetCode(chair.assetNumber),
+          modelName: chair.model.name,
+          seatSizeLabel: formatSeatSize(chair.seatSize),
+          status: deriveWheelchairStatus({ lifecycle: chair.lifecycle, condition: chair.condition, hasActiveAssignment: true }),
+        }
       : null,
   };
 }
@@ -117,7 +127,11 @@ export class PatientsService {
     const row = await this.findOrThrow(this.prisma, id);
     const assignments = await this.prisma.assignment.findMany({
       where: { patientId: id },
-      include: { wheelchair: { select: { id: true, assetNumber: true } } },
+      include: {
+        wheelchair: { select: { id: true, assetNumber: true, model: { select: { name: true } }, seatSize: true } },
+        assignedBy: { select: { fullName: true } },
+        endedBy: { select: { fullName: true } },
+      },
       orderBy: { startedAt: 'desc' },
     });
     return {
@@ -126,8 +140,15 @@ export class PatientsService {
         id: a.id,
         wheelchairId: a.wheelchair.id,
         assetCode: formatAssetCode(a.wheelchair.assetNumber),
+        modelName: a.wheelchair.model.name,
+        seatSizeLabel: formatSeatSize(a.wheelchair.seatSize),
         startedAt: a.startedAt.toISOString(),
         endedAt: a.endedAt?.toISOString() ?? null,
+        assignedBy: a.assignedBy?.fullName ?? SYSTEM_ACTOR,
+        endedBy: a.endedAt ? (a.endedBy?.fullName ?? SYSTEM_ACTOR) : null,
+        startNote: a.startNote,
+        endNote: a.endNote,
+        endCondition: a.endCondition,
       })),
     };
   }

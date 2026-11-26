@@ -80,11 +80,22 @@ export interface WheelchairDetail {
 
 export interface AssignmentView {
   id: string;
+  patientId: string;
   patientDisplayName: string;
   patientDepartmentName: string;
+  /** The patient left the institution ("עזב/ה את המוסד"). */
+  patientLeft: boolean;
   startedAt: string;
   endedAt: string | null;
   assignedBy: string;
+  /** Who ended it (return / replacement); null while active or unknown. */
+  endedBy: string | null;
+  /** Optional note written when the chair was assigned. */
+  startNote: string | null;
+  /** Optional note written when the chair came back (or what needs repair). */
+  endNote: string | null;
+  /** The answer at the return: fine or needs repair (null while active / for old data). */
+  endCondition: Condition | null;
 }
 
 export interface LocationEventView {

@@ -135,11 +135,17 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     const patient = byId(db.patients, a.patientId);
     return {
       id: a.id,
+      patientId: a.patientId,
       patientDisplayName: patient ? formatPatientName(patient) : '—',
       patientDepartmentName: byId(db.departments, patient?.departmentId)?.name ?? '—',
+      patientLeft: patient ? !patient.active : false,
       startedAt: a.startedAt,
       endedAt: a.endedAt,
       assignedBy: a.assignedBy,
+      endedBy: a.endedAt ? a.assignedBy : null,
+      startNote: null,
+      endNote: null,
+      endCondition: null,
     };
   };
 

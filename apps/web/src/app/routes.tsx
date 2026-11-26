@@ -33,6 +33,7 @@ const form = () =>
     ),
   }));
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
+const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
 const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Component: m.QrLinkPage }));
@@ -103,6 +104,7 @@ export const routes: RouteObject[] = [
       { path: 'wheelchairs/:id/edit', lazy: form },
       { path: 'admin/users', lazy: users },
       { path: 'patients', lazy: patients },
+      { path: 'patients/:id', lazy: patientDetail },
       { path: 'locations', lazy: locations },
       { path: 'scan', lazy: scan },
       { path: 'labels', lazy: labels },

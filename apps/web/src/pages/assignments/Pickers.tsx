@@ -1,0 +1,262 @@
+import { chairAssignProblem, formatSeatSize, type PatientListItem, type WheelchairQuery } from '@galgalook/shared';
+import { Check, ScanLine, Search } from 'lucide-react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
+import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
+import type { WheelchairDetail } from '../../api/index.ts';
+import { usePatients } from '../../api/patients.ts';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
+import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
+import { buttonClass, inputClass } from '../../components/ui.ts';
+import { useIsPhone } from '../../lib/device.ts';
+import { ScanChairDialog } from './ScanChairDialog.tsx';
+
+/** A chair chosen in a picker (from the list or by scanning its label). */
+export interface PickedChair {
+  id: string;
+  assetCode: string;
+  modelName: string;
+  seatSizeLabel: string;
+  /** The storage room it is in now. */
+  locationName: string | null;
+}
+
+/** A patient chosen in a picker. */
+export interface PickedPatient {
+  id: string;
+  displayName: string;
+  departmentName: string;
+}
+
+function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-1 flex-col gap-1.5">
+      <label htmlFor={id} className="font-medium text-navy-900">
+        {label}
+      </label>
+      <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
+        <input id={id} type="search" className={`${inputClass} ps-10`} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+/** One option row: a big button that reads as a radio choice. */
+function Option({ selected, onSelect, children, label }: { selected: boolean; onSelect: () => void; children: ReactNode; label: string }) {
+  return (
+    <li role="none">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        aria-label={label}
+        onClick={onSelect}
+        className={`flex min-h-12 w-full items-center gap-3 rounded-lg border-2 px-3 py-2 text-start ${
+          selected ? 'border-teal-700 bg-teal-50' : 'border-transparent hover:bg-navy-50'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${selected ? 'border-teal-700 bg-teal-700 text-white' : 'border-navy-300'}`}
+        >
+          {selected ? <Check className="size-4" /> : null}
+        </span>
+        <span className="min-w-0 flex-1">{children}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Available chairs ("זמין" only: active, ready, unassigned), with search and
+ * model / size filters. On a phone, "סריקת כיסא" reads the label of the chair
+ * in front of the user.
+ */
+export function ChairPicker({
+  selected,
+  onSelect,
+  top,
+}: {
+  selected: PickedChair | null;
+  onSelect: (chair: PickedChair) => void;
+  /** Shown above the list (e.g. chairs that match a request – Phase 4d). */
+  top?: ReactNode;
+}) {
+  const catalogs = useCatalogs();
+  const phone = useIsPhone();
+  const [q, setQ] = useState('');
+  const [modelId, setModelId] = useState('');
+  const [seatSizeId, setSeatSizeId] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [scanProblem, setScanProblem] = useState<string | null>(null);
+  const query: WheelchairQuery = {
+    statuses: ['available'],
+    q: q.trim() || undefined,
+    modelId: modelId || undefined,
+    seatSizeIds: seatSizeId ? [seatSizeId] : undefined,
+    pageSize: 100,
+  };
+  const chairs = useWheelchairList(query);
+  const modelSelectId = useId();
+  const sizeSelectId = useId();
+
+  const onScanned = useCallback(
+    (detail: WheelchairDetail) => {
+      setScanning(false);
+      const problem = chairAssignProblem({
+        lifecycle: detail.wheelchair.lifecycle,
+        condition: detail.wheelchair.condition,
+        hasActiveAssignment: Boolean(detail.currentAssignment),
+      });
+      if (problem) {
+        setScanProblem(`${detail.wheelchair.assetCode}: ${problem}`);
+        return;
+      }
+      setScanProblem(null);
+      onSelect({
+        id: detail.wheelchair.id,
+        assetCode: detail.wheelchair.assetCode,
+        modelName: detail.model?.name ?? '',
+        seatSizeLabel: detail.seatSize ? formatSeatSize(detail.seatSize) : '',
+        locationName: detail.location?.name ?? null,
+      });
+    },
+    [onSelect],
+  );
+
+  return (
+    <div className="space-y-3">
+      {phone ? (
+        <div className="space-y-2">
+          <button type="button" className={buttonClass('primary', 'w-full')} onClick={() => setScanning(true)}>
+            <ScanLine aria-hidden="true" className="size-5" />
+            סריקת כיסא
+          </button>
+          {scanProblem ? (
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
+              {scanProblem}
+            </p>
+          ) : null}
+          <p className="text-center text-sm text-navy-600">או בחירה מהרשימה:</p>
+        </div>
+      ) : null}
+      <SearchBox label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={q} onChange={setQ} />
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={modelSelectId} className="font-medium text-navy-900">
+            דגם
+          </label>
+          <select id={modelSelectId} className={inputClass} value={modelId} onChange={(e) => setModelId(e.target.value)}>
+            <option value="">כל הדגמים</option>
+            {catalogs.data?.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={sizeSelectId} className="font-medium text-navy-900">
+            מידה
+          </label>
+          <select id={sizeSelectId} className={`${inputClass} ltr-nums`} value={seatSizeId} onChange={(e) => setSeatSizeId(e.target.value)}>
+            <option value="">כל המידות</option>
+            {catalogs.data?.seatSizes.map((s) => (
+              <option key={s.id} value={s.id}>
+                {formatSeatSize(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {top}
+      {chairs.isPending ? (
+        <LoadingState label="טוען כיסאות פנויים…" />
+      ) : chairs.isError ? (
+        <ErrorState onRetry={() => void chairs.refetch()} />
+      ) : chairs.data.items.length === 0 ? (
+        <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
+      ) : (
+        <ul role="radiogroup" aria-label="כיסאות פנויים" className="max-h-80 space-y-1 overflow-y-auto overscroll-contain">
+          {chairs.data.items.map((c) => (
+            <Option
+              key={c.id}
+              selected={selected?.id === c.id}
+              label={`${c.assetCode} · ${c.modelName} · ${c.seatSizeLabel} · ${c.location?.name ?? ''}`}
+              onSelect={() =>
+                onSelect({ id: c.id, assetCode: c.assetCode, modelName: c.modelName, seatSizeLabel: c.seatSizeLabel, locationName: c.location?.name ?? null })
+              }
+            >
+              <span className="block font-semibold text-navy-950">
+                <span className="ltr-nums">{c.assetCode}</span> · {c.modelName} · <span className="ltr-nums">{c.seatSizeLabel}</span>
+              </span>
+              <span className="block text-sm text-navy-600">{c.location?.name}</span>
+            </Option>
+          ))}
+        </ul>
+      )}
+      {scanning ? <ScanChairDialog onFound={onScanned} onClose={() => setScanning(false)} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Patients who can get a chair: in the institution and without a chair
+ * (a patient with a chair gets another one through "החלפת כיסא").
+ */
+export function PatientPicker({ selected, onSelect }: { selected: PickedPatient | null; onSelect: (p: PickedPatient) => void }) {
+  const catalogs = useCatalogs();
+  const [q, setQ] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const patients = usePatients({ q: q.trim() || undefined, departmentId: departmentId || undefined, status: 'active' });
+  const departmentSelectId = useId();
+  const withoutChair = (patients.data ?? []).filter((p: PatientListItem) => !p.currentChair);
+  const color = (id: string) => catalogs.data?.locations.find((l) => l.departmentId === id)?.color;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <SearchBox label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
+        <div className="flex flex-col gap-1.5 sm:w-44">
+          <label htmlFor={departmentSelectId} className="font-medium text-navy-900">
+            מחלקה
+          </label>
+          <select id={departmentSelectId} className={inputClass} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+            <option value="">כל המחלקות</option>
+            {catalogs.data?.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <p className="text-sm text-navy-600">מוצגים מטופלים שנמצאים במוסד ואין להם כיסא. להחלפת כיסא – מדף המטופל/ת.</p>
+      {patients.isPending ? (
+        <LoadingState label="טוען מטופלים…" />
+      ) : patients.isError ? (
+        <ErrorState onRetry={() => void patients.refetch()} />
+      ) : withoutChair.length === 0 ? (
+        <EmptyState title="לא נמצאו מטופלים בלי כיסא" description="נסו לשנות את החיפוש או את המחלקה." />
+      ) : (
+        <ul role="radiogroup" aria-label="מטופלים בלי כיסא" className="max-h-80 space-y-1 overflow-y-auto overscroll-contain">
+          {withoutChair.map((p) => (
+            <Option
+              key={p.id}
+              selected={selected?.id === p.id}
+              label={`${p.displayName} · מחלקת ${p.departmentName}`}
+              onSelect={() => onSelect({ id: p.id, displayName: p.displayName, departmentName: p.departmentName })}
+            >
+              <span className="block font-semibold text-navy-950">{p.displayName}</span>
+              <span className="flex items-center gap-1.5 text-sm text-navy-600">
+                {color(p.departmentId) ? <PlaceDot color={color(p.departmentId)!} /> : null}
+                מחלקת {p.departmentName}
+              </span>
+            </Option>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

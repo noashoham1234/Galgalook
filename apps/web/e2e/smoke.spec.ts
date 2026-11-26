@@ -61,11 +61,13 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   }
 
   // Typing just "5" lists every chair whose number contains 5, with WC-000005 first.
+  // (Other tests add chairs in parallel, so there may be more than the 4 demo ones.)
   await page.getByLabel('חיפוש', { exact: true }).fill('5');
-  await expect(page.getByText('4 כיסאות', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^\d+ כיסאות$/)).toBeVisible();
   const results = page.getByRole('link', { name: /WC-\d{6}/ }).filter({ visible: true });
-  await expect(results).toHaveCount(4);
   await expect(results.first()).toContainText('WC-000005');
+  expect(await results.count()).toBeGreaterThanOrEqual(4);
+  for (const text of await results.allTextContents()) expect(/WC-(\d{6})/.exec(text)![1]!.replace(/^0+/, '')).toContain('5');
 
   // Every active filter is shown as a removable tag.
   await page.getByRole('button', { name: 'הסרת סינון: חיפוש: 5' }).click();
@@ -154,11 +156,11 @@ test('adding a chair requires model, size and storage room', async ({ page }) =>
   await page.getByLabel('מחסן').selectOption({ label: 'מחסן מבואה' });
   await page.getByRole('button', { name: 'שמירה' }).click();
 
-  // Desktop and phone run in parallel, so the new chair is WC-000043 or WC-000044.
+  // Other tests add chairs in parallel, so the new chair's number is not fixed (43 or later).
   const heading = page.getByRole('heading', { level: 1 });
-  await expect(heading).toContainText(/WC-0000(43|44) – פנוי – מחסן מבואה/);
+  await expect(heading).toContainText(/WC-0000(4[3-9]|[5-9]\d) – פנוי – מחסן מבואה/);
   await expect(page.getByText('לא הוזן').first()).toBeVisible();
-  await expect(page.getByText(/כיסא חדש נוצר: WC-0000(43|44)/)).toBeVisible();
+  await expect(page.getByText(/כיסא חדש נוצר: WC-\d{6}/)).toBeVisible();
 
   // Saved in the database: still there after a refresh.
   const title = await heading.textContent();

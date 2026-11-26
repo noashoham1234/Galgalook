@@ -10,7 +10,7 @@ import {
   transliterateEnglishName,
   transliterateHebrewName,
 } from '@galgalook/shared';
-import { AlertTriangle, Pencil, Plus, Printer, Search, X } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Printer, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -26,6 +26,7 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { AssignDialog } from '../assignments/AssignmentDialogs.tsx';
 
 const FORM_FIELDS = ['firstName', 'lastName', 'firstNameEn', 'lastNameEn', 'departmentId', 'active'] as const;
 
@@ -34,7 +35,7 @@ const OTHER_PART: Record<NamePart, NamePart> = { firstName: 'firstNameEn', lastN
 
 const nameLabelsLink = (ids: string[]) => `/labels?patients=${ids.join(',')}`;
 
-function PatientDialog({
+export function PatientDialog({
   patient,
   onClose,
   onMovedWithChair,
@@ -243,7 +244,7 @@ function PatientDialog({
 }
 
 /** After a move: "הדפסת מדבקת שם חדשה" (the name label is on the chair). */
-function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; onClose: () => void }) {
+export function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="להדפיס מדבקת שם חדשה?">
       <div className="mt-3 space-y-4">
@@ -276,6 +277,9 @@ export function PatientsPage() {
   const patients = usePatients(filters);
   const [editing, setEditing] = useState<PatientListItem | 'new' | null>(null);
   const [moved, setMoved] = useState<PatientListItem | null>(null);
+  const canAssign = useCan('assignments.manage');
+  /** "שיוך כיסא" from a row (patients in the institution without a chair). */
+  const [assigning, setAssigning] = useState<PatientListItem | null>(null);
   /** Multi-select for name labels; kept while filtering. */
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const toggle = (id: string, on: boolean) =>
@@ -397,7 +401,9 @@ export function PatientsPage() {
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-navy-950">
-                    {formatPatientName(p)}
+                    <Link to={`/patients/${p.id}`} className="hover:text-teal-700 hover:underline">
+                      {formatPatientName(p)}
+                    </Link>
                     {p.active ? null : (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 ring-inset">
                         עזב/ה את המוסד
@@ -426,6 +432,17 @@ export function PatientsPage() {
                     )}
                   </p>
                 </div>
+                {canAssign && p.active && !p.currentChair ? (
+                  <button
+                    type="button"
+                    className={buttonClass('secondary')}
+                    onClick={() => setAssigning(p)}
+                    aria-label={`שיוך כיסא ל${p.displayName}`}
+                  >
+                    <UserPlus aria-hidden="true" className="size-5" />
+                    <span className="hidden sm:inline">שיוך כיסא</span>
+                  </button>
+                ) : null}
                 {canPrint ? (
                   <Link to={nameLabelsLink([p.id])} className={buttonClass('ghost')} aria-label={`הדפסת מדבקת שם ל${p.displayName}`}>
                     <Printer aria-hidden="true" className="size-5" />
@@ -466,6 +483,12 @@ export function PatientsPage() {
 
       {editing ? (
         <PatientDialog patient={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onMovedWithChair={setMoved} />
+      ) : null}
+      {assigning ? (
+        <AssignDialog
+          patient={{ id: assigning.id, displayName: assigning.displayName, departmentName: assigning.departmentName }}
+          onClose={() => setAssigning(null)}
+        />
       ) : null}
       {moved && !phone ? <NewLabelOffer patient={moved} onClose={() => setMoved(null)} /> : null}
     </>

@@ -1,0 +1,186 @@
+import { ASSIGNMENT_MESSAGES } from '@galgalook/shared';
+import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, UserPlus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
+import { usePatient } from '../../api/assignments.ts';
+import { useCatalogs } from '../../api/hooks.ts';
+import { ApiError } from '../../api/http.ts';
+import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { PageHeader } from '../../components/PageHeader.tsx';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
+import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
+import { StatusBadge } from '../../components/StatusBadge.tsx';
+import { buttonClass, cardClass } from '../../components/ui.ts';
+import { formatDate } from '../../lib/format.ts';
+import { AssignDialog, ReplaceDialog, ReturnDialog } from '../assignments/AssignmentDialogs.tsx';
+import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
+import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
+import { AssignmentNotes, LeftTag } from '../assignments/history.tsx';
+import { NewLabelOffer, PatientDialog } from './PatientsPage.tsx';
+
+function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={`${cardClass} p-4 sm:p-6`}>
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-950">
+        {icon}
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * "דף מטופל/ת" (Phase 4a): the chair now, the chair history and the actions –
+ * assign, return, replace, name label (computers). Works on phones too.
+ */
+export function PatientDetailPage() {
+  const { id } = useParams();
+  const patient = usePatient(id);
+  const catalogs = useCatalogs();
+  const canAssign = useCan('assignments.manage');
+  const canEdit = useCan('patients.edit');
+  const deniedHint = useDeniedHint();
+  const offerLabel = useCanOfferNameLabel();
+  // The open dialog keeps what it was opened with (the page refreshes after saving while it shows its last step).
+  const [open, setOpen] = useState<ReactNode>(null);
+  const [moved, setMoved] = useState<Parameters<typeof NewLabelOffer>[0]['patient'] | null>(null);
+  const close = () => setOpen(null);
+
+  const backLink = (
+    <Link to="/patients" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
+      <ArrowRight aria-hidden="true" className="size-5" />
+      חזרה לרשימת המטופלים
+    </Link>
+  );
+  if (patient.isPending) return <>{backLink}<LoadingState label="טוען פרטי מטופל/ת…" /></>;
+  if (patient.isError) {
+    return (
+      <>
+        {backLink}
+        {patient.error instanceof ApiError && patient.error.status === 404 ? (
+          <EmptyState title="המטופל/ת לא נמצא/ה" description="ייתכן שהקישור שגוי. אפשר לחפש ברשימת המטופלים." />
+        ) : (
+          <ErrorState onRetry={() => void patient.refetch()} />
+        )}
+      </>
+    );
+  }
+
+  const p = patient.data;
+  const chair = p.currentChair;
+  const color = catalogs.data?.locations.find((l) => l.departmentId === p.departmentId)?.color;
+  const picked = { id: p.id, displayName: p.displayName, departmentName: p.departmentName };
+  const denied = canAssign ? null : deniedHint;
+
+  return (
+    <>
+      {backLink}
+      <PageHeader
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            <span>{p.displayName}</span>
+            {p.active ? null : <LeftTag />}
+          </span>
+        }
+        description={
+          <span className="inline-flex items-center gap-1.5">
+            {color ? <PlaceDot color={color} /> : null}
+            מחלקת {p.departmentName}
+          </span>
+        }
+        actions={
+          <>
+            {canEdit ? (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<PatientDialog patient={p} onClose={close} onMovedWithChair={setMoved} />)}>
+                <Pencil aria-hidden="true" className="size-5" />
+                עריכה
+              </button>
+            ) : null}
+            {offerLabel ? (
+              <Link to={`/labels?patients=${p.id}`} className={buttonClass('secondary')}>
+                <Printer aria-hidden="true" className="size-5" />
+                מדבקת שם
+              </Link>
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-1">
+          <Section title="הכיסא הנוכחי">
+            {chair ? (
+              <div className="space-y-3">
+                <Link
+                  to={`/wheelchairs/${chair.id}`}
+                  className="block rounded-lg bg-navy-50 p-3 hover:bg-navy-100"
+                  aria-label={`כיסא ${chair.modelName}, מידה ${chair.seatSizeLabel} (${chair.assetCode})`}
+                >
+                  <span className="block text-xl font-bold text-navy-950">
+                    {chair.modelName} · <span className="ltr-nums">{chair.seatSizeLabel}</span>
+                  </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2 text-navy-700">
+                    <span className="ltr-nums">{chair.assetCode}</span>
+                    <StatusBadge status={chair.status} />
+                  </span>
+                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={denied}
+                    onClick={() => setOpen(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />)}
+                  />
+                  <ActionButton
+                    icon={<ArrowLeftRight aria-hidden="true" className="size-5" />}
+                    label="החלפת כיסא"
+                    blocked={denied ?? (p.active ? null : ASSIGNMENT_MESSAGES.patientLeft)}
+                    onClick={() => setOpen(<ReplaceDialog patient={picked} oldChair={chair} onClose={close} />)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-navy-700">אין למטופל/ת כיסא כרגע.</p>
+                <ActionButton
+                  variant="primary"
+                  icon={<UserPlus aria-hidden="true" className="size-5" />}
+                  label="שיוך כיסא"
+                  blocked={denied ?? (p.active ? null : ASSIGNMENT_MESSAGES.patientLeft)}
+                  onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
+                />
+              </div>
+            )}
+          </Section>
+        </div>
+
+        <div className="lg:col-span-2">
+          <Section title="היסטוריית כיסאות" icon={<History aria-hidden="true" className="size-5 text-teal-700" />}>
+            {p.assignments.length === 0 ? (
+              <p className="text-navy-600">למטופל/ת לא היה כיסא עד עכשיו.</p>
+            ) : (
+              <ul className="divide-y divide-navy-100">
+                {p.assignments.map((a) => (
+                  <li key={a.id} className="py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link to={`/wheelchairs/${a.wheelchairId}`} className="font-medium text-navy-900 underline underline-offset-2 hover:text-teal-700">
+                        <span className="ltr-nums">{a.assetCode}</span> · {a.modelName} · <span className="ltr-nums">{a.seatSizeLabel}</span>
+                      </Link>
+                      <p className="text-sm text-navy-700">
+                        <span className="ltr-nums">{formatDate(a.startedAt)}</span>
+                        {' – '}
+                        {a.endedAt ? <span className="ltr-nums">{formatDate(a.endedAt)}</span> : <strong>עכשיו</strong>}
+                      </p>
+                    </div>
+                    <AssignmentNotes item={a} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+      </div>
+
+      {open}
+      {moved && offerLabel ? <NewLabelOffer patient={moved} onClose={() => setMoved(null)} /> : null}
+    </>
+  );
+}

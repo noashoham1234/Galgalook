@@ -171,7 +171,7 @@ function WheelchairForm({
           <div className="rounded-lg bg-navy-50 p-3 text-navy-800 sm:col-span-2">
             <p className="font-medium">מיקום: מחלקת {assignment.patientDepartmentName}</p>
             <p className="text-sm text-navy-700">
-              הכיסא משויך ל{assignment.patientDisplayName}, ולכן הוא נמצא במחלקה של המטופל/ת. בהחזרת הכיסא (שלב 4) בוחרים
+              הכיסא משויך ל{assignment.patientDisplayName}, ולכן הוא נמצא במחלקה של המטופל/ת. בהחזרת הכיסא בוחרים
               לאיזה מחסן הוא חוזר.
             </p>
           </div>
