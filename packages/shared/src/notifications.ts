@@ -38,5 +38,20 @@ export const forgotPasswordSchema = z.object({
 /** Always the same answer – also for a name that does not exist (nothing can be guessed). */
 export const FORGOT_PASSWORD_DONE = 'הבקשה נשלחה למנהל/ת. תקבל/י סיסמה זמנית בהודעה.';
 
+/** Error code (409) when a request was already handled by another manager. */
+export const REQUEST_ALREADY_HANDLED = 'request_already_handled';
+
+/** "הסיסמה כבר אופסה על ידי מוריה שהם ב-13:42" (time in Israel). */
+export function alreadyResetMessage(byFullName: string, at: Date): string {
+  const time = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false }).format(at);
+  return `הסיסמה כבר אופסה על ידי ${byFullName} ב-${time}`;
+}
+
+/** Body of POST /users/:id/reset-password when it comes from a bell request. */
+export const resetPasswordRequestSchema = z
+  .object({ requestId: z.string().optional() })
+  .optional()
+  .transform((v) => v ?? {});
+
 /** At most one request per name in this many minutes (more are silently ignored). */
 export const PASSWORD_REQUEST_COOLDOWN_MINUTES = 10;

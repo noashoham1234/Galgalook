@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   createUserSchema,
+  resetPasswordRequestSchema,
   updateUserSchema,
   USER_ROLES,
   type ManagedUser,
@@ -72,8 +73,12 @@ export class UsersController {
 
   @Post(':id/reset-password')
   @HttpCode(200)
-  resetPassword(@CurrentAuth() auth: AuthContext, @Param('id', uuid) id: string): Promise<TemporaryPasswordResponse> {
-    return this.users.resetPassword(auth.userId, id);
+  resetPassword(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodValidationPipe(resetPasswordRequestSchema)) body: z.output<typeof resetPasswordRequestSchema>,
+  ): Promise<TemporaryPasswordResponse> {
+    return this.users.resetPassword(auth.userId, id, body.requestId);
   }
 
   /** "ניתוק מכל המכשירים". */

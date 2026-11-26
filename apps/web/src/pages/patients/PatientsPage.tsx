@@ -177,7 +177,7 @@ function PatientDialog({
         <fieldset className="space-y-3">
           <legend className="font-medium text-navy-900">שם המטופל/ת</legend>
           <p className="text-sm text-navy-600">
-            שם פרטי ושם משפחה – חובה לפחות באחת השפות. שם שמוקלד בשפה אחת מוצע אוטומטית גם בשפה השנייה (מסומן "הוצע אוטומטית"), ואפשר לתקן לפני השמירה. תעתיק מאנגלית לעברית פחות מדויק – כדאי לבדוק אותו.
+            אפשר למלא בעברית או באנגלית. השפה השנייה תוצע אוטומטית.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="שם משפחה" error={errors.lastName?.message}>

@@ -59,7 +59,10 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await waLink.evaluate((a) => a.removeAttribute('target'));
   await waLink.evaluate((a) => a.setAttribute('href', '#'));
   await waLink.click();
-  await expect(shown.getByText('ההודעה עוד לא נשלחה. בוואטסאפ שנפתח, לחצו על כפתור השליחה.')).toBeVisible();
+  await expect(shown.getByText("לחצו 'שלח' בוואטסאפ כדי לשלוח.")).toBeVisible();
+  // Computer: a "העתקה" button; the short note under it.
+  await expect(shown.getByRole('button', { name: 'העתקה' })).toBeVisible();
+  await expect(shown.getByText('הסיסמה מוצגת פעם אחת בלבד.')).toBeVisible();
   await shown.getByRole('button', { name: 'סיימתי' }).click();
 
   const row = page.getByRole('listitem').filter({ hasText: fullName });
@@ -185,6 +188,21 @@ test('"שכחתי סיסמה": the same answer for any name; the manager gets a 
   await expect(shown).toContainText(`הסיסמה הזמנית של ${user.fullName}`);
   // The reset message wording.
   await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', new RegExp(encodeURIComponent('הסיסמה שלך במערכת גלגלוק אופסה.')));
+  if (testInfo.project.name === 'phone') {
+    // Phone: tap the password to copy it (no "העתקה" button), "הסיסמה הועתקה" for a moment.
+    await managerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await expect(shown.getByRole('button', { name: 'העתקה' })).toHaveCount(0);
+    await expect(shown.getByText('לחיצה להעתקה')).toBeVisible();
+    await shown.getByRole('button', { name: /^העתקת הסיסמה / }).click();
+    await expect(manager.getByText('הסיסמה הועתקה')).toBeVisible();
+    // The password on one line; the two "שליחה" buttons side by side.
+    const password = (await shown.getByTestId('temporary-password').boundingBox())!;
+    expect(password.height).toBeLessThan(40);
+    const wa = (await shown.getByRole('link', { name: 'שליחה בוואטסאפ' }).boundingBox())!;
+    const sms = (await shown.getByRole('link', { name: 'שליחה ב-SMS' }).boundingBox())!;
+    expect(Math.abs(wa.y - sms.y)).toBeLessThan(2);
+    await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveText('שליחה');
+  }
   await shown.getByRole('button', { name: 'סיימתי' }).click();
   // Handled: no unread request left in the bell.
   await expect(manager.getByRole('button', { name: 'התראות' })).toBeVisible();

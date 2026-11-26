@@ -273,15 +273,16 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions           Session[]
-  auditAsActor       AuditLog[]            @relation("AuditActor")
-  auditAsTarget      AuditLog[]            @relation("AuditTargetUser")
-  assignmentsStarted Assignment[]          @relation("AssignmentAssignedBy")
-  assignmentsEnded   Assignment[]          @relation("AssignmentEndedBy")
-  locationEvents     LocationEvent[]       @relation("LocationEventActor")
-  settingsUpdates    InstitutionSettings[] @relation("SettingsUpdatedBy")
-  notifications      Notification[]        @relation("NotificationRecipient")
-  notificationsAbout Notification[]        @relation("NotificationSubject")
+  sessions              Session[]
+  auditAsActor          AuditLog[]            @relation("AuditActor")
+  auditAsTarget         AuditLog[]            @relation("AuditTargetUser")
+  assignmentsStarted    Assignment[]          @relation("AssignmentAssignedBy")
+  assignmentsEnded      Assignment[]          @relation("AssignmentEndedBy")
+  locationEvents        LocationEvent[]       @relation("LocationEventActor")
+  settingsUpdates       InstitutionSettings[] @relation("SettingsUpdatedBy")
+  notifications         Notification[]        @relation("NotificationRecipient")
+  notificationsAbout    Notification[]        @relation("NotificationSubject")
+  notificationsResolved Notification[]        @relation("NotificationResolvedBy")
 
   @@map("users")
 }
@@ -377,6 +378,10 @@ model Notification {
   subjectUser   User?     @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   readAt        DateTime? @map("read_at") @db.Timestamptz(3)
+  /// A password-reset request is handled (the password was reset) – hidden from every bell.
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedById  String?   @map("resolved_by_id") @db.Uuid
+  resolvedBy    User?     @relation("NotificationResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
 
   @@index([userId, createdAt])
   @@index([subjectUserId, kind, createdAt])

@@ -26,12 +26,13 @@ export class NotificationsService {
   async list(userId: string): Promise<NotificationsResponse> {
     const [rows, unread] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId },
+        // A handled request (password already reset) disappears from every bell.
+        where: { userId, resolvedAt: null },
         include: { subjectUser: { select: { id: true, fullName: true } } },
         orderBy: { createdAt: 'desc' },
         take: 30,
       }),
-      this.prisma.notification.count({ where: { userId, readAt: null } }),
+      this.prisma.notification.count({ where: { userId, readAt: null, resolvedAt: null } }),
     ]);
     const items: AppNotification[] = rows.map((n) => ({
       id: n.id,
@@ -79,7 +80,10 @@ export class NotificationsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:password-requests'))`;
       const since = new Date(now - PASSWORD_REQUEST_COOLDOWN_MINUTES * 60_000);
-      const recent = await tx.notification.count({ where: { subjectUserId: user.id, kind: 'password_reset_request', createdAt: { gt: since } } });
+      // One open request is enough; a handled one does not block a new request later.
+      const recent = await tx.notification.count({
+        where: { subjectUserId: user.id, kind: 'password_reset_request', createdAt: { gt: since }, resolvedAt: null },
+      });
       if (recent > 0) return;
       const managers = await tx.user.findMany({
         where: { active: true, role: { in: [...PERMISSIONS['users.manage']] }, id: { not: user.id } },

@@ -13,7 +13,7 @@ import {
   type TemporaryPasswordResponse,
   type UpdateUserInput,
 } from '@galgalook/shared';
-import { Check, Copy, MessageCircle, MessageSquareText } from 'lucide-react';
+import { Check, Copy, MessageSquareText } from 'lucide-react';
 import { useState, type SelectHTMLAttributes } from 'react';
 import { useForm, type FieldValues, type Path, type UseFormRegisterReturn, type UseFormSetError } from 'react-hook-form';
 import { ApiError } from '../../api/http.ts';
@@ -22,6 +22,7 @@ import { Field } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { useToast } from '../../components/toast-context.ts';
+import { WhatsAppIcon } from '../../components/WhatsAppIcon.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { roleDescriptions, roleLabels } from '../../i18n/he.ts';
 
@@ -189,7 +190,11 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
   );
 }
 
-/** Shows a new temporary password once, with a copy button. */
+/**
+ * Shows a new temporary password once. On a computer: a "העתקה" button. On a
+ * phone: the password itself is the copy button ("לחיצה להעתקה"). Always on
+ * one line.
+ */
 export function TemporaryPasswordDialog({
   result,
   kind,
@@ -199,12 +204,15 @@ export function TemporaryPasswordDialog({
   kind: 'created' | 'reset';
   onClose: () => void;
 }) {
+  const phone = useIsPhone();
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   if (!result) return null;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(result.temporaryPassword);
       setCopied(true);
+      toast.show('הסיסמה הועתקה', 'success');
     } catch {
       setCopied(false);
     }
@@ -213,25 +221,44 @@ export function TemporaryPasswordDialog({
     setCopied(false);
     onClose();
   };
+  const passwordText = (
+    <code
+      dir="ltr"
+      className="block text-center font-mono text-xl font-bold tracking-wide whitespace-nowrap text-navy-950 sm:text-2xl sm:tracking-wider"
+      data-testid="temporary-password"
+    >
+      {result.temporaryPassword}
+    </code>
+  );
   return (
     <Modal open onClose={close} title={kind === 'created' ? 'המשתמש נוסף' : 'הסיסמה אופסה'} role="alertdialog">
       <div className="mt-3 space-y-4">
         <p className="text-navy-800">
           הסיסמה הזמנית של <strong>{result.user.fullName}</strong>
         </p>
-        <div className="flex items-center gap-2 rounded-lg border-2 border-dashed border-teal-300 bg-teal-50 p-3">
-          <code dir="ltr" className="flex-1 text-center font-mono text-2xl font-bold tracking-wider text-navy-950" data-testid="temporary-password">
-            {result.temporaryPassword}
-          </code>
-          <button type="button" onClick={() => void copy()} className={buttonClass('secondary')}>
-            {copied ? <Check aria-hidden="true" className="size-5" /> : <Copy aria-hidden="true" className="size-5" />}
-            {copied ? 'הועתק' : 'העתקה'}
-          </button>
-        </div>
+        {phone ? (
+          <div>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="w-full rounded-lg border-2 border-dashed border-teal-300 bg-teal-50 p-3 active:bg-teal-100"
+              aria-label={`העתקת הסיסמה ${result.temporaryPassword}`}
+            >
+              {passwordText}
+            </button>
+            <p className="mt-1 text-center text-sm text-navy-600">{copied ? 'הועתק' : 'לחיצה להעתקה'}</p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg border-2 border-dashed border-teal-300 bg-teal-50 p-3">
+            <div className="min-w-0 flex-1">{passwordText}</div>
+            <button type="button" onClick={() => void copy()} className={buttonClass('secondary')}>
+              {copied ? <Check aria-hidden="true" className="size-5" /> : <Copy aria-hidden="true" className="size-5" />}
+              {copied ? 'הועתק' : 'העתקה'}
+            </button>
+          </div>
+        )}
         <SendButtons result={result} kind={kind} />
-        <p className="text-sm text-navy-700">
-          הסיסמה מוצגת <strong>פעם אחת בלבד</strong>. מסרו אותה לעובד/ת באופן אישי. בכניסה הראשונה המערכת תבקש לבחור סיסמה חדשה.
-        </p>
+        <p className="text-sm text-navy-700">הסיסמה מוצגת פעם אחת בלבד.</p>
         <div className="flex justify-end">
           <button type="button" className={buttonClass('primary')} onClick={close} data-autofocus>
             סיימתי
@@ -243,29 +270,28 @@ export function TemporaryPasswordDialog({
 }
 
 /**
- * "שליחה בוואטסאפ" / "שליחה ב-SMS": open a ready message to the user's phone
- * in the manager's own app – the manager presses "send". The system itself
- * sends nothing and keeps no copy of the password.
+ * Two "שליחה" buttons side by side (WhatsApp – green icon; SMS on phones only):
+ * they open a ready message to the user's phone in the manager's own app – the
+ * manager presses "send". The system itself sends nothing and keeps no copy.
  */
 function SendButtons({ result, kind }: { result: TemporaryPasswordResponse; kind: TemporaryPasswordKind }) {
   // SMS only on a phone (a computer has no SMS app); WhatsApp Web on a computer, the app on a phone.
   const phoneDevice = useIsPhone();
   const [opened, setOpened] = useState<'whatsapp' | 'sms' | null>(null);
   const phone = result.user.mobilePhone;
+  const row = phoneDevice ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-2';
   if (!phone) {
     return (
       <div className="space-y-1">
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass('secondary')} disabled>
-            <MessageCircle aria-hidden="true" className="size-5" />
-            שליחה בוואטסאפ
-            <span className="sr-only"> – {NO_PHONE_HINT}</span>
+        <div className={row}>
+          <button type="button" className={buttonClass('secondary')} disabled aria-label={`שליחה בוואטסאפ – ${NO_PHONE_HINT}`}>
+            <WhatsAppIcon />
+            שליחה
           </button>
           {phoneDevice ? (
-            <button type="button" className={buttonClass('secondary')} disabled>
+            <button type="button" className={buttonClass('secondary')} disabled aria-label={`שליחה ב-SMS – ${NO_PHONE_HINT}`}>
               <MessageSquareText aria-hidden="true" className="size-5" />
-              שליחה ב-SMS
-              <span className="sr-only"> – {NO_PHONE_HINT}</span>
+              שליחה
             </button>
           ) : null}
         </div>
@@ -278,37 +304,36 @@ function SendButtons({ result, kind }: { result: TemporaryPasswordResponse; kind
   const message = (channel: 'whatsapp' | 'sms') => temporaryPasswordMessage(result.user.fullName, result.temporaryPassword, kind, channel);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
+      <div className={row}>
         <a
           href={whatsAppLink(phone, message('whatsapp'), phoneDevice ? 'phone' : 'computer')}
           target="_blank"
           rel="noopener noreferrer"
           className={buttonClass('secondary')}
+          aria-label="שליחה בוואטסאפ"
           onClick={() => setOpened('whatsapp')}
         >
-          <MessageCircle aria-hidden="true" className="size-5" />
-          שליחה בוואטסאפ
+          <WhatsAppIcon />
+          שליחה
         </a>
         {phoneDevice ? (
-          <a href={smsLink(phone, message('sms'))} className={buttonClass('secondary')} onClick={() => setOpened('sms')}>
-            <MessageSquareText aria-hidden="true" className="size-5" />
-            שליחה ב-SMS
+          <a href={smsLink(phone, message('sms'))} className={buttonClass('secondary')} aria-label="שליחה ב-SMS" onClick={() => setOpened('sms')}>
+            <MessageSquareText aria-hidden="true" className="size-5 text-navy-700" />
+            שליחה
           </a>
         ) : null}
       </div>
       {opened ? (
         <p role="alert" className="rounded-lg bg-amber-50 p-3 font-medium text-amber-950 ring-1 ring-amber-300">
-          {opened === 'whatsapp'
-            ? 'ההודעה עוד לא נשלחה. בוואטסאפ שנפתח, לחצו על כפתור השליחה.'
-            : 'ההודעה עוד לא נשלחה. באפליקציית ההודעות שנפתחה, לחצו על כפתור השליחה.'}
+          {opened === 'whatsapp' ? "לחצו 'שלח' בוואטסאפ כדי לשלוח." : "לחצו 'שלח' באפליקציית ההודעות כדי לשלוח."}
         </p>
       ) : (
         <p className="text-sm text-navy-600">
-          נפתחת הודעה מוכנה למספר <span className="ltr-nums">{formatMobilePhone(phone)}</span>. נשאר רק ללחוץ &quot;שלח&quot;.
+          הודעה מוכנה למספר <span className="ltr-nums">{formatMobilePhone(phone)}</span>.
         </p>
       )}
     </div>
   );
 }
 
-const NO_PHONE_HINT = 'לא הוזן טלפון נייד לעובד/ת. אפשר להוסיף אותו ב"עריכה" ואז לאפס סיסמה, או להעתיק ולמסור באופן אישי.';
+const NO_PHONE_HINT = 'לא הוזן טלפון נייד לעובד/ת – אפשר להעתיק את הסיסמה ולמסור אותה.';

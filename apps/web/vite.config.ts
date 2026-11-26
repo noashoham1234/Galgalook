@@ -9,6 +9,8 @@ import { listAddresses, phoneBanner, pickLanAddress } from './scripts/lanAddress
 const APP_NAME = 'גלגלוק';
 const NAVY = '#1b3354';
 const WEB_PORT = 5173;
+/** Set by npm run dev:tunnel (apps/web/scripts/dev-tunnel.ts). */
+const TUNNEL = process.env.GALGALOOK_TUNNEL === '1';
 /** The API listens on 127.0.0.1 only; the browser reaches it through this dev server. */
 const API_TARGET = `http://127.0.0.1:${process.env.API_PORT ?? 3000}`;
 /** Shown by the web app when the API cannot be reached (e.g. while it restarts). */
@@ -101,6 +103,10 @@ export default defineConfig({
     // server forwards those calls to the API. So a phone needs only one address,
     // and login cookies (Phase 2c) stay on the same site.
     proxy: apiProxy,
+    // npm run dev:tunnel: the site is opened as https://<name>.trycloudflare.com (port 443).
+    ...(TUNNEL
+      ? { allowedHosts: ['.trycloudflare.com'], hmr: { protocol: 'wss', clientPort: 443 } }
+      : {}),
   },
   // `npm run preview` (and the browser tests) use the same forwarding.
   preview: {

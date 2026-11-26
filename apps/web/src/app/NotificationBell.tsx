@@ -1,4 +1,4 @@
-import { notificationText, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
+import { notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
 import { Bell, KeyRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/http.ts';
@@ -55,6 +55,7 @@ export function NotificationBell() {
   const items = notifications.data?.items ?? [];
 
   const openReset = (n: AppNotification) => {
+    if (!n.readAt) markRead.mutate(n.id);
     setOpen(false);
     setConfirming(n);
   };
@@ -63,12 +64,14 @@ export function NotificationBell() {
     setConfirming(null);
     if (!n?.subject) return;
     try {
-      setResult(await reset.mutateAsync(n.subject.id));
+      setResult(await reset.mutateAsync({ id: n.subject.id, requestId: n.id }));
       // The server marks the request handled for every manager.
       void refresh();
     } catch (error) {
-      toast.show(error instanceof ApiError ? error.message : 'האיפוס נכשל. נסו שוב.', 'error');
-      if (!n.readAt) markRead.mutate(n.id);
+      // Another manager was quicker: "הסיסמה כבר אופסה על ידי … ב-…" – nothing is reset again.
+      if (error instanceof ApiError && error.code === REQUEST_ALREADY_HANDLED) toast.show(error.message, 'info');
+      else toast.show(error instanceof ApiError ? error.message : 'האיפוס נכשל. נסו שוב.', 'error');
+      void refresh();
     }
   };
 

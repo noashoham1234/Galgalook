@@ -4,13 +4,15 @@ import { authedRequest } from '../auth/session.ts';
 
 const notificationsKey = ['notifications'] as const;
 
-/** The bell: checked every minute while the app is open. */
+/** The bell: checked every 30 seconds while the app is open (and when it gets focus). */
 export function useNotifications(enabled: boolean) {
   return useQuery({
     queryKey: notificationsKey,
     queryFn: () => authedRequest<NotificationsResponse>('/notifications'),
     enabled,
-    refetchInterval: 60_000,
+    // Often enough that a request another manager handled disappears quickly.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 

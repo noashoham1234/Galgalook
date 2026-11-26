@@ -108,3 +108,37 @@ describe('patient names in Hebrew or English', () => {
     expect(demo).toMatchObject({ firstNameEn: 'Patient 07', lastNameEn: 'Hadgama' });
   });
 });
+
+describe('a handled request disappears from every bell; a second reset is refused with who and when', () => {
+  it('reset from the bell (with the request id) or from user management closes the request for all managers and is audited', async () => {
+    const manager = await loginAs(app, prisma, 'מנהלת', 'physio_manager');
+    const board = await loginAs(app, prisma, 'הנהלה', 'management');
+    const noa = await createTestUser(prisma, { name: 'נועה שהם' });
+    await forgot('נועה שהם');
+    const managerRequest = (await manager.get('/notifications')).body.items[0];
+    const boardRequest = (await board.get('/notifications')).body.items[0];
+    expect(boardRequest).toBeTruthy();
+
+    // The manager resets from the bell.
+    expect((await manager.post(`/users/${noa.id}/reset-password`, { requestId: managerRequest.id })).status).toBe(200);
+    // Gone from both bells (not only read).
+    expect((await manager.get('/notifications')).body).toMatchObject({ items: [], unread: 0 });
+    expect((await board.get('/notifications')).body).toMatchObject({ items: [], unread: 0 });
+    // Management opened it a moment before it disappeared: no second reset, a clear message.
+    const late = await board.post(`/users/${noa.id}/reset-password`, { requestId: boardRequest.id });
+    expect(late.status).toBe(409);
+    expect(late.body.code).toBe('request_already_handled');
+    expect(late.body.message).toMatch(/^הסיסמה כבר אופסה על ידי מנהלת ב-\d{2}:\d{2}$/);
+    // Handling the request is in the user-changes log.
+    expect(await prisma.auditLog.count({ where: { action: 'auth.password_reset_request_handled', targetUserId: noa.id, actorId: manager.user.id } })).toBe(1);
+    const log = await manager.get(`/users/audit?userId=${noa.id}`);
+    expect(log.body.items.map((e: { action: string }) => e.action)).toContain('auth.password_reset_request_handled');
+
+    // She can ask again later (the handled request does not block a new one).
+    await forgot('נועה שהם');
+    expect((await manager.get('/notifications')).body.unread).toBe(1);
+    // A reset from user management (no request id) also closes it.
+    expect((await manager.post(`/users/${noa.id}/reset-password`)).status).toBe(200);
+    expect((await board.get('/notifications')).body.items).toHaveLength(0);
+  });
+});

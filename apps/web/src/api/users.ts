@@ -66,7 +66,10 @@ export const useSetUserActive = () =>
   );
 
 export const useResetPassword = () =>
-  useUserMutation((id: string) => authedRequest<TemporaryPasswordResponse>(`/users/${id}/reset-password`, { method: 'POST' }));
+  useUserMutation((id: string | { id: string; requestId?: string }) => {
+    const { id: userId, requestId } = typeof id === 'string' ? { id, requestId: undefined } : id;
+    return authedRequest<TemporaryPasswordResponse>(`/users/${userId}/reset-password`, { method: 'POST', body: requestId ? { requestId } : {} });
+  });
 
 export const useRevokeSessions = () =>
   useUserMutation((id: string) => authedRequest<{ sessionsEnded: number }>(`/users/${id}/revoke-sessions`, { method: 'POST' }));

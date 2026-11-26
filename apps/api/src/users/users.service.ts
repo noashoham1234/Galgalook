@@ -1,6 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  alreadyResetMessage,
   DUPLICATE_USER_NAME_MESSAGE,
+  REQUEST_ALREADY_HANDLED,
   normalizeLoginName,
   type ManagedUser,
   type TemporaryPasswordResponse,
@@ -34,6 +36,7 @@ export const USER_AUDIT_ACTIONS = [
   'auth.password_changed',
   'auth.logout_all',
   'auth.password_reset_requested',
+  'auth.password_reset_request_handled',
 ] as const;
 
 type Tx = Prisma.TransactionClient;
@@ -240,19 +243,52 @@ export class UsersService {
   }
 
   /** New temporary password (shown once), must be changed at next login; ends all sessions; unlocks. */
-  async resetPassword(actorId: string, id: string): Promise<TemporaryPasswordResponse> {
+  /**
+   * Resets a password. `requestId`: the bell request the manager acted on – if
+   * another manager already handled it, nothing is reset (409 with who and when).
+   * Every open "שכחתי סיסמה" request about the user is then handled for all
+   * managers (it disappears from their bells) and the handling is audited.
+   */
+  async resetPassword(actorId: string, id: string, requestId?: string): Promise<TemporaryPasswordResponse> {
     if (id === actorId) throw conflict(USER_MESSAGES.selfReset);
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
     const user = await this.serialized(async (tx) => {
       await this.findOrThrow(tx, id);
+      if (requestId && /^[0-9a-f-]{36}$/i.test(requestId)) {
+        const request = await tx.notification.findFirst({
+          where: { id: requestId, subjectUserId: id },
+          include: { resolvedBy: { select: { fullName: true } } },
+        });
+        if (request?.resolvedAt) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: REQUEST_ALREADY_HANDLED,
+            message: alreadyResetMessage(request.resolvedBy?.fullName ?? 'מנהל/ת', request.resolvedAt),
+          });
+        }
+      }
       const saved = await tx.user.update({
         where: { id },
         data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null },
       });
       const sessions = await revokeAllSessions(tx, id, 'password_reset');
       // The "שכחתי סיסמה" requests about this user are handled now (for every manager).
-      await tx.notification.updateMany({ where: { subjectUserId: id, kind: 'password_reset_request', readAt: null }, data: { readAt: new Date() } });
+      const now = new Date();
+      const handled = await tx.notification.updateMany({
+        where: { subjectUserId: id, kind: 'password_reset_request', resolvedAt: null },
+        data: { resolvedAt: now, resolvedById: actorId, readAt: now },
+      });
+      if (handled.count > 0) {
+        await writeAudit(tx, {
+          actorId,
+          action: 'auth.password_reset_request_handled',
+          entityType: 'user',
+          entityId: id,
+          targetUserId: id,
+          after: { notificationsClosed: handled.count },
+        });
+      }
       await writeAudit(tx, {
         actorId,
         action: 'user.password_reset',

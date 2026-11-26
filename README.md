@@ -91,7 +91,7 @@ Installing to the home screen and (from Phase 3) using the camera require **HTTP
    - **Firewall:** if Windows asks about *Node.js JavaScript Runtime*, tick **Private networks** only and click **Allow access**. Your home Wi-Fi should be set to *Private* (Settings → Network & internet → Wi-Fi → your network → Network profile type → **Private network**).
    - The address can change when the computer reconnects to Wi-Fi; always use the one printed in the terminal.
    - Installation and the camera will not work this way (no HTTPS).
-2. **HTTPS tunnel (recommended for install/camera):** run `npm run preview`, then expose port 4173 with a tunnelling tool such as Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:4173`). Open the `https://…` address on the phone, then:
+2. **HTTPS tunnel (camera scanning and install):** one-time install `winget install -e --id Cloudflare.cloudflared` (no account needed; close and reopen the terminal afterwards; check with `cloudflared --version`). Then run `npm run dev:tunnel`: it starts the database, API and web app plus a Cloudflare quick tunnel and prints a box "📱 בדיקה בטלפון דרך חיבור מאובטח (HTTPS)" with the `https://…trycloudflare.com` address and a QR code to scan with the phone camera. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>. The address changes on every run (QR labels printed meanwhile point to that test address). To install the app on the phone:
    - **Android (Chrome):** menu ⋮ → *Add to Home screen* / *Install app*.
    - **iPhone (Safari):** Share button → *Add to Home Screen*.
 

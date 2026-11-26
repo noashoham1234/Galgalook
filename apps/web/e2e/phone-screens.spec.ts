@@ -27,7 +27,7 @@ test('phone screens', async ({ page }, testInfo) => {
   await shot(page, 'forgot-password');
 
   // Something in the bell (a request by a test user that no other test resets here).
-  await page.getByLabel('שם מלא').fill('יציאה כללית טלפון');
+  await page.getByLabel('שם מלא').fill('שכחה טלפון');
   await page.getByRole('button', { name: 'שליחת בקשה' }).click();
   await shot(page, 'forgot-password-sent');
 
@@ -52,7 +52,16 @@ test('phone screens', async ({ page }, testInfo) => {
   await shot(page, 'bell', false);
   await page.getByRole('region', { name: 'התראות' }).getByRole('button', { name: 'איפוס סיסמה' }).first().click();
   await shot(page, 'bell-reset-confirm', false);
-  await page.getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('button', { name: 'איפוס הסיסמה' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'הסיסמה אופסה' })).toBeVisible();
+  await shot(page, 'temporary-password', false);
+  await page.getByRole('link', { name: 'שליחה בוואטסאפ' }).evaluate((a) => {
+    a.removeAttribute('target');
+    a.setAttribute('href', '#');
+  });
+  await page.getByRole('link', { name: 'שליחה בוואטסאפ' }).click();
+  await shot(page, 'temporary-password-after-send', false);
+  await page.getByRole('button', { name: 'סיימתי' }).click();
 
   // A chair.
   await page.goto('/wheelchairs?q=WC-000001');
