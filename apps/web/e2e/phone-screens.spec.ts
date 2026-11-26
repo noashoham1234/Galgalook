@@ -1,0 +1,117 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ADMIN, loginViaApi } from './fixtures.ts';
+
+/**
+ * A screenshot tour of every screen in phone view (pages, dialogs, menus), for
+ * a visual check: nothing cut, unreadable or overlapping. Runs only with
+ * SCREENSHOTS_DIR set, e.g.
+ *   $env:SCREENSHOTS_DIR = "C:\temp\shots"; npx playwright test -c apps/web/playwright.config.ts phone-screens --project=phone
+ */
+const dir = process.env.SCREENSHOTS_DIR;
+test.skip(!dir, 'only for the screenshot tour (SCREENSHOTS_DIR)');
+test.setTimeout(240_000);
+
+let n = 0;
+async function shot(page: Page, name: string, fullPage = true) {
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${dir}/${String(++n).padStart(2, '0')}-${name}.png`, fullPage });
+}
+
+test('phone screens', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone view only');
+
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
+  await shot(page, 'login');
+  await page.goto('/forgot-password');
+  await shot(page, 'forgot-password');
+
+  // Something in the bell (a request by a test user that no other test resets here).
+  await page.getByLabel('שם מלא').fill('יציאה כללית טלפון');
+  await page.getByRole('button', { name: 'שליחת בקשה' }).click();
+  await shot(page, 'forgot-password-sent');
+
+  await loginViaApi(page, ADMIN);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await shot(page, 'chairs');
+  await page.getByRole('button', { name: /סינון מתקדם/ }).click();
+  await shot(page, 'chairs-advanced-filters');
+
+  // Menus.
+  await page.getByRole('button', { name: 'עוד' }).click();
+  await shot(page, 'side-menu', false);
+  const menu = page.getByRole('dialog', { name: 'תפריט' });
+  await menu.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await shot(page, 'side-menu-bottom', false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /תפריט החשבון/ }).click();
+  await shot(page, 'user-menu', false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^התראות/ }).click();
+  await shot(page, 'bell', false);
+  await page.getByRole('region', { name: 'התראות' }).getByRole('button', { name: 'איפוס סיסמה' }).first().click();
+  await shot(page, 'bell-reset-confirm', false);
+  await page.getByRole('button', { name: 'ביטול' }).click();
+
+  // A chair.
+  await page.goto('/wheelchairs?q=WC-000001');
+  await page.getByRole('link', { name: /WC-000001/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000001');
+  await shot(page, 'chair-page');
+  await page.getByRole('button', { name: 'החלפת קוד QR' }).click();
+  await shot(page, 'chair-qr-rotate-confirm', false);
+  await page.getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('link', { name: 'עריכה' }).click();
+  await shot(page, 'chair-edit');
+  await page.goto('/wheelchairs/new');
+  await shot(page, 'chair-new');
+
+  // Scanning without a camera permission (the explanation and the code search).
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  await page.goto('/scan');
+  await expect(page.getByText(/לא ניתנה הרשאה/)).toBeVisible();
+  await shot(page, 'scan-no-camera');
+  await page.goto('/c/AAAAAAAAAAAAAAAAAAAAAA');
+  await shot(page, 'qr-link-unknown');
+
+  // Patients.
+  await page.goto('/patients');
+  await shot(page, 'patients');
+  await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
+  const add = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
+  await add.getByLabel('שם משפחה באנגלית').fill('Levi');
+  await add.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill('דנה');
+  await add.getByRole('textbox', { name: 'שם פרטי', exact: true }).blur();
+  await shot(page, 'patient-add-suggestions', false);
+  await add.getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('button', { name: /^עריכת / }).first().click();
+  await shot(page, 'patient-edit', false);
+  await page.keyboard.press('Escape');
+
+  // Places, accessories.
+  await page.goto('/locations');
+  await shot(page, 'locations');
+  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
+  await shot(page, 'location-actions', false);
+  await page.getByRole('button', { name: 'עריכת שם, קומה וצבע' }).click();
+  await shot(page, 'location-edit', false);
+  await page.keyboard.press('Escape');
+  await page.goto('/admin/accessories');
+  await shot(page, 'accessories');
+  await page.getByRole('button', { name: 'הוספת ציוד' }).click();
+  await shot(page, 'accessory-add', false);
+  await page.keyboard.press('Escape');
+
+  // A computer-only screen opened on the phone.
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/wheelchairs$/);
+  await shot(page, 'desktop-only-redirect', false);
+
+  await page.goto('/change-password');
+  await shot(page, 'change-password');
+  await page.goto('/wheelchairs?q=אין-כזה-כיסא');
+  await shot(page, 'chairs-empty');
+});

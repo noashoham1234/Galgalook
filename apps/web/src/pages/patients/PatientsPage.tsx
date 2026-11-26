@@ -20,6 +20,7 @@ import { usePatients, useSavePatient } from '../../api/patients.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { Field, type FieldControlProps } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
+import { useIsPhone } from '../../lib/device.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
@@ -265,7 +266,9 @@ function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; onClose
 
 export function PatientsPage() {
   const canEdit = useCan('patients.edit');
-  const canPrint = useCan('labels.print');
+  // Printing name labels is for computers (a phone has no selection or print buttons).
+  const phone = useIsPhone();
+  const canPrint = useCan('labels.print') && !phone;
   const deniedHint = useDeniedHint();
   const catalogs = useCatalogs();
   const navigate = useNavigate();
@@ -406,7 +409,10 @@ export function PatientsPage() {
                       {departmentColor(p.departmentId) ? <PlaceDot color={departmentColor(p.departmentId)!} /> : null}
                       מחלקת {p.departmentName}
                     </span>
-                    <span aria-hidden="true">·</span>
+                    {/* The dot only where both stay on one line (on a phone it would dangle at the line end). */}
+                    <span aria-hidden="true" className="hidden sm:inline">
+                      ·
+                    </span>
                     {p.currentChair ? (
                       <Link
                         to={`/wheelchairs/${p.currentChair.id}`}
@@ -461,7 +467,7 @@ export function PatientsPage() {
       {editing ? (
         <PatientDialog patient={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onMovedWithChair={setMoved} />
       ) : null}
-      {moved ? <NewLabelOffer patient={moved} onClose={() => setMoved(null)} /> : null}
+      {moved && !phone ? <NewLabelOffer patient={moved} onClose={() => setMoved(null)} /> : null}
     </>
   );
 }

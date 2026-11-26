@@ -110,16 +110,18 @@ export function HeaderUserMenu() {
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-navy-800 hover:bg-navy-50"
       >
-        <UserCircle2 aria-hidden="true" className="size-6 shrink-0 text-navy-400" />
-        <span className="max-w-[7.5rem] truncate font-medium sm:max-w-[14rem]">{user.fullName}</span>
-        <span className="hidden text-navy-500 sm:inline">· {roleLabels[user.role]}</span>
+        <UserCircle2 aria-hidden="true" className="size-7 shrink-0 text-navy-500 sm:size-6" />
+        {/* Phones: the icon only – the full name and role are in the menu that opens. */}
+        <span className="hidden max-w-[14rem] truncate font-medium sm:inline">{user.fullName}</span>
+        <span className="sr-only sm:hidden">{user.fullName}</span>
+        <span className="hidden text-navy-500 md:inline">· {roleLabels[user.role]}</span>
         <span className="sr-only"> – תפריט החשבון</span>
-        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown aria-hidden="true" className={`hidden size-4 shrink-0 transition-transform sm:block ${open ? 'rotate-180' : ''}`} />
       </button>
       {open ? (
         <div
           id={menuId}
-          className="absolute end-0 top-full z-50 mt-2 w-64 rounded-xl border border-navy-100 bg-white p-2 shadow-lg"
+          className="absolute end-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-navy-100 bg-white p-2 shadow-lg"
         >
           <div className="mb-1 border-b border-navy-100 px-3 pt-1 pb-2">
             <p className="truncate font-semibold text-navy-950">{user.fullName}</p>

@@ -36,7 +36,7 @@ test('physiotherapist adds a patient (no ID field); same name warns but may cont
   await expect(rows.first()).not.toContainText('פעיל');
 });
 
-test('moving a patient to another department moves their chair; the chair shows as model · size', async ({ page }, testInfo) => {
+test('moving a patient to another department moves their chair; the chair shows as model · size', async ({ page, isMobile }, testInfo) => {
   // One demo patient per browser project (tests run in parallel); both have a chair.
   const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 19' : 'מטופל/ת 20';
   await loginViaApi(page, PHYSIO);
@@ -54,13 +54,18 @@ test('moving a patient to another department moves their chair; the chair shows 
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();
 
-  // The name label on the chair is now out of date: the app offers a new one.
+  // The name label on the chair is now out of date: on a computer the app offers a new one
+  // (printing is a computer-only screen, so a phone shows no offer).
   const offer = page.getByRole('dialog', { name: 'להדפיס מדבקת שם חדשה?' });
-  await expect(offer).toContainText('עבר/ה למחלקת ענבר');
-  await offer.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' }).click();
-  await expect(page).toHaveURL(/\/labels\?patients=/);
-  await expect(page.getByTestId('label-page-preview').getByText('מחלקת ענבר')).toBeVisible();
-  await page.goBack();
+  if (isMobile) {
+    await expect(offer).toHaveCount(0);
+  } else {
+    await expect(offer).toContainText('עבר/ה למחלקת ענבר');
+    await offer.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' }).click();
+    await expect(page).toHaveURL(/\/labels\?patients=/);
+    await expect(page.getByTestId('label-page-preview').getByText('מחלקת ענבר')).toBeVisible();
+    await page.goBack();
+  }
 
   await chairLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/– (ענבר|בתיקון)/);

@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useIsPhone } from '../../lib/device.ts';
 import type { WheelchairListItem } from '../../api/types.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { Pagination } from '../../components/Pagination.tsx';
@@ -139,15 +140,17 @@ function SelectionBar({ selection }: { selection: Selection }) {
  * Optional details (manufacturer, age, armrests, accessories, serial number)
  * appear only on the chair page.
  */
-function ResultsList({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
+function ResultsList({ items, selection, selectable }: { items: WheelchairListItem[]; selection: Selection; selectable: boolean }) {
   return (
     <ul className="divide-y divide-navy-100" aria-label="רשימת כיסאות גלגלים">
       {items.map((item) => (
         <li key={item.id} className={`flex items-stretch ${selection.selected.has(item.id) ? 'bg-teal-50/70' : ''}`}>
           {/* Checkbox sits outside the link so clicking it never opens the chair. */}
-          <div className="flex items-center ps-4">
-            <RowCheckbox item={item} selection={selection} />
-          </div>
+          {selectable ? (
+            <div className="flex items-center ps-4">
+              <RowCheckbox item={item} selection={selection} />
+            </div>
+          ) : null}
           <Link
             to={`/wheelchairs/${item.id}`}
             className="flex min-w-0 flex-1 items-center gap-3 px-3 py-4 hover:bg-navy-50/60 active:bg-navy-50"
@@ -193,14 +196,23 @@ export function WheelchairListPage() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const advancedId = useId();
   const selection = useSelection();
+  // Selecting chairs is for printing QR labels – a computer-only screen.
+  const selectable = !useIsPhone();
 
   const catalogs = useCatalogs();
   const list = useWheelchairList(query);
 
+  // Built from the LATEST address (not this render's copy): two quick changes in a row
+  // (e.g. "ניקוי הכול" and then a location) must not bring back an old filter.
   const update = (patch: Partial<WheelchairQuery>, resetPage = true) => {
-    const next: WheelchairQuery = { ...query, ...patch };
-    if (resetPage && !('page' in patch)) delete next.page;
-    setSearchParams(toSearchParams(next), { replace: true });
+    setSearchParams(
+      (current) => {
+        const next: WheelchairQuery = { ...parseWheelchairQuery(current), ...patch };
+        if (resetPage && !('page' in patch)) delete next.page;
+        return toSearchParams(next);
+      },
+      { replace: true },
+    );
   };
 
   const advancedCount = countAdvancedFilters(query);
@@ -327,12 +339,12 @@ export function WheelchairListPage() {
         ) : (
           <div className={list.isPlaceholderData ? 'opacity-60 transition-opacity' : ''}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-1">
-              <SelectPageCheckbox items={list.data.items} selection={selection} />
+              {selectable ? <SelectPageCheckbox items={list.data.items} selection={selection} /> : <span />}
               <p className="text-sm text-navy-600" aria-live="polite">
                 {selection.selected.size > 0 ? selectedCountLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
               </p>
             </div>
-            <ResultsList items={list.data.items} selection={selection} />
+            <ResultsList items={list.data.items} selection={selection} selectable={selectable} />
             <div className="border-t border-navy-100 px-4 pb-4">
               <Pagination
                 page={list.data.page}
@@ -348,7 +360,7 @@ export function WheelchairListPage() {
         )}
       </section>
 
-      <SelectionBar selection={selection} />
+      {selectable ? <SelectionBar selection={selection} /> : null}
     </>
   );
 }

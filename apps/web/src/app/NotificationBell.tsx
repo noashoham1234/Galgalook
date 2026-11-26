@@ -1,8 +1,12 @@
-import { notificationText, type AppNotification } from '@galgalook/shared';
+import { notificationText, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
 import { Bell, KeyRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from '../api/notifications.ts';
+import { ApiError } from '../api/http.ts';
+import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useRefreshNotifications } from '../api/notifications.ts';
+import { useResetPassword } from '../api/users.ts';
+import { ConfirmDialog } from '../components/Modal.tsx';
+import { useToast } from '../components/toast-context.ts';
+import { TemporaryPasswordDialog } from '../pages/admin/UserDialogs.tsx';
 import { useCan } from '../auth/useCan.ts';
 import { buttonClass } from '../components/ui.ts';
 import { formatDateTime } from '../lib/format.ts';
@@ -16,8 +20,13 @@ export function NotificationBell() {
   const notifications = useNotifications(canManageUsers);
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
-  const navigate = useNavigate();
+  const reset = useResetPassword();
+  const refresh = useRefreshNotifications();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
+  /** The reset is done right here (also on a phone, where user management is not shown). */
+  const [confirming, setConfirming] = useState<AppNotification | null>(null);
+  const [result, setResult] = useState<TemporaryPasswordResponse | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -46,9 +55,21 @@ export function NotificationBell() {
   const items = notifications.data?.items ?? [];
 
   const openReset = (n: AppNotification) => {
-    if (!n.readAt) markRead.mutate(n.id);
     setOpen(false);
-    if (n.subject) navigate(`/admin/users?reset=${encodeURIComponent(n.subject.id)}`);
+    setConfirming(n);
+  };
+  const doReset = async () => {
+    const n = confirming;
+    setConfirming(null);
+    if (!n?.subject) return;
+    try {
+      setResult(await reset.mutateAsync(n.subject.id));
+      // The server marks the request handled for every manager.
+      void refresh();
+    } catch (error) {
+      toast.show(error instanceof ApiError ? error.message : 'האיפוס נכשל. נסו שוב.', 'error');
+      if (!n.readAt) markRead.mutate(n.id);
+    }
   };
 
   return (
@@ -77,7 +98,8 @@ export function NotificationBell() {
           id={panelId}
           role="region"
           aria-label="התראות"
-          className="absolute end-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-navy-100 bg-white p-3 shadow-lg"
+          // Phones: the full width under the top bar; computers: a box under the bell.
+          className="fixed inset-x-2 top-[calc(4.25rem+env(safe-area-inset-top))] z-50 max-h-[75dvh] overflow-y-auto rounded-xl border border-navy-100 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-2 sm:w-96"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="font-bold text-navy-950">התראות</p>
@@ -90,17 +112,19 @@ export function NotificationBell() {
           {items.length === 0 ? (
             <p className="py-4 text-center text-navy-600">אין התראות.</p>
           ) : (
-            <ul className="max-h-96 divide-y divide-navy-100 overflow-y-auto">
+            <ul className="divide-y divide-navy-100">
               {items.map((n) => (
                 <li key={n.id} className={`space-y-2 py-3 ${n.readAt ? 'opacity-70' : ''}`}>
                   <p className={n.readAt ? 'text-navy-700' : 'font-semibold text-navy-950'}>
                     {n.readAt ? null : <span className="sr-only">חדש: </span>}
                     {notificationText(n)}
                   </p>
-                  <p className="ltr-nums text-start text-xs text-navy-500">{formatDateTime(n.createdAt)}</p>
+                  <p className="text-sm text-navy-600">
+                    <span className="ltr-nums">{formatDateTime(n.createdAt)}</span>
+                  </p>
                   {n.kind === 'password_reset_request' && n.subject ? (
-                    <button type="button" className={buttonClass('secondary', 'min-h-9 text-sm')} onClick={() => openReset(n)}>
-                      <KeyRound aria-hidden="true" className="size-4" />
+                    <button type="button" className={buttonClass(n.readAt ? 'secondary' : 'primary', 'w-full sm:w-auto')} onClick={() => openReset(n)}>
+                      <KeyRound aria-hidden="true" className="size-5" />
                       איפוס סיסמה
                     </button>
                   ) : null}
@@ -110,6 +134,15 @@ export function NotificationBell() {
           )}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(confirming)}
+        title={`איפוס הסיסמה של ${confirming?.subject?.fullName ?? ''}`}
+        message="תיווצר סיסמה זמנית, ובכניסה הבאה העובד/ת יתבקש/תתבקש לבחור סיסמה חדשה. כל החיבורים הקיימים שלו/ה יסתיימו."
+        confirmLabel="איפוס הסיסמה"
+        onConfirm={() => void doReset()}
+        onCancel={() => setConfirming(null)}
+      />
+      <TemporaryPasswordDialog result={result} kind="reset" onClose={() => setResult(null)} />
     </div>
   );
 }

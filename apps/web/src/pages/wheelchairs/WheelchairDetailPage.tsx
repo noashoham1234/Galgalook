@@ -13,6 +13,7 @@ import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
 import { armrestLabels, common, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
+import { useIsPhone } from '../../lib/device.ts';
 import { ChairQrSection } from './ChairQrSection.tsx';
 import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
@@ -58,6 +59,8 @@ function PlannedAction({ icon, label, phase }: { icon: ReactNode; label: string;
 export function WheelchairDetailPage() {
   const { id } = useParams();
   const { data, isPending, isError, error, refetch } = useWheelchair(id);
+  // Printing is for computers.
+  const phone = useIsPhone();
 
   const backLink = (
     <Link to="/wheelchairs" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
@@ -110,10 +113,12 @@ export function WheelchairDetailPage() {
               <Pencil aria-hidden="true" className="size-5" />
               עריכה
             </GuardedLink>
-            <GuardedLink permission="labels.print" to={`/labels?chairs=${w.id}`} className={buttonClass('secondary')}>
-              <Printer aria-hidden="true" className="size-5" />
-              הדפסת מדבקה
-            </GuardedLink>
+            {phone ? null : (
+              <GuardedLink permission="labels.print" to={`/labels?chairs=${w.id}`} className={buttonClass('secondary')}>
+                <Printer aria-hidden="true" className="size-5" />
+                הדפסת מדבקה
+              </GuardedLink>
+            )}
             <PlannedAction icon={<Wrench aria-hidden="true" className="size-5" />} label="דיווח תקלה" phase={4} />
             <RetireChairButton chair={w} assigned={Boolean(currentAssignment)} />
           </>
@@ -245,9 +250,6 @@ export function WheelchairDetailPage() {
                 </p>
                 <p className="mt-2 text-sm text-navy-700">
                   משויך מתאריך <span className="ltr-nums">{formatDate(currentAssignment.startedAt)}</span>
-                </p>
-                <p className="mt-3 text-xs text-navy-500">
-                  החל משלב 2, פרטי מטופל יוצגו רק למשתמשים בעלי הרשאה מתאימה.
                 </p>
               </>
             ) : (

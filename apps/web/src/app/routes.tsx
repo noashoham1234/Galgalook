@@ -15,7 +15,11 @@ import { allNavItems } from './navigation.ts';
 // The dashboard is for computers; a phone opening it goes to the chair list (lib/device.ts).
 const dashboard = () =>
   import('../pages/DashboardPage.tsx').then((m) => ({
-    Component: () => <DesktopOnly fallback="/wheelchairs"><m.DashboardPage /></DesktopOnly>,
+    Component: () => (
+      <DesktopOnly fallback="/wheelchairs" quiet>
+        <m.DashboardPage />
+      </DesktopOnly>
+    ),
   }));
 const list = () => import('../pages/wheelchairs/WheelchairListPage.tsx').then((m) => ({ Component: m.WheelchairListPage }));
 const detail = () => import('../pages/wheelchairs/WheelchairDetailPage.tsx').then((m) => ({ Component: m.WheelchairDetailPage }));
@@ -35,32 +39,47 @@ const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Compo
 const labels = () =>
   import('../pages/labels/LabelsPage.tsx').then((m) => ({
     Component: () => (
-      <RequirePermission permission="labels.print">
-        <m.LabelsPage />
-      </RequirePermission>
+      <DesktopOnly fallback="/wheelchairs">
+        <RequirePermission permission="labels.print">
+          <m.LabelsPage />
+        </RequirePermission>
+      </DesktopOnly>
     ),
   }));
 const institution = () =>
   import('../pages/admin/InstitutionSettingsPage.tsx').then((m) => ({
     Component: () => (
-      <RequirePermission permission="settings.edit">
-        <m.InstitutionSettingsPage />
-      </RequirePermission>
+      <DesktopOnly fallback="/wheelchairs">
+        <RequirePermission permission="settings.edit">
+          <m.InstitutionSettingsPage />
+        </RequirePermission>
+      </DesktopOnly>
     ),
   }));
 const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) => ({ Component: m.AccessoriesPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
-      <RequirePermission permission="users.manage">
-        <m.UsersPage />
-      </RequirePermission>
+      <DesktopOnly fallback="/wheelchairs">
+        <RequirePermission permission="users.manage">
+          <m.UsersPage />
+        </RequirePermission>
+      </DesktopOnly>
     ),
   }));
 
 const plannedPages: RouteObject[] = allNavItems
   .filter((item) => item.phase > 1)
-  .map((item) => ({ path: item.to.slice(1), element: <ComingSoonPage path={item.to} /> }));
+  .map((item) => ({
+    path: item.to.slice(1),
+    element: item.desktopOnly ? (
+      <DesktopOnly fallback="/wheelchairs">
+        <ComingSoonPage path={item.to} />
+      </DesktopOnly>
+    ) : (
+      <ComingSoonPage path={item.to} />
+    ),
+  }));
 
 export const routes: RouteObject[] = [
   // Open without login.

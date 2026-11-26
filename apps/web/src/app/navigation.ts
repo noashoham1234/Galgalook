@@ -28,7 +28,7 @@ export interface NavItem {
   permission?: Permission;
   /** Only on phones (lib/device.ts) – e.g. camera scanning. */
   phoneOnly?: boolean;
-  /** Only on computers – the dashboard. */
+  /** Only on computers (dashboard, printing, reports, orders, settings, user management); a phone opening it is sent to the chair list. */
   desktopOnly?: boolean;
 }
 
@@ -53,18 +53,18 @@ export const navGroups: NavGroup[] = [
       { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם ומחלקה' },
       { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 4, description: 'דיווח תקלות, בדיקות ותיקונים' },
-      { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים' },
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 1, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים', permission: 'labels.print' },
+      { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים', desktopOnly: true },
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 1, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים', permission: 'labels.print', desktopOnly: true },
     ],
   },
   {
     label: 'דוחות ומערכת',
     items: [
-      { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, דגם, מידה, גיל ותחזוקה', permission: 'reports.view' },
+      { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, דגם, מידה, גיל ותחזוקה', permission: 'reports.view', desktopOnly: true },
       { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardList, phase: 6, description: 'ספירה וסריקה של כיסאות במחלקה או במחסן' },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package, phase: 1, description: 'רשימת הציוד שאפשר לבחור לכיסא' },
-      { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, phase: 1, description: 'שם המוסד, לוגו ועיצוב מדבקת השם', permission: 'settings.edit' },
-      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, phase: 1, description: 'משתמשים, תפקידים, סיסמאות ויומן שינויים', permission: 'users.manage' },
+      { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, phase: 1, description: 'שם המוסד, לוגו ועיצוב מדבקת השם', permission: 'settings.edit', desktopOnly: true },
+      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, phase: 1, description: 'משתמשים, תפקידים, סיסמאות ויומן שינויים', permission: 'users.manage', desktopOnly: true },
     ],
   },
 ];

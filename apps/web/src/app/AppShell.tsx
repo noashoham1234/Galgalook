@@ -92,6 +92,17 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="grid grid-cols-5">
+        {/* "עוד" first: on the right, where the menu opens (RTL). */}
+        <li>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
+          >
+            <Menu aria-hidden="true" className="size-6" />
+            <span>עוד</span>
+          </button>
+        </li>
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -111,16 +122,6 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             </li>
           );
         })}
-        <li>
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
-          >
-            <Menu aria-hidden="true" className="size-6" />
-            <span>עוד</span>
-          </button>
-        </li>
       </ul>
     </nav>
   );
@@ -151,7 +152,7 @@ export function AppShell() {
         {navigation.state === 'loading' ? (
           <div role="progressbar" aria-label="טוען עמוד" className="fixed inset-x-0 top-0 z-50 h-1 animate-pulse bg-teal-500" />
         ) : null}
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100 bg-white/95 px-4 py-3 backdrop-blur pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-8">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100 bg-white px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-8">
           {/* Phones/tablets: the logo + name opens the full side menu (same as "עוד"). */}
           <button
             type="button"
@@ -160,10 +161,12 @@ export function AppShell() {
             className="-ms-2 flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-navy-50 lg:hidden"
           >
             <Logo className="size-8" />
-            <span className="text-lg font-bold text-navy-900">{APP_NAME_HE}</span>
+            {/* A phone shows only the logo (nothing is cut or covered); the name from 640px up. */}
+            <span className="hidden text-lg font-bold text-navy-900 sm:inline">{APP_NAME_HE}</span>
+            <span className="sr-only sm:hidden">{APP_NAME_HE}</span>
             <span className="sr-only"> – פתיחת התפריט</span>
           </button>
-          <div className="ms-auto flex items-center gap-3">
+          <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-3">
             <DemoBadge />
             <NotificationBell />
             <HeaderUserMenu />

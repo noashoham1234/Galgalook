@@ -9,7 +9,8 @@ async function loginWithForm(page: Page, fullName: string, password: string) {
   await page.getByRole('button', { name: 'כניסה' }).click();
 }
 
-test('manager: add a user (temporary password shown once), then deactivate; both appear in the log', async ({ page, browser }, testInfo) => {
+test('manager: add a user (temporary password shown once), then deactivate; both appear in the log', async ({ page, browser, isMobile }, testInfo) => {
+  test.skip(isMobile, 'user management is a computer-only screen');
   const fullName = `עובד חדש ${testInfo.project.name}`;
   await loginViaApi(page, ADMIN);
   await page.goto('/admin/users');
@@ -91,7 +92,8 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await expect(log).toContainText(`${ADMIN.fullName} השבית/ה את ${fullName}`);
 });
 
-test('manager cannot deactivate or change the role of themselves (shown with the reason)', async ({ page }) => {
+test('manager cannot deactivate or change the role of themselves (shown with the reason)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'user management is a computer-only screen');
   await loginViaApi(page, ADMIN);
   await page.goto('/admin/users');
   const me = page.getByRole('listitem').filter({ hasText: '(את/ה)' });
@@ -104,7 +106,8 @@ test('manager cannot deactivate or change the role of themselves (shown with the
   await expect(edit.getByText('אי אפשר לשנות את התפקיד של עצמך.')).toBeVisible();
 });
 
-test('physiotherapist: no reports and no user management (menu hidden, page refused)', async ({ page }) => {
+test('physiotherapist: no reports and no user management (menu hidden, page refused)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'computer-only screens (hidden on phones anyway)');
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
   await expect(homeHeading(page)).toBeVisible();
@@ -119,7 +122,8 @@ test('physiotherapist: no reports and no user management (menu hidden, page refu
   await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.')).toBeVisible();
 });
 
-test('management: view-only on chairs (greyed out with the reason), may manage users', async ({ page }) => {
+test('management: view-only on chairs (greyed out with the reason), may manage users', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'user management is a computer-only screen');
   await loginViaApi(page, BOARD);
   await page.goto('/wheelchairs');
   const add = page.getByRole('button', { name: /הוספת כיסא/ });
@@ -174,14 +178,15 @@ test('"שכחתי סיסמה": the same answer for any name; the manager gets a 
   const bell = manager.getByRole('region', { name: 'התראות' });
   const item = bell.getByRole('listitem').filter({ hasText: `${user.fullName} ביקש/ה איפוס סיסמה` });
   await item.getByRole('button', { name: 'איפוס סיסמה' }).click();
-  await expect(manager).toHaveURL(/\/admin\/users/);
-  const confirm = manager.getByRole('alertdialog');
-  await expect(confirm).toContainText(user.fullName);
-  await confirm.getByRole('button', { name: /איפוס/ }).click();
+  // The reset happens right from the bell (also on a phone, where user management is not shown).
+  const confirm = manager.getByRole('alertdialog', { name: `איפוס הסיסמה של ${user.fullName}` });
+  await confirm.getByRole('button', { name: 'איפוס הסיסמה' }).click();
   const shown = manager.getByRole('alertdialog', { name: 'הסיסמה אופסה' });
   await expect(shown).toContainText(`הסיסמה הזמנית של ${user.fullName}`);
   // The reset message wording.
   await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', new RegExp(encodeURIComponent('הסיסמה שלך במערכת גלגלוק אופסה.')));
   await shown.getByRole('button', { name: 'סיימתי' }).click();
+  // Handled: no unread request left in the bell.
+  await expect(manager.getByRole('button', { name: 'התראות' })).toBeVisible();
   await managerContext.close();
 });

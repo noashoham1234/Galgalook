@@ -66,7 +66,8 @@ export function Modal({
 
   const panelClass =
     placement === 'side'
-      ? 'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-white shadow-xl'
+      ? // The side menu: from the right (RTL start), navy for its full height, scrolls inside.
+        'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col overflow-y-auto overscroll-contain bg-navy-900 shadow-xl'
       : // Never taller than the screen: long forms scroll inside the window (phones).
         'relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl bg-white p-6 shadow-xl';
 

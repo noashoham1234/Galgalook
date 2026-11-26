@@ -89,14 +89,14 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   await row.getByRole('button', { name: 'השבתה' }).click();
   await expect(row).toContainText('מושבת');
 
-  const physio = await page.context().browser()!.newContext();
+  const physio = await page.context().browser()!.newContext({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
   const physioPage = await physio.newPage();
   await loginViaApi(physioPage, PHYSIO);
   await physioPage.goto('/admin/accessories');
   await expect(physioPage.getByText('כרית ויסקואלסטית')).toBeVisible();
   await expect(physioPage.getByRole('button', { name: /הוספת ציוד/ })).toBeDisabled();
   await expect(physioPage.getByRole('button', { name: /פעולות עבור/ })).toHaveCount(0);
-  // Institution settings are for the physio manager only.
+  // Institution settings are for the physio manager only (and on a computer).
   await expect(physioPage.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
   await physioPage.goto('/admin/institution');
   await expect(physioPage.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
@@ -135,7 +135,8 @@ test('patient form: a name typed in one language is suggested in the other, mark
   await expect(page.getByText(`${lastHe} דנה נוסף/ה`)).toBeVisible();
 });
 
-test('name labels: a missing English name is completed before printing (editable, can be saved); preview and print', async ({ page }, testInfo) => {
+test('name labels: a missing English name is completed before printing (editable, can be saved); preview and print', async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, 'printing is a computer-only screen');
   // One demo patient per browser project; both have a chair with accessories.
   const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 12' : 'מטופל/ת 13';
   await stubPrint(page);

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
+// Computer-only screens (decided 2026-11-26): on a phone they are hidden – see phone-layout.spec.ts.
+test.beforeEach(({ isMobile }) => {
+  test.skip(isMobile, 'computer-only screen');
+});
+
 async function openChair(page: Page, code: string) {
   await page.goto(`/wheelchairs?q=${code}`);
   await page.getByRole('link', { name: new RegExp(code) }).filter({ visible: true }).first().click();

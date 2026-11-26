@@ -50,7 +50,7 @@ test('web app manifest is Hebrew and RTL', async ({ request }) => {
   expect(manifest.display).toBe('standalone');
 });
 
-test('smart search, filter tags and multi-select for QR labels', async ({ page }) => {
+test('smart search, filter tags and multi-select for QR labels', async ({ page, isMobile }) => {
   await page.goto('/wheelchairs');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
 
@@ -77,7 +77,9 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page }
   await page.getByRole('button', { name: 'ניקוי הכול' }).first().click();
   await expect(tag).toHaveCount(0);
 
-  // Select all chairs on the page, then print labels: the print screen gets the selection.
+  // Select all chairs on the page, then print labels: the print screen gets the selection
+  // (computers only – a phone has no selection, see phone-layout.spec.ts).
+  if (isMobile) return;
   await page.getByRole('checkbox', { name: 'בחר הכול בעמוד' }).check();
   await expect(page.getByText('נבחרו 12 כיסאות').first()).toBeVisible();
   await page.getByRole('checkbox', { name: 'בחירת WC-000001' }).filter({ visible: true }).uncheck();
