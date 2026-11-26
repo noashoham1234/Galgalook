@@ -3,7 +3,7 @@ import { loginSchema, type LoginInput } from '@galgalook/shared';
 import { LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../api/http.ts';
 import { useAppSettings } from '../api/settings.ts';
 import { Field } from '../components/Field.tsx';
@@ -50,7 +50,11 @@ export function LoginPage() {
 
   return (
     <AuthPageLayout title="כניסה למערכת">
-      {serverError ? <FormAlert kind="error">{serverError}</FormAlert> : null}
+      {serverError ? (
+        <FormAlert key={serverError} kind="error">
+          {serverError}
+        </FormAlert>
+      ) : null}
       {!serverError && auth.reason === 'expired' ? <FormAlert kind="info">החיבור הסתיים. יש להתחבר מחדש.</FormAlert> : null}
       {!serverError && auth.reason === 'logged-out' ? <FormAlert kind="info">יצאת מהמערכת.</FormAlert> : null}
       {!serverError && auth.reason === 'logged-out-all' ? <FormAlert kind="info">יצאת מכל המכשירים.</FormAlert> : null}
@@ -87,7 +91,11 @@ export function LoginPage() {
           {isSubmitting ? 'נכנסים…' : 'כניסה'}
         </button>
       </form>
-      <p className="mt-6 text-sm text-navy-600">שכחת את הסיסמה? פנו למנהל/ת הפיזיותרפיה לקבלת סיסמה זמנית.</p>
+      <p className="mt-6 text-center">
+        <Link to="/forgot-password" className="font-medium text-teal-800 underline underline-offset-2 hover:text-teal-950">
+          שכחתי סיסמה
+        </Link>
+      </p>
     </AuthPageLayout>
   );
 }

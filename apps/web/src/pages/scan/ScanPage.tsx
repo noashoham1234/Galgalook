@@ -2,6 +2,7 @@ import { parseChairQrText } from '@galgalook/shared';
 import { CameraOff, Keyboard, RotateCcw, ScanLine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { isPhoneDevice } from '../../lib/device.ts';
 import { scanner, ScannerError, type ScannerErrorKind } from '../../adapters/scanner.ts';
 import { Field } from '../../components/Field.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -19,13 +20,6 @@ const scannerErrorMessages: Record<ScannerErrorKind, string> = {
 
 type ScanState = 'starting' | 'scanning' | 'found' | 'error';
 
-/**
- * Camera scanning is for phones and tablets (decided 2026-11-25): a touch
- * screen or a narrow screen. A computer gets only the chair-code search.
- */
-function isScanningDevice(): boolean {
-  return window.matchMedia('(pointer: coarse)').matches || !window.matchMedia('(min-width: 64rem)').matches;
-}
 
 /**
  * "סריקת QR": on a phone the camera reads a chair label and opens the chair
@@ -33,7 +27,8 @@ function isScanningDevice(): boolean {
  * with a note. The chair code can always be typed instead.
  */
 export function ScanPage() {
-  const [camera] = useState(isScanningDevice);
+  // Camera scanning is for phones (lib/device.ts); a computer gets only the chair-code search.
+  const [camera] = useState(isPhoneDevice);
   if (!camera) {
     return (
       <>

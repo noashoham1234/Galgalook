@@ -8,12 +8,16 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { layoutNameLabels } from '../../labels/nameLabels.ts';
+import { NAME_LABEL, nameLabelItems } from '../../labels/nameLabels.ts';
 import { PagePreview } from '../../labels/PagePreview.tsx';
 
 /** A fictional patient, only for the preview. */
 const SAMPLE: NameLabelPatient = {
   id: 'sample',
+  firstName: 'מטופל/ת',
+  lastName: 'הדגמה',
+  firstNameEn: 'Patient',
+  lastNameEn: 'Hadgama',
   displayName: 'הדגמה מטופל/ת',
   departmentName: 'ספיר',
   englishName: 'HADGAMA PATIENT',
@@ -128,7 +132,15 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  const preview = useMemo(() => layoutNameLabels([SAMPLE], { logo, background, stripColor, departmentColor })[0]!, [logo, background, stripColor, departmentColor]);
+  // One label in its design size (A5 landscape); printed a little smaller.
+  const preview = useMemo(
+    () => ({
+      widthMm: NAME_LABEL.designWidthMm,
+      heightMm: NAME_LABEL.labelHeightMm,
+      items: nameLabelItems(SAMPLE, { logo, background, stripColor, departmentColor }, 0),
+    }),
+    [logo, background, stripColor, departmentColor],
+  );
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -201,7 +213,7 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
         <h2 id="settings-preview-title" className="text-lg font-bold text-navy-950">
           תצוגה מקדימה (מטופל/ת לדוגמה)
         </h2>
-        <PagePreview page={{ ...preview, heightMm: 148.5 }} />
+        <PagePreview page={preview} />
       </section>
     </form>
   );

@@ -60,12 +60,16 @@ describe('mobile phone and the ready-made temporary-password message', () => {
     expect(formatMobilePhone('+972501234567')).toBe('050-123-4567');
   });
 
-  it('builds the message and the WhatsApp / SMS links (nothing is sent by the system)', () => {
-    const text = temporaryPasswordMessage('נועה שהם', 'k7mx-q9rt-a3fp');
-    expect(text).toBe(
-      'שלום נועה שהם, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: נועה שהם. סיסמה זמנית: k7mx-q9rt-a3fp. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.',
+  it('builds the two messages (new user / reset), bold only in WhatsApp, and the links (nothing is sent by the system)', () => {
+    expect(temporaryPasswordMessage('נועה שהם', 'jq9c-8ht3-aif6', 'created', 'whatsapp')).toBe(
+      ['שלום נועה שהם,', 'נפתח לך משתמש במערכת גלגלוק!', 'שם לכניסה: *נועה שהם*', 'סיסמה זמנית לכניסה: *jq9c-8ht3-aif6*', 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
     );
-    expect(whatsAppLink('+972501234567', 'שלום')).toBe('https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D');
+    expect(temporaryPasswordMessage('נועה שהם', 'jq9c-8ht3-aif6', 'reset', 'sms')).toBe(
+      ['שלום נועה שהם,', 'הסיסמה שלך במערכת גלגלוק אופסה.', 'שם לכניסה: נועה שהם', 'סיסמה זמנית לכניסה: jq9c-8ht3-aif6', 'בכניסה הבאה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
+    );
+    expect(whatsAppLink('+972501234567', 'שלום', 'phone')).toBe('https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D');
+    expect(whatsAppLink('+972501234567', 'a b', 'computer')).toBe('https://web.whatsapp.com/send?phone=972501234567&text=a%20b');
     expect(smsLink('+972501234567', 'a b')).toBe('sms:+972501234567?&body=a%20b');
   });
+
 });

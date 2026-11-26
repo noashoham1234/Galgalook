@@ -9,6 +9,8 @@ import { buttonClass, cardClass } from '../../components/ui.ts';
 import { layoutNameLabels } from '../../labels/nameLabels.ts';
 import { PagePreview } from '../../labels/PagePreview.tsx';
 import { PrintPages } from '../../labels/PrintPages.tsx';
+import { completedPatient, type Completions, type NamePart } from '../../labels/nameCompletion.ts';
+import { NameCompletions } from './NameCompletions.tsx';
 
 /** Patient name labels for the patients in the address (?patients=id,id…). */
 export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: (id: string) => void }) {
@@ -16,10 +18,16 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
   const settings = useInstitutionSettings();
   const canEditSettings = useCan('settings.edit');
   const [pageIndex, setPageIndex] = useState(0);
+  /** Names typed in the completions panel (missing parts only). */
+  const [completions, setCompletions] = useState<Completions>({});
+  const changeCompletion = (patientId: string, part: NamePart, value: string) =>
+    setCompletions((c) => ({ ...c, [patientId]: { ...c[patientId], [part]: value } }));
 
   const wanted = useMemo(() => new Set(ids), [ids]);
   const found = useMemo(() => patients.data?.filter((p) => wanted.has(p.id)) ?? [], [patients.data, wanted]);
-  const pages = useMemo(() => (settings.data ? layoutNameLabels(found, settings.data) : []), [found, settings.data]);
+  // What is printed: stored names, completed where a language is missing.
+  const printed = useMemo(() => found.map((p) => completedPatient(p, completions[p.id])), [found, completions]);
+  const pages = useMemo(() => (settings.data ? layoutNameLabels(printed, settings.data) : []), [printed, settings.data]);
 
   if (patients.isPending || settings.isPending) return <LoadingState label="מכינים את מדבקות השם…" />;
   if (patients.isError || settings.isError) {
@@ -65,9 +73,9 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
             <strong className="ltr-nums">{totalPages}</strong> {totalPages === 1 ? 'עמוד' : 'עמודים'} (2 מדבקות בעמוד)
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="המטופלים שיודפסו">
-            {found.map((p) => (
+            {printed.map((p) => (
               <li key={p.id} className="flex items-center rounded-full bg-navy-50 ps-3 ring-1 ring-navy-100">
-                <span className="text-sm">{p.displayName}</span>
+                <span className="text-sm">{printed.find((x) => x.id === p.id)?.displayName ?? p.displayName}</span>
                 <button
                   type="button"
                   onClick={() => onRemove(p.id)}
@@ -100,6 +108,8 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
             הדפסה
           </button>
         </section>
+
+        <NameCompletions patients={found} completions={completions} onChange={changeCompletion} />
 
         <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="name-labels-tips">
           <h2 id="name-labels-tips" className="mb-3 text-lg font-bold text-navy-950">

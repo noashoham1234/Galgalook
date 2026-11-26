@@ -4,6 +4,7 @@ import {
   formatMobilePhone,
   smsLink,
   temporaryPasswordMessage,
+  type TemporaryPasswordKind,
   updateUserSchema,
   whatsAppLink,
   USER_ROLES,
@@ -21,6 +22,7 @@ import { Field } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { useToast } from '../../components/toast-context.ts';
+import { useIsPhone } from '../../lib/device.ts';
 import { roleDescriptions, roleLabels } from '../../i18n/he.ts';
 
 /** Puts the server's field errors on the form fields; returns a general message if none matched. */
@@ -215,7 +217,7 @@ export function TemporaryPasswordDialog({
     <Modal open onClose={close} title={kind === 'created' ? 'המשתמש נוסף' : 'הסיסמה אופסה'} role="alertdialog">
       <div className="mt-3 space-y-4">
         <p className="text-navy-800">
-          הסיסמה הזמנית של <strong>{result.user.fullName}</strong>. השם לכניסה: <strong>{result.user.fullName}</strong>
+          הסיסמה הזמנית של <strong>{result.user.fullName}</strong>
         </p>
         <div className="flex items-center gap-2 rounded-lg border-2 border-dashed border-teal-300 bg-teal-50 p-3">
           <code dir="ltr" className="flex-1 text-center font-mono text-2xl font-bold tracking-wider text-navy-950" data-testid="temporary-password">
@@ -226,7 +228,7 @@ export function TemporaryPasswordDialog({
             {copied ? 'הועתק' : 'העתקה'}
           </button>
         </div>
-        <SendButtons result={result} />
+        <SendButtons result={result} kind={kind} />
         <p className="text-sm text-navy-700">
           הסיסמה מוצגת <strong>פעם אחת בלבד</strong>. מסרו אותה לעובד/ת באופן אישי. בכניסה הראשונה המערכת תבקש לבחור סיסמה חדשה.
         </p>
@@ -245,9 +247,11 @@ export function TemporaryPasswordDialog({
  * in the manager's own app – the manager presses "send". The system itself
  * sends nothing and keeps no copy of the password.
  */
-function SendButtons({ result }: { result: TemporaryPasswordResponse }) {
+function SendButtons({ result, kind }: { result: TemporaryPasswordResponse; kind: TemporaryPasswordKind }) {
+  // SMS only on a phone (a computer has no SMS app); WhatsApp Web on a computer, the app on a phone.
+  const phoneDevice = useIsPhone();
+  const [opened, setOpened] = useState<'whatsapp' | 'sms' | null>(null);
   const phone = result.user.mobilePhone;
-  const text = temporaryPasswordMessage(result.user.fullName, result.temporaryPassword);
   if (!phone) {
     return (
       <div className="space-y-1">
@@ -257,11 +261,13 @@ function SendButtons({ result }: { result: TemporaryPasswordResponse }) {
             שליחה בוואטסאפ
             <span className="sr-only"> – {NO_PHONE_HINT}</span>
           </button>
-          <button type="button" className={buttonClass('secondary')} disabled>
-            <MessageSquareText aria-hidden="true" className="size-5" />
-            שליחה ב-SMS
-            <span className="sr-only"> – {NO_PHONE_HINT}</span>
-          </button>
+          {phoneDevice ? (
+            <button type="button" className={buttonClass('secondary')} disabled>
+              <MessageSquareText aria-hidden="true" className="size-5" />
+              שליחה ב-SMS
+              <span className="sr-only"> – {NO_PHONE_HINT}</span>
+            </button>
+          ) : null}
         </div>
         <p aria-hidden="true" className="text-sm text-navy-600">
           {NO_PHONE_HINT}
@@ -269,21 +275,38 @@ function SendButtons({ result }: { result: TemporaryPasswordResponse }) {
       </div>
     );
   }
+  const message = (channel: 'whatsapp' | 'sms') => temporaryPasswordMessage(result.user.fullName, result.temporaryPassword, kind, channel);
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <a href={whatsAppLink(phone, text)} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary')}>
+        <a
+          href={whatsAppLink(phone, message('whatsapp'), phoneDevice ? 'phone' : 'computer')}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonClass('secondary')}
+          onClick={() => setOpened('whatsapp')}
+        >
           <MessageCircle aria-hidden="true" className="size-5" />
           שליחה בוואטסאפ
         </a>
-        <a href={smsLink(phone, text)} className={buttonClass('secondary')}>
-          <MessageSquareText aria-hidden="true" className="size-5" />
-          שליחה ב-SMS
-        </a>
+        {phoneDevice ? (
+          <a href={smsLink(phone, message('sms'))} className={buttonClass('secondary')} onClick={() => setOpened('sms')}>
+            <MessageSquareText aria-hidden="true" className="size-5" />
+            שליחה ב-SMS
+          </a>
+        ) : null}
       </div>
-      <p className="text-sm text-navy-600">
-        נפתחת הודעה מוכנה למספר <span className="ltr-nums">{formatMobilePhone(phone)}</span>. נשאר רק ללחוץ &quot;שלח&quot;.
-      </p>
+      {opened ? (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 font-medium text-amber-950 ring-1 ring-amber-300">
+          {opened === 'whatsapp'
+            ? 'ההודעה עוד לא נשלחה. בוואטסאפ שנפתח, לחצו על כפתור השליחה.'
+            : 'ההודעה עוד לא נשלחה. באפליקציית ההודעות שנפתחה, לחצו על כפתור השליחה.'}
+        </p>
+      ) : (
+        <p className="text-sm text-navy-600">
+          נפתחת הודעה מוכנה למספר <span className="ltr-nums">{formatMobilePhone(phone)}</span>. נשאר רק ללחוץ &quot;שלח&quot;.
+        </p>
+      )}
     </div>
   );
 }

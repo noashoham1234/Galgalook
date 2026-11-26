@@ -27,6 +27,8 @@ export function describeAuditEntry(entry: UserAuditEntry): string {
       return `${target} החליף/ה סיסמה`;
     case 'auth.logout_all':
       return `${target} יצא/ה מכל המכשירים`;
+    case 'auth.password_reset_requested':
+      return `${target} ביקש/ה איפוס סיסמה ("שכחתי סיסמה")`;
     default:
       return `${actor}: ${entry.action}`;
   }

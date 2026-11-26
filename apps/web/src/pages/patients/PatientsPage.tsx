@@ -7,17 +7,18 @@ import {
   type PatientFormValues,
   type PatientListItem,
   type PatientQuery,
+  transliterateEnglishName,
   transliterateHebrewName,
 } from '@galgalook/shared';
-import { AlertTriangle, Languages, Pencil, Plus, Printer, Search, X } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, Pencil, Plus, Printer, Search, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { usePatients, useSavePatient } from '../../api/patients.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
-import { Field } from '../../components/Field.tsx';
+import { Field, type FieldControlProps } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -26,6 +27,9 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 
 const FORM_FIELDS = ['firstName', 'lastName', 'firstNameEn', 'lastNameEn', 'departmentId', 'active'] as const;
+
+type NamePart = 'firstName' | 'lastName' | 'firstNameEn' | 'lastNameEn';
+const OTHER_PART: Record<NamePart, NamePart> = { firstName: 'firstNameEn', lastName: 'lastNameEn', firstNameEn: 'firstName', lastNameEn: 'lastName' };
 
 const nameLabelsLink = (ids: string[]) => `/labels?patients=${ids.join(',')}`;
 
@@ -57,8 +61,8 @@ function PatientDialog({
     resolver: zodResolver(patientFormSchema),
     defaultValues: patient
       ? {
-          firstName: patient.firstName,
-          lastName: patient.lastName,
+          firstName: patient.firstName ?? '',
+          lastName: patient.lastName ?? '',
           firstNameEn: patient.firstNameEn ?? '',
           lastNameEn: patient.lastNameEn ?? '',
           departmentId: patient.departmentId,
@@ -91,11 +95,73 @@ function PatientDialog({
     }
   };
   const onSubmit = handleSubmit((values) => submit(values, false));
-  /** "הצעת תעתיק לאנגלית": a suggestion from the Hebrew name, to be corrected by hand if needed. */
-  const suggestEnglish = () => {
-    const { firstName, lastName } = getValues();
-    setValue('firstNameEn', transliterateHebrewName(firstName ?? ''), { shouldDirty: true, shouldValidate: true });
-    setValue('lastNameEn', transliterateHebrewName(lastName ?? ''), { shouldDirty: true, shouldValidate: true });
+  /**
+   * Automatic suggestion in both directions (decided 2026-11-26): a name part typed
+   * in one language fills the EMPTY other-language field with a transliteration,
+   * marked "הוצע אוטומטית" until the user changes it.
+   */
+  const [suggested, setSuggested] = useState<Set<NamePart>>(() => new Set());
+  const mark = (part: NamePart, on: boolean) =>
+    setSuggested((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(part);
+      else next.delete(part);
+      return next;
+    });
+  const suggestFrom = (part: NamePart) => {
+    const other = OTHER_PART[part];
+    const value = (getValues(part) ?? '').trim();
+    if (!value || (getValues(other) ?? '').trim()) return;
+    const suggestion = part.endsWith('En') ? transliterateEnglishName(value) : transliterateHebrewName(value);
+    if (!suggestion) return;
+    setValue(other, suggestion, { shouldDirty: true, shouldValidate: true });
+    mark(other, true);
+  };
+  // Editing an existing patient: fill what is missing right away.
+  useEffect(() => {
+    if (patient) (['lastName', 'firstName', 'lastNameEn', 'firstNameEn'] as const).forEach(suggestFrom);
+    // Only once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /**
+   * The "suggested" mark sits INSIDE the field (no line is added under it), so
+   * nothing moves when it appears – e.g. while the mouse is pressing "שמירה".
+   */
+  const SUGGESTED_TAG = { english: 'הוצע אוטומטית, אפשר לתקן', hebrew: 'הוצע מאנגלית – לבדוק' } as const;
+  const nameInput = (part: NamePart, extra: { autofocus?: boolean } = {}) => {
+    const english = part.endsWith('En');
+    const isSuggested = suggested.has(part);
+    const tagId = `${part}-suggested`;
+    return (p: FieldControlProps) => (
+      <div className="relative">
+        <input
+          {...p}
+          {...register(part, {
+            onChange: () => {
+              setSameNameWarning(null);
+              mark(part, false);
+            },
+            onBlur: () => suggestFrom(part),
+          })}
+          aria-describedby={[p['aria-describedby'], isSuggested ? tagId : null].filter(Boolean).join(' ') || undefined}
+          dir={english ? 'ltr' : 'rtl'}
+          // Room for the mark on the left side of the field (inline-start for English, inline-end for Hebrew).
+          className={`${inputClass} text-right ${isSuggested ? (english ? 'ps-48' : 'border-amber-400 pe-40') : ''}`}
+          autoComplete="off"
+          data-autofocus={extra.autofocus || undefined}
+        />
+        {isSuggested ? (
+          <span
+            id={tagId}
+            className={`pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-xs ring-1 ${
+              english ? 'bg-teal-50 text-teal-900 ring-teal-200' : 'bg-amber-50 font-medium text-amber-900 ring-amber-300'
+            }`}
+          >
+            {english ? SUGGESTED_TAG.english : SUGGESTED_TAG.hebrew}
+          </span>
+        ) : null}
+      </div>
+    );
   };
   const continueAnyway = handleSubmit((values) => submit(values, true));
 
@@ -107,40 +173,24 @@ function PatientDialog({
             {formError}
           </p>
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="שם משפחה" required error={errors.lastName?.message}>
-            {(p) => (
-              <input
-                {...p}
-                {...register('lastName', { onChange: () => setSameNameWarning(null) })}
-                className={inputClass}
-                autoComplete="off"
-                data-autofocus
-              />
-            )}
-          </Field>
-          <Field label="שם פרטי" required error={errors.firstName?.message}>
-            {(p) => (
-              <input {...p} {...register('firstName', { onChange: () => setSameNameWarning(null) })} className={inputClass} autoComplete="off" />
-            )}
-          </Field>
-        </div>
-        <fieldset className="space-y-3 rounded-lg border border-navy-100 p-3">
-          <legend className="px-1 font-medium text-navy-900">שם באנגלית (רשות, למדבקת השם)</legend>
+        <fieldset className="space-y-3">
+          <legend className="font-medium text-navy-900">שם המטופל/ת</legend>
+          <p className="text-sm text-navy-600">
+            שם פרטי ושם משפחה – חובה לפחות באחת השפות. שם שמוקלד בשפה אחת מוצע אוטומטית גם בשפה השנייה (מסומן "הוצע אוטומטית"), ואפשר לתקן לפני השמירה. תעתיק מאנגלית לעברית פחות מדויק – כדאי לבדוק אותו.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="שם משפחה" error={errors.lastName?.message}>
+              {nameInput('lastName', { autofocus: true })}
+            </Field>
+            <Field label="שם פרטי" error={errors.firstName?.message}>
+              {nameInput('firstName')}
+            </Field>
             <Field label="שם משפחה באנגלית" error={errors.lastNameEn?.message}>
-              {(p) => <input {...p} {...register('lastNameEn')} dir="ltr" className={`${inputClass} text-right`} autoComplete="off" />}
+              {nameInput('lastNameEn')}
             </Field>
             <Field label="שם פרטי באנגלית" error={errors.firstNameEn?.message}>
-              {(p) => <input {...p} {...register('firstNameEn')} dir="ltr" className={`${inputClass} text-right`} autoComplete="off" />}
+              {nameInput('firstNameEn')}
             </Field>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={buttonClass('secondary')} onClick={suggestEnglish}>
-              <Languages aria-hidden="true" className="size-5" />
-              הצעת תעתיק לאנגלית
-            </button>
-            <p className="text-sm text-navy-600">הצעה אוטומטית בלבד – כדאי לבדוק ולתקן לפני השמירה.</p>
           </div>
         </fieldset>
         <Field label="מחלקה" required error={errors.departmentId?.message}>

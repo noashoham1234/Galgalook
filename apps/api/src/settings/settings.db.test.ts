@@ -137,13 +137,18 @@ describe('English names and name-label data', () => {
     expect(saved.body).toMatchObject({ firstNameEn: 'Noa', lastNameEn: 'Hadgama' });
     expect((await physio.put(`/patients/${patient.id}`, { ...body, firstNameEn: 'נועה' })).status).toBe(400);
 
-    const other = await prisma.patient.findFirstOrThrow({ where: { id: { not: patient.id }, firstNameEn: null } });
+    const other = await prisma.patient.findFirstOrThrow({ where: { id: { not: patient.id } } });
+    await prisma.patient.update({ where: { id: other.id }, data: { firstNameEn: null, lastNameEn: null } });
     const labels = await physio.post('/patients/name-labels', { ids: [patient.id, other.id, 'nope'] });
     expect(labels.status).toBe(200);
     expect(labels.body).toHaveLength(2);
     const mine = labels.body.find((l: { id: string }) => l.id === patient.id);
     expect(mine).toEqual({
       id: patient.id,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      firstNameEn: 'Noa',
+      lastNameEn: 'Hadgama',
       displayName: `${patient.lastName} ${patient.firstName}`,
       departmentName: patient.department.name,
       englishName: 'HADGAMA NOA',

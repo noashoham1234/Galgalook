@@ -94,17 +94,43 @@ export const mobilePhoneSchema = z
     return phone;
   });
 
-/** The ready-made message with a temporary password (sent by the manager from their own phone). */
-export function temporaryPasswordMessage(fullName: string, temporaryPassword: string): string {
-  return `שלום ${fullName}, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: ${fullName}. סיסמה זמנית: ${temporaryPassword}. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.`;
+export type TemporaryPasswordKind = 'created' | 'reset';
+export type MessageChannel = 'whatsapp' | 'sms';
+
+/**
+ * The ready-made message with a temporary password (the manager sends it from
+ * their own phone / WhatsApp). One detail per line; in WhatsApp the name and
+ * the password are bold (*…*), in an SMS the same text without asterisks.
+ */
+export function temporaryPasswordMessage(
+  fullName: string,
+  temporaryPassword: string,
+  kind: TemporaryPasswordKind,
+  channel: MessageChannel,
+): string {
+  const bold = (text: string) => (channel === 'whatsapp' ? `*${text}*` : text);
+  return [
+    `שלום ${fullName},`,
+    kind === 'created' ? 'נפתח לך משתמש במערכת גלגלוק!' : 'הסיסמה שלך במערכת גלגלוק אופסה.',
+    `שם לכניסה: ${bold(fullName)}`,
+    `סיסמה זמנית לכניסה: ${bold(temporaryPassword)}`,
+    kind === 'created' ? 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.' : 'בכניסה הבאה תתבקש/י לבחור סיסמה חדשה.',
+    'יום טוב 😊',
+  ].join('\n');
 }
 
-/** Opens WhatsApp with the message to this number. */
-export function whatsAppLink(phone: string, text: string): string {
-  return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+/**
+ * Opens WhatsApp with the message to this number: on a phone the app
+ * (wa.me), on a computer WhatsApp Web directly (no in-between page).
+ */
+export function whatsAppLink(phone: string, text: string, device: 'phone' | 'computer' = 'phone'): string {
+  const digits = phone.replace(/\D/g, '');
+  return device === 'computer'
+    ? `https://web.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(text)}`
+    : `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
-/** Opens the phone's SMS app with the message ("?&body=" works on iPhone and Android). */
+/** Opens the phone's SMS app with the message ("?&body=" works on iPhone and Android). Phones only. */
 export function smsLink(phone: string, text: string): string {
   return `sms:${phone}?&body=${encodeURIComponent(text)}`;
 }

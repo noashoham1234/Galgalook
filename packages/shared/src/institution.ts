@@ -109,6 +109,11 @@ export const ACCESSORY_NAME_TAKEN = 'כבר קיים ציוד נלווה בשם 
 /** What one name label shows (no medical data, no ID). */
 export interface NameLabelPatient {
   id: string;
+  /** The name parts as stored (a missing one is completed on the print screen as a suggestion). */
+  firstName: string | null;
+  lastName: string | null;
+  firstNameEn: string | null;
+  lastNameEn: string | null;
   /** "שם משפחה שם פרטי" */
   displayName: string;
   departmentName: string;

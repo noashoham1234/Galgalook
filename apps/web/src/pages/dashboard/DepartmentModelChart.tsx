@@ -1,9 +1,20 @@
 import { BarChart3, Table2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import type { LocationCount } from '../../api/types.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
+
+const AXIS_FONT = "700 16px 'Heebo Variable', Heebo, Arial, sans-serif";
+let measureCanvas: HTMLCanvasElement | null = null;
+/** Width of a department name on the axis (16px bold); an estimate where canvas is missing (tests). */
+function textWidth(text: string): number {
+  measureCanvas ??= document.createElement('canvas');
+  const ctx = typeof measureCanvas.getContext === 'function' ? measureCanvas.getContext('2d') : null;
+  if (!ctx) return text.length * 10;
+  ctx.font = AXIS_FONT;
+  return ctx.measureText(text).width;
+}
 
 /** The last choice (chart or table) is remembered on this device. */
 const VIEW_KEY = 'galgalook.departmentChart.view';
@@ -89,6 +100,7 @@ function ChartTooltip({ active, payload, label, series }: TooltipContentProps<nu
 export function DepartmentModelChart({ data, models }: { data: LocationCount[]; models: Array<{ id: string; name: string }> }) {
   const [view, setView] = useState<View>(readView);
   const showTable = view === 'table';
+  const [chartWidth, setChartWidth] = useState(0);
   const toggle = () => {
     const next: View = showTable ? 'chart' : 'table';
     setView(next);
@@ -96,6 +108,9 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
   };
   const tableId = useId();
   const { series, rows } = buildSeries(models, data);
+  // Straight names when each column is wider than the widest name (measured in the real font).
+  const widestName = useMemo(() => Math.max(0, ...data.map((d) => textWidth(d.name))), [data]);
+  const straightLabels = chartWidth > 0 && (chartWidth - 60) / Math.max(1, rows.length) >= widestName + 6;
 
   // Chart view: the table stays for screen readers (sr-only wrapper – a hidden wide
   // table would otherwise push the phone page sideways). Table view: the table
@@ -179,17 +194,17 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
       </ul>
 
       <div className="mt-3 h-80" aria-hidden="true">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" onResize={(width) => setChartWidth(width)}>
           <BarChart data={rows} margin={{ top: 8, right: 8, left: 8, bottom: 8 }} barCategoryGap="22%">
             <CartesianGrid strokeDasharray="3 3" stroke="#e1e8f1" vertical={false} />
             <XAxis
               dataKey="name"
               reversed
-              // Tilted so all 10 department names fit on a phone without overlapping.
-              tick={{ fontSize: 14, fill: INK_MUTED }}
-              angle={-35}
-              textAnchor="end"
-              height={64}
+              // Bold and larger, like the table; straight when every column has room for its name.
+              tick={{ fontSize: 16, fontWeight: 700, fill: INK }}
+              angle={straightLabels ? 0 : -35}
+              textAnchor={straightLabels ? 'middle' : 'end'}
+              height={straightLabels ? 36 : 70}
               interval={0}
               tickLine={false}
             />

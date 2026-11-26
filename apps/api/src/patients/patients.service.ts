@@ -5,6 +5,8 @@ import {
   formatAssetCode,
   formatEnglishName,
   formatPatientName,
+  NAME_PART_REQUIRED,
+  type PatientNamesInput,
   type NameLabelPatient,
   formatSeatSize,
   PATIENT_MOVE_REASON,
@@ -25,6 +27,8 @@ export const PATIENT_MESSAGES = {
   notFound: 'המטופל/ת לא נמצא/ה.',
   departmentMissing: 'יש לבחור מחלקה פעילה מהרשימה.',
 } as const;
+
+const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | undefined): v is string => !!v && UUID.test(v);
@@ -57,19 +61,20 @@ function toListItem(p: PatientRow): PatientListItem {
   };
 }
 
-/** Each typed word must match the first or the last name ("כהן דנה" finds Dana Cohen). */
+/** Each typed word must match a first or last name, in Hebrew or English ("כהן דנה" finds Dana Cohen). */
 export function patientSearchWhere(q: string): Prisma.PatientWhereInput {
   const words = q.trim().split(/\s+/).filter(Boolean);
+  const like = (w: string) => ({ contains: w, mode: 'insensitive' as const });
   return {
     AND: words.map((w) => ({
-      OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }],
+      OR: [{ firstName: like(w) }, { lastName: like(w) }, { firstNameEn: like(w) }, { lastNameEn: like(w) }],
     })),
   };
 }
 
 type Snapshot = {
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   firstNameEn: string | null;
   lastNameEn: string | null;
   departmentId: string;
@@ -97,7 +102,7 @@ export class PatientsService {
         ...(status === 'all' ? {} : { active: status === 'active' }),
       },
       include: patientInclude,
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ lastName: { sort: 'asc', nulls: 'last' } }, { lastNameEn: 'asc' }, { firstName: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
     });
     return rows.map(toListItem);
   }
@@ -143,7 +148,8 @@ export class PatientsService {
    * warning (409, code DUPLICATE_PATIENT_NAME) unless the user chose to continue.
    */
   private async warnSameName(tx: Tx, values: PatientFormValues, exceptId?: string) {
-    if (values.allowDuplicateName || !values.active) return;
+    // Compared on the Hebrew name (when both parts are there).
+    if (values.allowDuplicateName || !values.active || !values.firstName || !values.lastName) return;
     const same = await tx.patient.findMany({
       where: {
         active: true,
@@ -174,10 +180,14 @@ export class PatientsService {
           include: { wheelchair: { include: { accessories: { include: { accessoryType: true } } } } },
         },
       },
-      orderBy: [{ department: { sortOrder: 'asc' } }, { lastName: 'asc' }, { firstName: 'asc' }],
+      orderBy: [{ department: { sortOrder: 'asc' } }, { lastName: { sort: 'asc', nulls: 'last' } }, { firstName: { sort: 'asc', nulls: 'last' } }],
     });
     return rows.map((p) => ({
       id: p.id,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      firstNameEn: p.firstNameEn,
+      lastNameEn: p.lastNameEn,
       displayName: formatPatientName(p),
       departmentName: p.department.name,
       englishName: formatEnglishName(p),
@@ -185,6 +195,32 @@ export class PatientsService {
         .map((a) => a.accessoryType.name)
         .sort((a, b) => a.localeCompare(b, 'he')),
     }));
+  }
+
+  /**
+   * Completes a patient's name in the other language (from the name-label print
+   * screen): only the fields sent change; the name rule still holds.
+   */
+  async updateNames(actorId: string, id: string, input: PatientNamesInput): Promise<PatientListItem> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.findOrThrow(tx, id);
+      const before = snapshot(current);
+      const after: Snapshot = { ...before, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
+      if (!after.firstName && !after.firstNameEn) throw fieldError('firstName', NAME_PART_REQUIRED.firstName);
+      if (!after.lastName && !after.lastNameEn) throw fieldError('lastName', NAME_PART_REQUIRED.lastName);
+      const changed = (Object.keys(after) as Array<keyof Snapshot>).filter((k) => before[k] !== after[k]);
+      if (changed.length === 0) return;
+      await tx.patient.update({ where: { id }, data: Object.fromEntries(changed.map((k) => [k, after[k]])) });
+      await writeAudit(tx, {
+        actorId,
+        action: 'patient.updated',
+        entityType: 'patient',
+        entityId: id,
+        before: Object.fromEntries(changed.map((k) => [k, before[k]])),
+        after: Object.fromEntries(changed.map((k) => [k, after[k]])),
+      });
+    });
+    return toListItem(await this.findOrThrow(this.prisma, id));
   }
 
   async create(actorId: string, raw: unknown): Promise<PatientListItem> {

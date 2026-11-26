@@ -1,6 +1,8 @@
 import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole, formatMobilePhone } from '@galgalook/shared';
 import { KeyRound, MonitorOff, Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router';
+import { useRefreshNotifications } from '../../api/notifications.ts';
 import { useResetPassword, useRevokeSessions, useSetUserActive, useUserAudit, useUsers, type UserFilters } from '../../api/users.ts';
 import { useAuth } from '../../auth/useAuth.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
@@ -44,6 +46,23 @@ function UsersTab({ myId }: { myId: string }) {
   const setActive = useSetUserActive();
   const reset = useResetPassword();
   const revoke = useRevokeSessions();
+  const refreshBell = useRefreshNotifications();
+  // From the bell ("… ביקש/ה איפוס סיסמה"): open the reset confirmation for that user.
+  const [params, setParams] = useSearchParams();
+  const resetId = params.get('reset');
+  useEffect(() => {
+    if (!resetId || !users.data) return;
+    const user = users.data.find((u) => u.id === resetId);
+    if (user) setPending({ kind: 'reset', user });
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('reset');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [resetId, users.data, setParams]);
 
   const fail = (error: unknown) => toast.show(error instanceof ApiError ? error.message : 'הפעולה נכשלה. נסו שוב.', 'error');
 
@@ -57,6 +76,7 @@ function UsersTab({ myId }: { myId: string }) {
         toast.show(`${user.fullName} הושבת/ה ונותק/ה מכל המכשירים`, 'success');
       } else if (kind === 'reset') {
         setPassword({ result: await reset.mutateAsync(user.id), kind: 'reset' });
+        void refreshBell();
       } else {
         const { sessionsEnded } = await revoke.mutateAsync(user.id);
         toast.show(

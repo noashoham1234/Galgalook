@@ -42,3 +42,21 @@ describe('English name on the label', () => {
     expect(patientFormSchema.safeParse({ ...base, firstNameEn: 'נועה' }).success).toBe(false);
   });
 });
+
+describe('English → Hebrew name suggestion', () => {
+  it('known names come back in their Hebrew spelling', async () => {
+    const { transliterateEnglishName } = await import('./transliterate.ts');
+    expect(transliterateEnglishName('Cohen')).toBe('כהן');
+    expect(transliterateEnglishName('noa  shoham')).toBe('נועה שהם');
+    expect(transliterateEnglishName('Ben-Haim')).toBe('בן-חיים');
+  });
+
+  it('other names by letter rules, with final letters', async () => {
+    const { transliterateEnglishName } = await import('./transliterate.ts');
+    expect(transliterateEnglishName('Grinberg')).toBe('גרינברג');
+    expect(transliterateEnglishName('Smith')).toBe('סמית');
+    expect(transliterateEnglishName('Adam')).toBe('אדם');
+    expect(transliterateEnglishName('Katzman')).toBe('קצמן');
+    expect(transliterateEnglishName('Patient')).toMatch(/^פ/);
+  });
+});

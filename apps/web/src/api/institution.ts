@@ -1,5 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccessoryRow, InstitutionSettings, NameLabelPatient, UpdateAccessoryInput, UpdateInstitutionInput } from '@galgalook/shared';
+import type {
+  AccessoryRow,
+  InstitutionSettings,
+  NameLabelPatient,
+  PatientListItem,
+  UpdateAccessoryInput,
+  UpdateInstitutionInput,
+} from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 import { queryKeys } from './hooks.ts';
 
@@ -57,5 +64,16 @@ export function useNameLabelPatients(ids: string[]) {
     queryFn: () => authedRequest<NameLabelPatient[]>('/patients/name-labels', { method: 'POST', body: { ids } }),
     enabled: ids.length > 0,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Saves names completed on the print screen (only the parts sent change). */
+export function useSavePatientNames() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, names }: { id: string; names: Partial<Record<'firstName' | 'lastName' | 'firstNameEn' | 'lastNameEn', string>> }) =>
+      authedRequest<PatientListItem>(`/patients/${encodeURIComponent(id)}/names`, { method: 'PATCH', body: names }),
+    onSuccess: () =>
+      Promise.all([client.invalidateQueries({ queryKey: ['name-labels'] }), client.invalidateQueries({ queryKey: ['patients'] })]),
   });
 }

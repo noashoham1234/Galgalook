@@ -1,0 +1,103 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  normalizeLoginName,
+  PASSWORD_REQUEST_COOLDOWN_MINUTES,
+  PERMISSIONS,
+  type AppNotification,
+  type NotificationKind,
+  type NotificationsResponse,
+} from '@galgalook/shared';
+import { writeAudit } from '../audit/write-audit.ts';
+import { PrismaService } from '../prisma/prisma.service.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Requests per IP address in 10 minutes before "שכחתי סיסמה" is silently ignored from there. */
+const REQUESTS_PER_IP = 20;
+const IP_WINDOW_MS = 10 * 60_000;
+
+/** The bell: in-app notifications, and "שכחתי סיסמה" requests that create them. */
+@Injectable()
+export class NotificationsService {
+  private readonly requestsByIp = new Map<string, number[]>();
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(userId: string): Promise<NotificationsResponse> {
+    const [rows, unread] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { userId },
+        include: { subjectUser: { select: { id: true, fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      this.prisma.notification.count({ where: { userId, readAt: null } }),
+    ]);
+    const items: AppNotification[] = rows.map((n) => ({
+      id: n.id,
+      kind: n.kind as NotificationKind,
+      createdAt: n.createdAt.toISOString(),
+      readAt: n.readAt?.toISOString() ?? null,
+      subject: n.subjectUser,
+    }));
+    return { items, unread };
+  }
+
+  async markRead(userId: string, id: string): Promise<NotificationsResponse> {
+    const { count } = UUID.test(id)
+      ? await this.prisma.notification.updateMany({ where: { id, userId, readAt: null }, data: { readAt: new Date() } })
+      : { count: 0 };
+    if (count === 0 && !(UUID.test(id) && (await this.prisma.notification.count({ where: { id, userId } })) > 0)) {
+      throw new NotFoundException('ההודעה לא נמצאה.');
+    }
+    return this.list(userId);
+  }
+
+  async markAllRead(userId: string): Promise<NotificationsResponse> {
+    await this.prisma.notification.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } });
+    return this.list(userId);
+  }
+
+  private ipAllowed(ip: string, now: number): boolean {
+    const recent = (this.requestsByIp.get(ip) ?? []).filter((t) => now - t < IP_WINDOW_MS);
+    recent.push(now);
+    this.requestsByIp.set(ip, recent);
+    return recent.length <= REQUESTS_PER_IP;
+  }
+
+  /**
+   * "שכחתי סיסמה": tells everyone who manages users (bell). The caller always
+   * gets the same answer, so it cannot be used to find out which names exist.
+   * At most one request per name in PASSWORD_REQUEST_COOLDOWN_MINUTES; unknown
+   * or deactivated names do nothing.
+   */
+  async requestPasswordReset(fullName: string, ip: string): Promise<void> {
+    const now = Date.now();
+    if (!this.ipAllowed(ip, now)) return;
+    const user = await this.prisma.user.findUnique({ where: { loginName: normalizeLoginName(fullName) } });
+    if (!user || !user.active) return;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:password-requests'))`;
+      const since = new Date(now - PASSWORD_REQUEST_COOLDOWN_MINUTES * 60_000);
+      const recent = await tx.notification.count({ where: { subjectUserId: user.id, kind: 'password_reset_request', createdAt: { gt: since } } });
+      if (recent > 0) return;
+      const managers = await tx.user.findMany({
+        where: { active: true, role: { in: [...PERMISSIONS['users.manage']] }, id: { not: user.id } },
+        select: { id: true },
+      });
+      if (managers.length > 0) {
+        await tx.notification.createMany({
+          data: managers.map((m) => ({ userId: m.id, kind: 'password_reset_request', subjectUserId: user.id })),
+        });
+      }
+      await writeAudit(tx, {
+        actorId: null,
+        action: 'auth.password_reset_requested',
+        entityType: 'user',
+        entityId: user.id,
+        targetUserId: user.id,
+        after: { notified: managers.length },
+      });
+    });
+  }
+}

@@ -103,7 +103,39 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   await physio.close();
 });
 
-test('English name suggestion, then name labels for a multi-selection: preview and print', async ({ page }, testInfo) => {
+test('patient form: a name typed in one language is suggested in the other, marked, and can be corrected', async ({ page }, testInfo) => {
+  // A different (fictional) last name per browser project, so the same-name warning never interferes.
+  const lastEn = testInfo.project.name === 'phone' ? 'Golan' : 'Barak';
+  const lastHe = testInfo.project.name === 'phone' ? 'גולן' : 'ברק';
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/patients');
+  await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
+  const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
+  // Nothing at all → each part is required in at least one language.
+  await dialog.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
+  await dialog.getByRole('button', { name: 'שמירה' }).click();
+  await expect(dialog.getByText('יש להזין שם משפחה, בעברית או באנגלית')).toBeVisible();
+
+  const heLast = dialog.getByRole('textbox', { name: 'שם משפחה', exact: true });
+  const heFirst = dialog.getByRole('textbox', { name: 'שם פרטי', exact: true });
+  // English → Hebrew (less accurate: marked for checking).
+  await dialog.getByLabel('שם משפחה באנגלית').fill(lastEn);
+  await dialog.getByLabel('שם משפחה באנגלית').blur();
+  await expect(heLast).toHaveValue(lastHe);
+  await expect(dialog.getByText('הוצע מאנגלית – לבדוק')).toBeVisible();
+  // Hebrew → English.
+  await heFirst.fill('דנה');
+  await heFirst.blur();
+  await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Dana');
+  await expect(dialog.getByText('הוצע אוטומטית, אפשר לתקן')).toBeVisible();
+  // Correcting a suggestion removes the mark.
+  await dialog.getByLabel('שם פרטי באנגלית').fill('Danna');
+  await expect(dialog.getByText('הוצע אוטומטית, אפשר לתקן')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByText(`${lastHe} דנה נוסף/ה`)).toBeVisible();
+});
+
+test('name labels: a missing English name is completed before printing (editable, can be saved); preview and print', async ({ page }, testInfo) => {
   // One demo patient per browser project; both have a chair with accessories.
   const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 12' : 'מטופל/ת 13';
   await stubPrint(page);
@@ -111,12 +143,11 @@ test('English name suggestion, then name labels for a multi-selection: preview a
   await page.goto('/patients');
   await page.getByLabel('חיפוש').fill(firstName);
   const row = page.getByRole('listitem').filter({ hasText: `הדגמה ${firstName}` });
+  // Remove the English name, so the print screen must complete it.
   await row.getByRole('button', { name: /עריכת/ }).click();
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
-  await dialog.getByRole('button', { name: 'הצעת תעתיק לאנגלית' }).click();
-  await expect(dialog.getByLabel('שם משפחה באנגלית')).toHaveValue('Hadgama');
-  // The suggestion is only a suggestion: corrected by hand.
-  await dialog.getByLabel('שם פרטי באנגלית').fill('Patient');
+  await dialog.getByLabel('שם משפחה באנגלית').fill('');
+  await dialog.getByLabel('שם פרטי באנגלית').fill('');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText('נשמרו')).toBeVisible();
 
@@ -124,12 +155,19 @@ test('English name suggestion, then name labels for a multi-selection: preview a
   await expect(page.getByText('נבחר/ה מטופל/ת אחד/ת')).toBeVisible();
   await page.getByRole('button', { name: 'הדפסת מדבקות שם' }).click();
   await expect(page).toHaveURL(/\/labels\?patients=/);
-  await expect(page.getByRole('heading', { name: 'מדבקות שם למטופלים' })).toBeVisible();
+  const completions = page.getByRole('region', { name: 'השלמות שם לבדיקה לפני ההדפסה' });
+  await expect(completions.getByLabel('שם משפחה באנגלית')).toHaveValue('Hadgama');
+  await expect(completions.getByText('הוצע אוטומטית, אפשר לתקן').first()).toBeVisible();
+  await completions.getByLabel('שם פרטי באנגלית').fill('Patient');
   const preview = page.getByTestId('label-page-preview');
+  await expect(preview.getByText('HADGAMA PATIENT', { exact: true })).toBeVisible();
   await expect(preview.getByText(`הדגמה ${firstName}`)).toBeVisible();
-  await expect(preview.getByText('HADGAMA PATIENT')).toBeVisible();
   await expect(preview.getByText(/^ציוד נלווה: /)).toBeVisible();
   await expect(preview.getByText(/^מחלקת /)).toBeVisible();
+  // Saved to the patient: nothing is left to complete.
+  await completions.getByRole('button', { name: 'שמירה למטופל/ת' }).click();
+  await expect(completions).toHaveCount(0);
+  await expect(preview.getByText('HADGAMA PATIENT', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'הדפסה', exact: true }).click();
   expect(await page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);

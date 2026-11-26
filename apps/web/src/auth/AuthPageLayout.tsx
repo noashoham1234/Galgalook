@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cardClass } from '../components/ui.ts';
 import { APP_NAME_HE } from '../config.ts';
 
@@ -25,13 +26,29 @@ export function AuthPageLayout({ title, children }: { title: string; children: R
   );
 }
 
-/** A form-level error or notice, announced to screen readers. */
+/** How long an information / success message stays (errors stay until closed). */
+export const NOTICE_MS = 5000;
+
+/**
+ * A form-level error or notice, announced to screen readers. A notice ("info")
+ * disappears after 5 seconds; an error stays until it is closed or the
+ * problem is fixed (give it key={message} so a new error shows again).
+ */
 export function FormAlert({ kind, children }: { kind: 'error' | 'info'; children: ReactNode }) {
-  const styles =
-    kind === 'error' ? 'border-red-300 bg-red-50 text-red-900' : 'border-teal-200 bg-teal-50 text-teal-950';
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (kind !== 'info') return;
+    const timer = window.setTimeout(() => setClosed(true), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [kind]);
+  if (closed) return null;
+  const styles = kind === 'error' ? 'border-red-300 bg-red-50 text-red-900' : 'border-teal-200 bg-teal-50 text-teal-950';
   return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className={`mb-5 rounded-lg border p-3 ${styles}`}>
-      {children}
+    <div role={kind === 'error' ? 'alert' : 'status'} className={`mb-5 flex items-start gap-2 rounded-lg border p-3 ${styles}`}>
+      <div className="flex-1">{children}</div>
+      <button type="button" onClick={() => setClosed(true)} className="-m-1 rounded p-1 hover:bg-black/5" aria-label="סגירת הודעה">
+        <X aria-hidden="true" className="size-4" />
+      </button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { ChangePasswordPage } from '../auth/ChangePasswordPage.tsx';
+import { ForgotPasswordPage } from '../auth/ForgotPasswordPage.tsx';
 import { LoginPage } from '../auth/LoginPage.tsx';
 import { RequireAuth } from '../auth/RequireAuth.tsx';
 import { RequirePermission } from '../auth/permissions.tsx';
@@ -7,10 +8,15 @@ import { LoadingState } from '../components/States.tsx';
 import { ComingSoonPage } from '../pages/ComingSoonPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppShell } from './AppShell.tsx';
+import { DesktopOnly } from './DesktopOnly.tsx';
 import { allNavItems } from './navigation.ts';
 
 // Pages are loaded on demand (code splitting) so the first load on a phone stays small.
-const dashboard = () => import('../pages/DashboardPage.tsx').then((m) => ({ Component: m.DashboardPage }));
+// The dashboard is for computers; a phone opening it goes to the chair list (lib/device.ts).
+const dashboard = () =>
+  import('../pages/DashboardPage.tsx').then((m) => ({
+    Component: () => <DesktopOnly fallback="/wheelchairs"><m.DashboardPage /></DesktopOnly>,
+  }));
 const list = () => import('../pages/wheelchairs/WheelchairListPage.tsx').then((m) => ({ Component: m.WheelchairListPage }));
 const detail = () => import('../pages/wheelchairs/WheelchairDetailPage.tsx').then((m) => ({ Component: m.WheelchairDetailPage }));
 // Pages that need a permission are wrapped, so a direct link shows "אין הרשאה" (the server refuses anyway).
@@ -59,6 +65,7 @@ const plannedPages: RouteObject[] = allNavItems
 export const routes: RouteObject[] = [
   // Open without login.
   { path: '/login', element: <LoginPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
   // Needs a login, but not the full app (also used for a forced password change).
   { path: '/change-password', element: <ChangePasswordPage /> },
   {

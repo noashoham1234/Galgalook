@@ -9,6 +9,9 @@ const projectWord = (testInfo: TestInfo) => (testInfo.project.name === 'phone' ?
 /** Per browser project, for tests that end all of a user's sessions. */
 export const logoutAllUser = (testInfo: TestInfo) => ({ fullName: `יציאה כללית ${projectWord(testInfo)}`, password: E2E_PASSWORD });
 
+/** Asks for a new password ("שכחתי סיסמה") in this browser project; has a mobile phone. */
+export const forgetfulUser = (testInfo: TestInfo) => ({ fullName: `שכחה ${projectWord(testInfo)}`, password: E2E_PASSWORD });
+
 /** The test user with a temporary password for this browser project. */
 export const tempUser = (testInfo: TestInfo) => ({ fullName: `משתמש זמני ${projectWord(testInfo)}`, password: E2E_PASSWORD });
 
@@ -29,3 +32,6 @@ export async function openAccountMenu(page: Page): Promise<void> {
   const more = page.getByRole('button', { name: 'עוד' });
   if (await more.isVisible()) await more.click();
 }
+
+/** The first screen after login: the dashboard on a computer, the chair list on a phone. */
+export const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: /^(לוח בקרה|כיסאות גלגלים)$/ });

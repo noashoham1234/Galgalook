@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { loginViaApi } from './fixtures.ts';
+import { homeHeading, loginViaApi } from './fixtures.ts';
 
 // The app is closed without a login (Phase 2c).
 test.beforeEach(async ({ page }) => {
   await loginViaApi(page);
 });
 
-test('app loads in Hebrew RTL and the main inventory flow works', async ({ page }) => {
+test('app loads in Hebrew RTL and the main inventory flow works', async ({ page }, testInfo) => {
   await page.goto('/');
 
   // Hebrew + RTL document
@@ -15,10 +15,11 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   await expect(page).toHaveTitle('גלגלוק');
 
   // Dashboard with the visible demo-data badge
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
   // Demo badge (icon only on phones, with the explanation as a tooltip) + the full notice.
   await expect(page.getByTitle(/הנתונים במסך זה בדויים/).first()).toBeVisible();
-  await expect(page.getByText(/כל הנתונים במסך זה בדויים/).first()).toBeVisible();
+  // The full notice is on the dashboard (computers; a phone starts at the chair list).
+  if (testInfo.project.name === 'desktop') await expect(page.getByText(/כל הנתונים במסך זה בדויים/).first()).toBeVisible();
 
   // Inventory list
   await page.goto('/wheelchairs');

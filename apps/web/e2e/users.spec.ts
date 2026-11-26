@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, logoutAllUser, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, forgetfulUser, homeHeading, loginViaApi, logoutAllUser, PHYSIO } from './fixtures.ts';
 
 /** Logs in through the login form in a fresh page. */
 async function loginWithForm(page: Page, fullName: string, password: string) {
@@ -35,10 +35,30 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   const shown = page.getByRole('alertdialog', { name: 'המשתמש נוסף' });
   const temporaryPassword = (await shown.getByTestId('temporary-password').textContent())!.trim();
   expect(temporaryPassword).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
-  // Ready-made message to the user's phone (the manager presses "send" in their own app).
-  const text = `שלום ${fullName}, נפתח לך משתמש במערכת גלגלוק. שם לכניסה: ${fullName}. סיסמה זמנית: ${temporaryPassword}. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.`;
-  await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', `https://wa.me/972501234567?text=${encodeURIComponent(text)}`);
-  await expect(shown.getByRole('link', { name: 'שליחה ב-SMS' })).toHaveAttribute('href', `sms:+972501234567?&body=${encodeURIComponent(text)}`);
+  // The name appears once.
+  await expect(shown).toContainText(`הסיסמה הזמנית של ${fullName}`);
+  await expect(shown).not.toContainText('השם לכניסה');
+  // Ready-made message to the user's phone (the manager presses "send" in their own app):
+  // one detail per line, bold (*…*) only in WhatsApp.
+  const lines = (bold: (t: string) => string) =>
+    [`שלום ${fullName},`, 'נפתח לך משתמש במערכת גלגלוק!', `שם לכניסה: ${bold(fullName)}`, `סיסמה זמנית לכניסה: ${bold(temporaryPassword)}`, 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n');
+  const whatsapp = encodeURIComponent(lines((t) => `*${t}*`));
+  const sms = encodeURIComponent(lines((t) => t));
+  const waLink = shown.getByRole('link', { name: 'שליחה בוואטסאפ' });
+  if (testInfo.project.name === 'phone') {
+    // Phone: the WhatsApp app, and SMS.
+    await expect(waLink).toHaveAttribute('href', `https://wa.me/972501234567?text=${whatsapp}`);
+    await expect(shown.getByRole('link', { name: 'שליחה ב-SMS' })).toHaveAttribute('href', `sms:+972501234567?&body=${sms}`);
+  } else {
+    // Computer: WhatsApp Web directly; no SMS button (a computer has no SMS app).
+    await expect(waLink).toHaveAttribute('href', `https://web.whatsapp.com/send?phone=972501234567&text=${whatsapp}`);
+    await expect(shown.getByRole('link', { name: 'שליחה ב-SMS' })).toHaveCount(0);
+  }
+  // Clicking does not send anything: a clear note says so.
+  await waLink.evaluate((a) => a.removeAttribute('target'));
+  await waLink.evaluate((a) => a.setAttribute('href', '#'));
+  await waLink.click();
+  await expect(shown.getByText('ההודעה עוד לא נשלחה. בוואטסאפ שנפתח, לחצו על כפתור השליחה.')).toBeVisible();
   await shown.getByRole('button', { name: 'סיימתי' }).click();
 
   const row = page.getByRole('listitem').filter({ hasText: fullName });
@@ -87,7 +107,7 @@ test('manager cannot deactivate or change the role of themselves (shown with the
 test('physiotherapist: no reports and no user management (menu hidden, page refused)', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
   const more = page.getByRole('button', { name: 'עוד' });
   if (await more.isVisible()) await more.click();
   const nav = page.getByRole('navigation', { name: 'ניווט ראשי' }).filter({ visible: true });
@@ -117,7 +137,7 @@ test('"יציאה מכל המכשירים" from the top-bar menu ends the other 
   const other = await otherContext.newPage();
   await loginViaApi(other, user);
   await other.goto('/');
-  await expect(other.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(other)).toBeVisible();
 
   await loginViaApi(page, user);
   await page.goto('/');
@@ -130,4 +150,38 @@ test('"יציאה מכל המכשירים" from the top-bar menu ends the other 
   await other.reload();
   await expect(other.getByRole('heading', { level: 1, name: 'כניסה למערכת' })).toBeVisible();
   await otherContext.close();
+});
+
+test('"שכחתי סיסמה": the same answer for any name; the manager gets a bell notification that opens the reset', async ({ page, browser }, testInfo) => {
+  const user = forgetfulUser(testInfo);
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'שכחתי סיסמה' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'שכחתי סיסמה' })).toBeVisible();
+  await page.getByLabel('שם מלא').fill(`  ${user.fullName} `);
+  await page.getByRole('button', { name: 'שליחת בקשה' }).click();
+  await expect(page.getByText('הבקשה נשלחה למנהל/ת. תקבל/י סיסמה זמנית בהודעה.')).toBeVisible();
+  // An unknown name gets exactly the same answer.
+  await page.goto('/forgot-password');
+  await page.getByLabel('שם מלא').fill('אין עובד בשם הזה');
+  await page.getByRole('button', { name: 'שליחת בקשה' }).click();
+  await expect(page.getByText('הבקשה נשלחה למנהל/ת. תקבל/י סיסמה זמנית בהודעה.')).toBeVisible();
+
+  const managerContext = await browser.newContext();
+  const manager = await managerContext.newPage();
+  await loginViaApi(manager, ADMIN);
+  await manager.goto('/wheelchairs');
+  await manager.getByRole('button', { name: /^התראות, \d+ חדשות$/ }).click();
+  const bell = manager.getByRole('region', { name: 'התראות' });
+  const item = bell.getByRole('listitem').filter({ hasText: `${user.fullName} ביקש/ה איפוס סיסמה` });
+  await item.getByRole('button', { name: 'איפוס סיסמה' }).click();
+  await expect(manager).toHaveURL(/\/admin\/users/);
+  const confirm = manager.getByRole('alertdialog');
+  await expect(confirm).toContainText(user.fullName);
+  await confirm.getByRole('button', { name: /איפוס/ }).click();
+  const shown = manager.getByRole('alertdialog', { name: 'הסיסמה אופסה' });
+  await expect(shown).toContainText(`הסיסמה הזמנית של ${user.fullName}`);
+  // The reset message wording.
+  await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', new RegExp(encodeURIComponent('הסיסמה שלך במערכת גלגלוק אופסה.')));
+  await shown.getByRole('button', { name: 'סיימתי' }).click();
+  await managerContext.close();
 });

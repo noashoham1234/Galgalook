@@ -121,11 +121,32 @@ test('management: patients and places are view-only (greyed out with the reason)
   await expect(page.getByText('להנהלה הרשאת צפייה בלבד.')).toBeVisible();
 });
 
-test('dashboard: per-model chart with legend and table view; "כיסאות של מטופלים שעזבו" card', async ({ page }) => {
+test('phone: no dashboard – the first screen is the chair list, also when its address is opened', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout');
+  await loginViaApi(page, BOARD);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/wheelchairs$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'עוד' }).click();
+  await expect(page.getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
+});
+
+test('dashboard (computer): per-model chart with legend and table view; "כיסאות של מטופלים שעזבו" card', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the dashboard is for computers');
   await loginViaApi(page, BOARD);
   await page.goto('/');
   const chart = page.getByRole('region', { name: 'כיסאות לפי מחלקה' });
   await expect(chart.getByRole('list', { name: 'מקרא דגמים' }).getByRole('listitem').first()).toBeVisible();
+  // Department names on the axis: bold and larger; straight when every column has room
+  // for its name (a wide screen), tilted otherwise.
+  const tick = chart.locator('svg text').filter({ hasText: /^אודם$/ }).first();
+  await expect(tick).toHaveAttribute('font-weight', '700');
+  // 1280 px: the chart has two thirds of the width – not enough, tilted.
+  await expect(tick).toHaveAttribute('transform', /rotate\(-35/);
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await expect(tick).not.toHaveAttribute('transform', /rotate/);
+  await page.setViewportSize({ width: 1280, height: 720 });
   // The table replaces the chart (and back); the choice is remembered.
   await chart.getByRole('button', { name: 'הצגה כטבלה' }).click();
   await expect(chart.getByRole('table')).toBeVisible();

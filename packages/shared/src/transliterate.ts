@@ -177,3 +177,71 @@ export function transliterateHebrewName(name: string): string {
     })
     .join(' ');
 }
+
+// ---------- English → Hebrew (less accurate: always shown as a suggestion to check) ----------
+
+/** The known names the other way round ("cohen" → "כהן"). */
+const KNOWN_EN: Record<string, string> = {};
+// The first Hebrew spelling in the list wins ("Noa" → "נועה", not "נעה").
+for (const [he, en] of Object.entries(KNOWN)) KNOWN_EN[en.toLowerCase()] ??= he.replace(/_/g, ' ');
+
+const DIGRAPHS: Record<string, string> = { sh: 'ש', ch: 'ח', kh: 'ח', tz: 'צ', ts: 'צ', th: 'ת', ph: 'פ', zh: "ז'", ck: 'ק' };
+const LETTERS: Record<string, string> = {
+  b: 'ב', c: 'ק', d: 'ד', f: 'פ', g: 'ג', h: 'ה', j: "ג'", k: 'ק', l: 'ל', m: 'מ', n: 'נ', p: 'פ', q: 'ק',
+  r: 'ר', s: 'ס', t: 'ט', v: 'ב', w: 'ו', x: 'קס', y: 'י', z: 'ז',
+};
+const TO_FINAL: Record<string, string> = { כ: 'ך', מ: 'ם', נ: 'ן', פ: 'ף', צ: 'ץ' };
+
+function englishWordToHebrew(word: string): string {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  const out: string[] = [];
+  for (let i = 0; i < w.length; i++) {
+    const pair = w.slice(i, i + 2);
+    const first = i === 0;
+    const lastIndex = w.length - 1;
+    if (DIGRAPHS[pair]) {
+      out.push(DIGRAPHS[pair]);
+      i++;
+      continue;
+    }
+    const c = w[i]!;
+    if (c === w[i - 1] && LETTERS[c]) continue; // "ss" → one letter
+    switch (c) {
+      case 'a':
+        if (first) out.push('א');
+        else if (i === lastIndex) out.push('ה');
+        break;
+      case 'e':
+        if (first) out.push('א');
+        break;
+      case 'i':
+        out.push(first ? 'אי' : 'י');
+        break;
+      case 'o':
+      case 'u':
+        out.push(first ? 'או' : 'ו');
+        break;
+      default:
+        out.push(LETTERS[c] ?? '');
+    }
+  }
+  const text = out.join('');
+  const last = [...text].pop();
+  return last && TO_FINAL[last] ? text.slice(0, -1) + TO_FINAL[last] : text;
+}
+
+/** Suggested Hebrew spelling of an English name ("Cohen" → "כהן", "Grinberg" → "גרינברג"). A suggestion only. */
+export function transliterateEnglishName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      word
+        .split('-')
+        .map((part) => KNOWN_EN[part.toLowerCase()] ?? englishWordToHebrew(part))
+        .filter(Boolean)
+        .join('-'),
+    )
+    .join(' ');
+}

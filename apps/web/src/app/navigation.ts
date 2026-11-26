@@ -26,8 +26,10 @@ export interface NavItem {
   description: string;
   /** Shown only to users with this permission (server enforces it too). */
   permission?: Permission;
-  /** Only in the phone menus (bottom bar, "עוד"), not in the desktop side bar – e.g. camera scanning. */
+  /** Only on phones (lib/device.ts) – e.g. camera scanning. */
   phoneOnly?: boolean;
+  /** Only on computers – the dashboard. */
+  desktopOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -39,7 +41,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'ראשי',
     items: [
-      { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי' },
+      { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי', desktopOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility, phase: 1, description: 'רשימת המלאי, חיפוש וסינון' },
       { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 1, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון', phoneOnly: true },
       { to: '/assignments', label: 'לוח שיוכים', icon: SquareKanban, phase: 4, description: 'שיוך כיסאות למטופלים, החזרה והחלפה' },
@@ -70,4 +72,4 @@ export const navGroups: NavGroup[] = [
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
 /** The four most-used destinations shown in the mobile bottom bar. */
-export const mobilePrimaryPaths = ['/', '/wheelchairs', '/scan', '/assignments'];
+export const mobilePrimaryPaths = ['/wheelchairs', '/scan', '/patients', '/assignments'];

@@ -97,9 +97,12 @@ export interface Location {
 
 export interface Patient {
   id: string;
-  firstName: string;
+  /** Hebrew first name; null only when the English one was entered (each name part in at least one language). */
+  firstName: string | null;
   /** Displayed first: "שם משפחה שם פרטי" (formatPatientName). */
-  lastName: string;
+  lastName: string | null;
+  firstNameEn?: string | null;
+  lastNameEn?: string | null;
   departmentId: string;
   active: boolean;
 }

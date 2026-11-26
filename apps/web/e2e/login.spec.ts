@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, openAccountMenu, tempUser } from './fixtures.ts';
+import { ADMIN, homeHeading, openAccountMenu, tempUser } from './fixtures.ts';
 
 test('login: redirect, wrong password, success, reload, logout', async ({ page }) => {
   // Not logged in → the login page, and back to the requested page afterwards.
@@ -66,7 +66,7 @@ test('a temporary password must be changed before using the app', async ({ page 
   await page.getByLabel('סיסמה חדשה', { exact: true }).fill('my-new-password-1');
   await page.getByLabel('הקלדה חוזרת של הסיסמה החדשה').fill('my-new-password-1');
   await page.getByRole('button', { name: 'שמירת הסיסמה' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText('הסיסמה הוחלפה בהצלחה')).toBeVisible();
 });
 
@@ -95,7 +95,7 @@ test('logout from the top-bar user menu', async ({ page }) => {
   await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
 
   const menuButton = page.getByRole('button', { name: /תפריט החשבון/ });
   await expect(menuButton).toBeVisible();
@@ -113,7 +113,7 @@ test('"זכור אותי במכשיר הזה" keeps the login for 14 days', asyn
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('checkbox', { name: 'זכור אותי במכשיר הזה' }).check();
   await page.getByRole('button', { name: 'כניסה' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
 
   const cookie = (await context.cookies()).find((c) => c.name === 'galgalook_rt')!;
   const daysLeft = (cookie.expires * 1000 - Date.now()) / 86_400_000;
@@ -127,7 +127,7 @@ test('phone: the logo in the top bar opens the full menu; the bottom bar stays',
   await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: 'כניסה' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח בקרה' })).toBeVisible();
+  await expect(homeHeading(page)).toBeVisible();
 
   await expect(page.getByRole('navigation', { name: 'ניווט מהיר' })).toBeVisible();
   await page.getByRole('button', { name: /פתיחת התפריט/ }).click();

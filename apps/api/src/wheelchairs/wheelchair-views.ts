@@ -5,6 +5,7 @@ import {
   formatPatientName,
   formatSeatSize,
   type AssignmentView,
+  type PatientName,
   type Location,
   type LocationEventView,
   type Wheelchair,
@@ -36,7 +37,7 @@ type LocationRow = Prisma.LocationGetPayload<object>;
 export const SYSTEM_ACTOR = 'מערכת';
 
 /** Name shown for a patient: "שם משפחה שם פרטי". */
-export function patientName(patient: { firstName: string; lastName: string }): string {
+export function patientName(patient: PatientName): string {
   return formatPatientName(patient);
 }
 

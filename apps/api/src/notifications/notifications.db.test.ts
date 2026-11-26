@@ -1,0 +1,110 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { FORGOT_PASSWORD_DONE } from '@galgalook/shared';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createTestApp, createTestUser, loginAs } from '../../test/app.ts';
+import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
+import { createPrismaClient } from '../prisma/create-client.ts';
+import { seedCatalogs, seedDemoData } from '../seed/seed.ts';
+
+const url = testDatabaseUrl();
+const prisma = createPrismaClient(url);
+let app: NestExpressApplication;
+const web = { 'x-galgalook-client': 'web' };
+const forgot = (fullName: string) => request(app.getHttpServer()).post('/api/v1/auth/forgot-password').set(web).send({ fullName });
+
+beforeAll(async () => {
+  app = await createTestApp();
+});
+beforeEach(() => clearTestDatabase(prisma, url));
+afterAll(async () => {
+  await app.close();
+  await prisma.$disconnect();
+});
+
+describe('"שכחתי סיסמה" and the bell', () => {
+  it('the same answer for any name; a real request notifies everyone who manages users, once per 10 minutes', async () => {
+    const manager = await loginAs(app, prisma, 'מנהלת', 'physio_manager');
+    const board = await loginAs(app, prisma, 'הנהלה', 'management');
+    const physio = await loginAs(app, prisma, 'פיזיו', 'physiotherapist');
+    const noa = await createTestUser(prisma, { name: 'נועה שהם' });
+
+    for (const name of ['  נועה   שהם ', 'אין כזה שם']) {
+      const res = await forgot(name);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ message: FORGOT_PASSWORD_DONE });
+    }
+    expect((await forgot('')).status).toBe(400);
+
+    const bell = await manager.get('/notifications');
+    expect(bell.body.unread).toBe(1);
+    expect(bell.body.items[0]).toMatchObject({ kind: 'password_reset_request', readAt: null, subject: { id: noa.id, fullName: 'נועה שהם' } });
+    expect((await board.get('/notifications')).body.unread).toBe(1);
+    expect((await physio.get('/notifications')).body.unread).toBe(0);
+
+    // Again within 10 minutes: nothing new.
+    await forgot('נועה שהם');
+    expect((await manager.get('/notifications')).body.items).toHaveLength(1);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.password_reset_requested', targetUserId: noa.id } })).toBe(1);
+
+    // Resetting her password handles the request for every manager.
+    const reset = await manager.post(`/users/${noa.id}/reset-password`);
+    expect(reset.status).toBe(200);
+    expect((await manager.get('/notifications')).body.unread).toBe(0);
+    expect((await board.get('/notifications')).body.unread).toBe(0);
+  });
+
+  it('a deactivated user does nothing; each user reads and marks only their own notifications', async () => {
+    const manager = await loginAs(app, prisma, 'מנהלת', 'physio_manager');
+    const other = await loginAs(app, prisma, 'מנהל שני', 'physio_manager');
+    await createTestUser(prisma, { name: 'מושבתת', active: false });
+    await forgot('מושבתת');
+    expect((await manager.get('/notifications')).body.items).toHaveLength(0);
+
+    await createTestUser(prisma, { name: 'דנה' });
+    await forgot('דנה');
+    const mine = (await manager.get('/notifications')).body.items[0];
+    expect((await other.post(`/notifications/${mine.id}/read`)).status).toBe(404);
+    const read = await manager.post(`/notifications/${mine.id}/read`);
+    expect(read.body.unread).toBe(0);
+    expect((await other.get('/notifications')).body.unread).toBe(1);
+    expect((await other.post('/notifications/read-all')).body.unread).toBe(0);
+    expect((await request(app.getHttpServer()).get('/api/v1/notifications').set(web)).status).toBe(401);
+  });
+});
+
+describe('patient names in Hebrew or English', () => {
+  beforeEach(async () => {
+    await seedCatalogs(prisma);
+    await seedDemoData(prisma);
+  });
+
+  it('each part is required in at least one language; an English-only name is shown and searchable', async () => {
+    const physio = await loginAs(app, prisma, 'פיזיו', 'physiotherapist');
+    const sapir = (await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } })).id;
+    const none = await physio.post('/patients', { firstName: '', lastName: '', departmentId: sapir, active: true });
+    expect(none.status).toBe(400);
+    expect(none.body.errors.map((e: { path: string }) => e.path).sort()).toEqual(['firstName', 'lastName']);
+
+    const en = await physio.post('/patients', { firstNameEn: 'Dana', lastNameEn: 'Grinberg', departmentId: sapir, active: true });
+    expect(en.status).toBe(201);
+    expect(en.body).toMatchObject({ firstName: null, lastName: null, displayName: 'Grinberg Dana' });
+    expect((await physio.get('/patients?q=grinb')).body.map((p: { id: string }) => p.id)).toContain(en.body.id);
+
+    // Completing the Hebrew name from the print screen.
+    const named = await physio.patch(`/patients/${en.body.id}/names`, { firstName: 'דנה', lastName: 'גרינברג' });
+    expect(named.status).toBe(200);
+    expect(named.body).toMatchObject({ displayName: 'גרינברג דנה', firstNameEn: 'Dana' });
+    const cleared = await physio.patch(`/patients/${en.body.id}/names`, { firstName: '', firstNameEn: '' });
+    expect(cleared.status).toBe(400);
+    expect(cleared.body.errors).toContainEqual({ path: 'firstName', message: 'יש להזין שם פרטי, בעברית או באנגלית' });
+    const board = await loginAs(app, prisma, 'הנהלה', 'management');
+    expect((await board.patch(`/patients/${en.body.id}/names`, { firstName: 'x' })).status).toBe(403);
+    expect(await prisma.auditLog.count({ where: { action: 'patient.updated', entityId: en.body.id } })).toBe(1);
+  });
+
+  it('demo patients have English names (for the name label)', async () => {
+    const demo = await prisma.patient.findFirstOrThrow({ where: { firstName: 'מטופל/ת 07' } });
+    expect(demo).toMatchObject({ firstNameEn: 'Patient 07', lastNameEn: 'Hadgama' });
+  });
+});

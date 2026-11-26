@@ -3,14 +3,19 @@ import { z } from 'zod';
 /**
  * Patients: minimal records (no medical details). Identified by their UUID only –
  * the institution has no internal patient ID. The name is stored as two fields
- * and always displayed as "שם משפחה שם פרטי" (last name, then first name).
+ * in Hebrew and two in English; each part (first / last) is required in at
+ * least ONE language (decided 2026-11-26). Always displayed as "שם משפחה שם
+ * פרטי" (last name, then first name), in Hebrew when there is one.
  * `active` means "נמצא/ת במוסד" (still in the institution); a patient who left
  * is shown with the tag "עזב/ה את המוסד".
  */
 
 export interface PatientName {
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
+  /** Used when the Hebrew part is missing. */
+  firstNameEn?: string | null;
+  lastNameEn?: string | null;
 }
 
 /**
@@ -26,32 +31,45 @@ export function formatEnglishName(name: { firstNameEn: string | null; lastNameEn
   return text || null;
 }
 
-/** "כהן דנה" – last name first, everywhere in the system. */
+/** "כהן דנה" – last name first, everywhere in the system (a missing Hebrew part falls back to English). */
 export function formatPatientName(name: PatientName): string {
-  return [name.lastName, name.firstName].map((s) => s.trim()).filter(Boolean).join(' ');
+  return [name.lastName ?? name.lastNameEn, name.firstName ?? name.firstNameEn]
+    .map((s) => (s ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
 }
 
-const nameField = (label: string) =>
+/** Optional Hebrew name part. "" → null. */
+const hebrewNameField = (label: string) =>
   z
-    .string({ error: `יש להזין ${label}` })
+    .string()
     .trim()
-    .min(1, { error: `יש להזין ${label}` })
-    .max(60, { error: `${label} יכול להכיל עד 60 תווים` });
+    .max(60, { error: `${label} יכול להכיל עד 60 תווים` })
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null);
 
-/** Optional English name part: Latin letters, spaces, hyphen, apostrophe, dot. "" → null. */
+export const NAME_PART_REQUIRED = {
+  firstName: 'יש להזין שם פרטי, בעברית או באנגלית',
+  lastName: 'יש להזין שם משפחה, בעברית או באנגלית',
+} as const;
+
+/** Optional English name part: Latin letters (first), digits, spaces, hyphen, apostrophe, dot. "" → null. */
 const englishNameField = z
   .string()
   .trim()
   .max(60, { error: 'השם באנגלית יכול להכיל עד 60 תווים' })
-  .regex(/^([A-Za-z][A-Za-z .'-]*)?$/, { error: 'אפשר להשתמש רק באותיות באנגלית, רווח, מקף, נקודה וגרש' })
+  .regex(/^([A-Za-z][A-Za-z0-9 .'-]*)?$/, { error: 'אפשר להשתמש באותיות באנגלית, ספרות, רווח, מקף, נקודה וגרש' })
   .transform((v) => (v === '' ? null : v))
   .nullable()
   .optional()
   .transform((v) => v ?? null);
 
-export const patientFormSchema = z.object({
-  firstName: nameField('שם פרטי'),
-  lastName: nameField('שם משפחה'),
+export const patientFormSchema = z
+  .object({
+  firstName: hebrewNameField('שם פרטי'),
+  lastName: hebrewNameField('שם משפחה'),
   /** "שם פרטי באנגלית" – optional, for the name label. */
   firstNameEn: englishNameField,
   /** "שם משפחה באנגלית" – optional, for the name label. */
@@ -64,7 +82,20 @@ export const patientFormSchema = z.object({
    * answers with a warning first; the user may continue by sending true.
    */
   allowDuplicateName: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.firstName && !v.firstNameEn) ctx.addIssue({ code: 'custom', path: ['firstName'], message: NAME_PART_REQUIRED.firstName });
+    if (!v.lastName && !v.lastNameEn) ctx.addIssue({ code: 'custom', path: ['lastName'], message: NAME_PART_REQUIRED.lastName });
+  });
+/** PATCH /patients/:id/names – only the parts sent change ("" clears a part). */
+export const patientNamesSchema = z.object({
+  firstName: hebrewNameField('שם פרטי').optional(),
+  lastName: hebrewNameField('שם משפחה').optional(),
+  firstNameEn: englishNameField.optional(),
+  lastNameEn: englishNameField.optional(),
 });
+export type PatientNamesInput = z.output<typeof patientNamesSchema>;
+
 export type PatientFormInput = z.input<typeof patientFormSchema>;
 export type PatientFormValues = z.output<typeof patientFormSchema>;
 
@@ -78,8 +109,8 @@ export function duplicatePatientNameMessage(departmentNames: string[]): string {
 /** One row in the patients list. */
 export interface PatientListItem {
   id: string;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   /** "שם משפחה שם פרטי" */
   displayName: string;
   firstNameEn: string | null;

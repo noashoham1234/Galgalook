@@ -7,6 +7,8 @@ import { OfflineBanner } from '../components/OfflineBanner.tsx';
 import { APP_NAME_HE } from '../config.ts';
 import { can } from '@galgalook/shared';
 import { useAuth } from '../auth/useAuth.ts';
+import { useIsPhone } from '../lib/device.ts';
+import { NotificationBell } from './NotificationBell.tsx';
 import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
 import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
 
@@ -45,8 +47,10 @@ function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
 function useVisibleNavGroups() {
   const auth = useAuth();
   const role = auth.status === 'authenticated' ? auth.user.role : null;
+  const phone = useIsPhone();
+  const fits = (item: NavItem) => (phone ? !item.desktopOnly : !item.phoneOnly);
   return navGroups
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || can(role, item.permission)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => fits(item) && (!item.permission || can(role, item.permission))) }))
     .filter((group) => group.items.length > 0);
 }
 
@@ -67,8 +71,7 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
             <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-navy-300">{group.label}</p>
             <ul className="space-y-1">
               {group.items.map((item) => (
-                // The desktop side bar (lg and up) leaves out phone-only screens.
-                <li key={item.to} className={item.phoneOnly ? 'lg:hidden' : undefined}>
+                <li key={item.to}>
                   <SideNavLink item={item} onNavigate={onNavigate} />
                 </li>
               ))}
@@ -162,6 +165,7 @@ export function AppShell() {
           </button>
           <div className="ms-auto flex items-center gap-3">
             <DemoBadge />
+            <NotificationBell />
             <HeaderUserMenu />
           </div>
         </header>

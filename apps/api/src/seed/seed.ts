@@ -121,6 +121,23 @@ const required = (map: Map<string, string>, key: string | null | undefined): str
  * Inserts the fictional demo dataset (same generator as the in-browser demo).
  * Requires `seedCatalogs` to have run. Does nothing if any chair exists.
  */
+/**
+ * Demo patients created before English names existed get theirs (only empty
+ * fields of the fictional "הדגמה מטופל/ת NN" patients). Never in production.
+ */
+export async function fillDemoEnglishNames(prisma: PrismaClient): Promise<number> {
+  const demo = createDemoData();
+  let filled = 0;
+  for (const p of demo.patients) {
+    const { count } = await prisma.patient.updateMany({
+      where: { firstName: p.firstName, lastName: p.lastName, firstNameEn: null, lastNameEn: null },
+      data: { firstNameEn: p.firstNameEn ?? null, lastNameEn: p.lastNameEn ?? null },
+    });
+    filled += count;
+  }
+  return filled;
+}
+
 export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
   if ((await prisma.wheelchair.count()) > 0) return { skipped: true, reason: 'chairs-exist' };
 
@@ -157,6 +174,8 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
           data: {
             firstName: p.firstName,
             lastName: p.lastName,
+            firstNameEn: p.firstNameEn ?? null,
+            lastNameEn: p.lastNameEn ?? null,
             departmentId: required(departmentIds, p.departmentId),
             active: p.active,
           },

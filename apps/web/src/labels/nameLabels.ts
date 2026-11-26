@@ -2,10 +2,11 @@ import type { InstitutionSettings, NameLabelPatient } from '@galgalook/shared';
 import type { LabelPage, PageItem } from './types.ts';
 
 /**
- * Patient name label (from the institution's sample, decided 2026-11-25):
- * A5 landscape (210 × 148.5 mm), two per A4 portrait page with a cut line
- * between them. Printed in color and slipped into a plastic sleeve or
- * laminated, so plain paper – but everything stays inside a safe margin.
+ * Patient name label (from the institution's sample, decided 2026-11-25/26):
+ * designed as A5 landscape (210 × 148.5 mm) and printed SMALLER, same
+ * proportions (180 × 127.3 mm), two per A4 portrait page with wide white
+ * margins around and between them, each inside a dashed cut frame. Printed
+ * in color and slipped into a plastic sleeve or laminated.
  *
  * Top to bottom: a colored strip with a white, outlined box holding
  * "מחלקת X"; the Hebrew name, very large; the English name in capitals
@@ -16,7 +17,13 @@ import type { LabelPage, PageItem } from './types.ts';
 export const NAME_LABEL = {
   pageWidthMm: 210,
   pageHeightMm: 297,
+  /** The design size (A5 landscape); everything below is in these units. */
+  designWidthMm: 210,
   labelHeightMm: 148.5,
+  /** Printed size: narrower by the white margins, same proportions. */
+  printedWidthMm: 180,
+  /** White space between the two labels. */
+  gapMm: 16,
   /** Safe margin inside each label: nothing important is closer to the edge. */
   marginMm: 8,
   /** Background picture strength (the text must stay readable). */
@@ -105,23 +112,60 @@ export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle,
   return items;
 }
 
-/** Two labels per A4 page, one above the other, with a dashed cut line between them. */
+/** Moves and scales items drawn in design units (text sizes and widths too). */
+export function placeItems(items: PageItem[], scale: number, dx: number, dy: number): PageItem[] {
+  const X = (v: number) => dx + v * scale;
+  const Y = (v: number) => dy + v * scale;
+  return items.map((it): PageItem => {
+    switch (it.kind) {
+      case 'rect':
+        return { ...it, x: X(it.x), y: Y(it.y), w: it.w * scale, h: it.h * scale, lineWidthMm: it.lineWidthMm && it.lineWidthMm * scale };
+      case 'image':
+        return { ...it, x: X(it.x), y: Y(it.y), w: it.w * scale, h: it.h * scale };
+      case 'text':
+        return {
+          ...it,
+          x: X(it.x),
+          y: Y(it.y),
+          sizePt: it.sizePt * scale,
+          minSizePt: it.minSizePt && it.minSizePt * scale,
+          maxWidth: it.maxWidth && it.maxWidth * scale,
+        };
+      case 'line':
+        return { ...it, x1: X(it.x1), y1: Y(it.y1), x2: X(it.x2), y2: Y(it.y2) };
+      case 'circle':
+        return { ...it, cx: X(it.cx), cy: Y(it.cy), r: it.r * scale };
+      case 'qr':
+        return { ...it, x: X(it.x), y: Y(it.y), size: it.size * scale };
+    }
+  });
+}
+
+/** Where the label number 0 / 1 of a page is printed (mm) and its size. */
+export function nameLabelFrame(slot: number): { x: number; y: number; w: number; h: number; scale: number } {
+  const scale = NAME_LABEL.printedWidthMm / NAME_LABEL.designWidthMm;
+  const w = NAME_LABEL.printedWidthMm;
+  const h = NAME_LABEL.labelHeightMm * scale;
+  const top = (NAME_LABEL.pageHeightMm - 2 * h - NAME_LABEL.gapMm) / 2;
+  return { x: (NAME_LABEL.pageWidthMm - w) / 2, y: top + slot * (h + NAME_LABEL.gapMm), w, h, scale };
+}
+
+/** Two labels per A4 page, one above the other, white margins around them, a dashed cut frame around each. */
 export function layoutNameLabels(patients: NameLabelPatient[], style: NameLabelStyle): LabelPage[] {
   const pages: LabelPage[] = [];
   patients.forEach((patient, i) => {
     const pageIndex = Math.floor(i / 2);
-    if (!pages[pageIndex]) {
-      pages[pageIndex] = {
-        widthMm: NAME_LABEL.pageWidthMm,
-        heightMm: NAME_LABEL.pageHeightMm,
-        items: [],
-      };
-    }
-    pages[pageIndex].items.push(...nameLabelItems(patient, style, (i % 2) * NAME_LABEL.labelHeightMm));
+    pages[pageIndex] ??= { widthMm: NAME_LABEL.pageWidthMm, heightMm: NAME_LABEL.pageHeightMm, items: [] };
+    const f = nameLabelFrame(i % 2);
+    const cut = { color: CUT, lineWidthMm: 0.3, dashMm: [3, 2] as [number, number] };
+    pages[pageIndex].items.push(
+      ...placeItems(nameLabelItems(patient, style, 0), f.scale, f.x, f.y),
+      // The cut frame goes on top of everything (also over a background picture).
+      { kind: 'line', x1: f.x, y1: f.y, x2: f.x + f.w, y2: f.y, ...cut },
+      { kind: 'line', x1: f.x, y1: f.y + f.h, x2: f.x + f.w, y2: f.y + f.h, ...cut },
+      { kind: 'line', x1: f.x, y1: f.y, x2: f.x, y2: f.y + f.h, ...cut },
+      { kind: 'line', x1: f.x + f.w, y1: f.y, x2: f.x + f.w, y2: f.y + f.h, ...cut },
+    );
   });
-  // The cut line goes on top of everything (also over a background picture).
-  for (const page of pages) {
-    page.items.push({ kind: 'line', x1: 0, y1: NAME_LABEL.labelHeightMm, x2: NAME_LABEL.pageWidthMm, y2: NAME_LABEL.labelHeightMm, color: CUT, lineWidthMm: 0.3, dashMm: [3, 2] });
-  }
   return pages;
 }

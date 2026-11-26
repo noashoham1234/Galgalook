@@ -35,6 +35,9 @@ try {
       // One per browser project: logs out of all devices (tests run in parallel).
       { loginName: normalizeLoginName('יציאה כללית מחשב'), fullName: 'יציאה כללית מחשב', role: 'physiotherapist', passwordHash },
       { loginName: normalizeLoginName('יציאה כללית טלפון'), fullName: 'יציאה כללית טלפון', role: 'physiotherapist', passwordHash },
+      // "שכחתי סיסמה" – one per browser project (one request per name per 10 minutes).
+      { loginName: normalizeLoginName('שכחה מחשב'), fullName: 'שכחה מחשב', role: 'physiotherapist', passwordHash, mobilePhone: '+972501234567' },
+      { loginName: normalizeLoginName('שכחה טלפון'), fullName: 'שכחה טלפון', role: 'physiotherapist', passwordHash, mobilePhone: '+972501234567' },
       // One user with a temporary password per browser project (tests run in parallel).
       { loginName: normalizeLoginName('משתמש זמני מחשב'), fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
       { loginName: normalizeLoginName('משתמש זמני טלפון'), fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },

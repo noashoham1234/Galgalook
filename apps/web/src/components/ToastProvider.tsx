@@ -27,7 +27,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (message: string, kind: ToastKind = 'success') => {
       const id = nextId++;
       setToasts((list) => [...list, { id, message, kind }]);
-      window.setTimeout(() => dismiss(id), 5000);
+      // Information and success disappear after 5 seconds; an error stays until it is closed.
+      if (kind !== 'error') window.setTimeout(() => dismiss(id), 5000);
     },
     [dismiss],
   );
@@ -40,6 +41,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
+        data-testid="toasts"
         className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-6"
       >
         {toasts.map((t) => {

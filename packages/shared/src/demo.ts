@@ -148,6 +148,9 @@ export function createDemoData(): DemoData {
       // Displayed "הדגמה מטופל/ת 07" (last name first).
       firstName: `מטופל/ת ${n}`,
       lastName: 'הדגמה',
+      // English name for the name label (fictional): "HADGAMA PATIENT 07".
+      firstNameEn: `Patient ${n}`,
+      lastNameEn: 'Hadgama',
       departmentId: departments[departmentIndex]!.id,
       active: i < 29,
     };

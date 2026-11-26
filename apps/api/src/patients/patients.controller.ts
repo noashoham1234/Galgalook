@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from 
 import {
   createPlaceSchema,
   nameLabelsRequestSchema,
+  patientNamesSchema,
   type NameLabelPatient,
   updatePlaceSchema,
   type PatientDetail,
@@ -45,6 +46,17 @@ export class PatientsController {
   @Post()
   create(@CurrentAuth() auth: AuthContext, @Body() body: unknown): Promise<PatientListItem> {
     return this.patients.create(auth.userId, body);
+  }
+
+  /** Completes the name in the other language (name-label print screen). */
+  @RequirePermission('patients.edit')
+  @Patch(':id/names')
+  updateNames(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(patientNamesSchema)) body: z.output<typeof patientNamesSchema>,
+  ): Promise<PatientListItem> {
+    return this.patients.updateNames(auth.userId, id, body);
   }
 
   /** Saves the patient form; a new department moves the patient and their chair. */

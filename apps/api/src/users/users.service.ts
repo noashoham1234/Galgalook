@@ -33,6 +33,7 @@ export const USER_AUDIT_ACTIONS = [
   'user.sessions_revoked',
   'auth.password_changed',
   'auth.logout_all',
+  'auth.password_reset_requested',
 ] as const;
 
 type Tx = Prisma.TransactionClient;
@@ -250,6 +251,8 @@ export class UsersService {
         data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null },
       });
       const sessions = await revokeAllSessions(tx, id, 'password_reset');
+      // The "שכחתי סיסמה" requests about this user are handled now (for every manager).
+      await tx.notification.updateMany({ where: { subjectUserId: id, kind: 'password_reset_request', readAt: null }, data: { readAt: new Date() } });
       await writeAudit(tx, {
         actorId,
         action: 'user.password_reset',

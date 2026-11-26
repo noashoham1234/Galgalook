@@ -12,3 +12,4 @@ export * from './qr.ts';
 export * from './place-colors.ts';
 export * from './institution.ts';
 export * from './transliterate.ts';
+export * from './notifications.ts';

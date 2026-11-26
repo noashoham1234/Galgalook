@@ -58,7 +58,11 @@ export function ChangePasswordPage() {
       {forced ? (
         <FormAlert kind="info">קיבלת סיסמה זמנית. כדי להמשיך, יש לבחור סיסמה חדשה שרק את/ה יודע/ת.</FormAlert>
       ) : null}
-      {serverError ? <FormAlert kind="error">{serverError}</FormAlert> : null}
+      {serverError ? (
+        <FormAlert key={serverError} kind="error">
+          {serverError}
+        </FormAlert>
+      ) : null}
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <Field label={forced ? 'הסיסמה הזמנית' : 'הסיסמה הנוכחית'} error={errors.currentPassword?.message}>

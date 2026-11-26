@@ -21,6 +21,7 @@ You are a senior full-stack engineer, product designer, database architect, and 
 - Provide a web app manifest (Hebrew name, `dir: rtl`, `lang: he`, theme colors, icons) and a service worker that caches the app shell for fast loading. **Do not cache patient data offline** and do not promise offline editing; show a clear Hebrew message when the connection is lost.
 - Phone-first workflows (QR scanning, quick lookup, return/move a chair) must be comfortable on a small screen with one hand; desktop-first workflows (assignment board, reports, bulk printing) may be richer.
 - Camera/QR scanning runs in the browser and requires HTTPS; document how to test it on a real phone during development.
+- **Phone vs computer** (decided 2026-11-25/26): a "phone" is a touch screen or a narrow screen. The **dashboard is for computers only**: on a phone it is not in the menus, the first screen after login is "כיסאות גלגלים", and opening the dashboard address goes to the chair list.
 - **QR scanning is for phones only** (decided 2026-11-25): "סריקת QR" is in the phone menus (bottom bar and "עוד") but not in the desktop side bar. On a computer (wide screen without a touch screen) the scan address shows only the search by chair code, without a camera.
 - **Future goal (not now): publish a store app (Google Play and Apple App Store) connected to the same system.** The planned route is wrapping the same React frontend with **Capacitor**, so the store app, the website and the PWA share one codebase and one backend. Design with this in mind from Phase 1:
   - All data access goes through a clean, versioned, documented HTTPS API (no server-rendered-only pages, no logic that only works in a desktop browser).
@@ -63,7 +64,14 @@ Rules:
 - **Bootstrap:** the first user in the system is a physio manager (created by a one-time setup step or seed, never with a hard-coded password in Git). That user adds all other users.
 - **Full name = login name** (decided 2026-11-25): a user has one field, "שם מלא", which is also typed at login. Spaces are allowed (e.g. "נועה שהם"), Hebrew or English. At login, extra spaces at the ends, double spaces and English upper/lower case do not matter. The name must be unique; a taken name gets a clear message asking to add a letter or a number. Existing users were moved over without losing anyone.
 - **"טלפון נייד"** (optional) per user, seen only by the physio manager and management (user management), nowhere else. The window that shows a temporary password (new user / password reset) has, besides "העתקה", "שליחה בוואטסאפ" and "שליחה ב-SMS": they open a ready message to the user's number – "שלום [שם], נפתח לך משתמש במערכת גלגלוק. שם לכניסה: [שם מלא]. סיסמה זמנית: [סיסמה]. בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה." – and the manager presses "send". The system itself sends nothing and does not keep the password. Without a phone number the buttons are grey with an explanation.
-- **Later, at deployment (not now):** instead of a temporary password, a one-time invitation link where the user chooses a password; optionally automatic SMS through a provider.
+- **Temporary-password window** (revised 2026-11-26): "הסיסמה הזמנית של [שם]" (the name once). Buttons: "העתקה"; "שליחה בוואטסאפ" – on a computer it opens WhatsApp Web directly (web.whatsapp.com/send with the number and text, no in-between page), on a phone the WhatsApp app; "שליחה ב-SMS" – on phones only (a computer has no SMS app). After a click: "ההודעה עוד לא נשלחה. בוואטסאפ שנפתח, לחצו על כפתור השליחה." The text depends on the action, one detail per line; in WhatsApp the name and the password are bold (*…*), in an SMS the same text without asterisks:
+  - New user: "שלום [שם],\nנפתח לך משתמש במערכת גלגלוק!\nשם לכניסה: *[שם]*\nסיסמה זמנית לכניסה: *[סיסמה]*\nבכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.\nיום טוב 😊"
+  - Password reset: "שלום [שם],\nהסיסמה שלך במערכת גלגלוק אופסה.\nשם לכניסה: *[שם]*\nסיסמה זמנית לכניסה: *[סיסמה]*\nבכניסה הבאה תתבקש/י לבחור סיסמה חדשה.\nיום טוב 😊"
+- **"שכחתי סיסמה"** (2026-11-26): a link on the login screen; the user types the full name and sends a request. Everyone who manages users (physio manager, management) gets a bell notification "[שם] ביקש/ה איפוס סיסמה" with a button that opens that user's password reset directly. The user always sees the same answer, also for a name that does not exist: "הבקשה נשלחה למנהל/ת. תקבל/י סיסמה זמנית בהודעה." – so names cannot be guessed. At most one request per name in 10 minutes. The manager resets the password manually as before (and the request is then marked handled).
+- **Later, at deployment (not now):**
+  - Instead of a temporary password, a one-time link where the user chooses a password.
+  - Full self-service password reset with a one-time code sent by SMS to the user's phone.
+  - Automatic sending by the system (no "send" press by the manager): preferably SMS through an Israeli messaging provider with the sender name "Galgalook"; later alternative: WhatsApp Business API with a dedicated number. Automatic messages send the one-time link, not a temporary password. The phone number and the provider settings are kept in the settings, not in code.
 
 ### Patient data source
 The integration with the institution's existing patient system is undecided. For the MVP provide minimal manual patient records: **first name and last name (two separate fields)**, department, and whether the patient is in the institution ("נמצא/ת במוסד"). **There is no internal patient ID** in the institution: the system identifies a patient by its internal UUID only; no ID field is shown or searched. Everywhere in the system a patient's name is shown as **"שם משפחה שם פרטי"** (last name, then first name). Isolate patient import/sync behind a service interface for future API/CSV integration. Do not invent or store unnecessary medical information.
@@ -108,7 +116,7 @@ The integration with the institution's existing patient system is undecided. For
 
 #### Patient name labels (Phase 3, together with the QR labels)
 Layout follows the institution's existing sample (decided 2026-11-25):
-- **Landscape, half A4 (A5 landscape)**: 2 labels per A4 page, one above the other, with a **cut line** between them.
+- **Landscape, A5 proportions**: 2 labels per A4 page, one above the other, with **wide white margins** around them and between them (revised 2026-11-26): each label is 180 × 127.3 mm (A5 landscape scaled down, same proportions), with a dashed cut frame around it.
 - Printed **in color** and slipped into a plastic sleeve or laminated – plain paper, no sticker paper – but with **safe margins** so nothing is cut off.
 - From top to bottom:
   1. A **full-width colored strip** (grey-green in the sample) containing a white box with a dark outline; in the box, centered and large: **"מחלקת X"** in dark red.
@@ -139,7 +147,8 @@ Layout follows the institution's existing sample (decided 2026-11-25):
 
 ### 4. Patients and assignments
 - Patients have a first name, last name, department and "נמצא/ת במוסד" (in the institution, checked by default). Patient records may later sync from another system.
-- **English name (Phase 3)**: two optional fields, "שם משפחה באנגלית" and "שם פרטי באנגלית", used on the name label. The patient form offers an automatic Hebrew → English transliteration as a **suggestion only**; the user can correct it before saving.
+- **Names in Hebrew and English** (revised 2026-11-26): four fields – first and last name in Hebrew and in English. **Each part (first / last) is required in at least one language.** In the form, a part typed in one language fills the EMPTY other-language field automatically with a transliteration, marked "הוצע אוטומטית, אפשר לתקן" (English → Hebrew is less accurate and is marked for checking); the user can change it before saving. Demo patients have English names.
+- **Name-label printing completes missing names**: if a part is missing in one language, it is completed by transliteration, shown before printing for checking (English → Hebrew clearly marked as a suggestion to check), can be corrected and saved to the patient.
 - **Patient management**: add and edit a patient (first name, last name, department, "נמצא/ת במוסד"). Physiotherapists and physio managers may add, edit and move patients; management is view-only.
 - **Same name warning**: when a patient is added or edited with the same first and last name as a patient who is in the institution, show "קיים/ת כבר מטופל/ת בשם הזה במחלקה X" and let the user continue ("להמשיך בכל זאת").
 - **Patients list**: by default only patients in the institution; "הצגת מטופלים שעזבו" adds those who left. "פעיל/ה" is never shown; a patient who left gets the tag **"עזב/ה את המוסד"**. The patient's chair is shown as **model · size** (e.g. "TIS · 45X40"), linking to the chair page. Search by first or last name only.
@@ -177,9 +186,10 @@ This replaces and extends the earlier "unfulfilled wheelchair requests / unmet d
 - **Push notifications to phones**: only later, after deployment with HTTPS.
 
 ### 7. Dashboard, analytics and reports
+- The dashboard is shown on computers only (see "Phone vs computer").
 - Show total operational chairs ('סה״כ כיסאות תקינים' = available + assigned-and-ready; chairs in repair, including assigned ones, and retired chairs are not counted), then available, assigned (and ready), in repair (with "of which X are assigned to patients"), retired, recent moves, pending orders and open chair requests.
 - Card **"כיסאות של מטופלים שעזבו"**: chairs still assigned to a patient who left the institution (a reminder to bring them back to storage); it opens the chair list filtered to those chairs.
-- One chart "כיסאות לפי מחלקה": a **stacked bar per department, split by model** (fixed, accessible, distinguishable colors per model; legend; hover / tap shows the exact count per model; a table for screen readers). **"הצגה כטבלה" replaces the chart with the table; the table has "הצגה כגרף"; the last choice is remembered on the device.** In the table: a small color square next to each model name in the column headers (same color as in the chart), and department names larger, bold, with a dot in the department color. Plus the number of chairs in each storage room (unassigned, including those in repair).
+- One chart "כיסאות לפי מחלקה": a **stacked bar per department, split by model** (fixed, accessible, distinguishable colors per model; legend; hover / tap shows the exact count per model; a table for screen readers). Department names under the bars are bold and larger, like in the table, and straight when there is room (tilted otherwise). **"הצגה כטבלה" replaces the chart with the table; the table has "הצגה כגרף"; the last choice is remembered on the device.** In the table: a small color square next to each model name in the column headers (same color as in the chart), and department names larger, bold, with a dot in the department color. Plus the number of chairs in each storage room (unassigned, including those in repair).
 - Reports by department, storage room, model, seat size, age, maintenance state, orders over time, and open chair requests per model and seat size.
 - Date-range filters, clear definitions, export to CSV and optionally Excel.
 - Charts must use real stored data in integrated phases; mock data must be clearly labeled in UI during Phase 1.
@@ -195,6 +205,8 @@ This replaces and extends the earlier "unfulfilled wheelchair requests / unmet d
 - Persistent desktop navigation and compact mobile navigation: on phones a bottom bar with the main screens + "עוד"; tapping the logo / app name at the top right also opens the full menu. The top bar shows the user's name and role; tapping it opens "החלפת סיסמה" and "יציאה".
 - Pages: login, dashboard, wheelchair list, wheelchair detail/edit, QR scanner, print labels, patient list/detail, assignment board, locations, orders/receiving, maintenance, reports, administration.
 - Every data operation needs clear loading, empty, error, confirmation and success states.
+- **Temporary messages** (2026-11-26): information and success messages (e.g. "יצאת מהמערכת", "נשמר בהצלחה") disappear by themselves after 5 seconds and can be closed earlier; error messages stay until closed or until the problem is fixed.
+- **Bell** in the top bar: in-app notifications with an unread counter (first use: "שכחתי סיסמה" requests for user managers; Phase 4 adds chair requests).
 - Avoid unnecessary medical imagery or excessive decoration. Prioritize fast daily workflows.
 - Keyboard accessibility, visible focus, descriptive form errors, confirmation for irreversible actions.
 
