@@ -3,7 +3,9 @@ import {
   DUPLICATE_PATIENT_NAME,
   duplicatePatientNameMessage,
   formatAssetCode,
+  formatEnglishName,
   formatPatientName,
+  type NameLabelPatient,
   formatSeatSize,
   PATIENT_MOVE_REASON,
   patientFormSchema,
@@ -44,6 +46,8 @@ function toListItem(p: PatientRow): PatientListItem {
     firstName: p.firstName,
     lastName: p.lastName,
     displayName: formatPatientName(p),
+    firstNameEn: p.firstNameEn,
+    lastNameEn: p.lastNameEn,
     departmentId: p.departmentId,
     departmentName: p.department.name,
     active: p.active,
@@ -63,8 +67,22 @@ export function patientSearchWhere(q: string): Prisma.PatientWhereInput {
   };
 }
 
-type Snapshot = { firstName: string; lastName: string; departmentId: string; active: boolean };
-const snapshot = (v: Snapshot): Snapshot => ({ firstName: v.firstName, lastName: v.lastName, departmentId: v.departmentId, active: v.active });
+type Snapshot = {
+  firstName: string;
+  lastName: string;
+  firstNameEn: string | null;
+  lastNameEn: string | null;
+  departmentId: string;
+  active: boolean;
+};
+const snapshot = (v: Snapshot): Snapshot => ({
+  firstName: v.firstName,
+  lastName: v.lastName,
+  firstNameEn: v.firstNameEn,
+  lastNameEn: v.lastNameEn,
+  departmentId: v.departmentId,
+  active: v.active,
+});
 
 @Injectable()
 export class PatientsService {
@@ -139,6 +157,34 @@ export class PatientsService {
       const departments = [...new Set(same.map((p) => p.department.name))];
       throw new ConflictException({ statusCode: 409, code: DUPLICATE_PATIENT_NAME, message: duplicatePatientNameMessage(departments) });
     }
+  }
+
+  /**
+   * Data for name labels (no medical data, no ID): name, department, English
+   * name and the accessories of the chair assigned now. Unknown ids are skipped;
+   * sorted by department, then name.
+   */
+  async nameLabels(ids: string[]): Promise<NameLabelPatient[]> {
+    const rows = await this.prisma.patient.findMany({
+      where: { id: { in: [...new Set(ids)].filter(isUuid) } },
+      include: {
+        department: true,
+        assignments: {
+          where: { endedAt: null },
+          include: { wheelchair: { include: { accessories: { include: { accessoryType: true } } } } },
+        },
+      },
+      orderBy: [{ department: { sortOrder: 'asc' } }, { lastName: 'asc' }, { firstName: 'asc' }],
+    });
+    return rows.map((p) => ({
+      id: p.id,
+      displayName: formatPatientName(p),
+      departmentName: p.department.name,
+      englishName: formatEnglishName(p),
+      accessories: (p.assignments[0]?.wheelchair.accessories ?? [])
+        .map((a) => a.accessoryType.name)
+        .sort((a, b) => a.localeCompare(b, 'he')),
+    }));
   }
 
   async create(actorId: string, raw: unknown): Promise<PatientListItem> {

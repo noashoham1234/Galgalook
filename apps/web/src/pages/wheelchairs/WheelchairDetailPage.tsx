@@ -144,7 +144,7 @@ export function WheelchairDetailPage() {
                 ['משענת רגליים', orNotEntered(w.footrestType && footrestLabels[w.footrestType])],
                 ['משענת ידיים', orNotEntered(w.armrestType && armrestLabels[w.armrestType])],
                 [
-                  'אביזרים',
+                  'ציוד נלווה',
                   accessories.length ? (
                     <ul key="acc" className="flex flex-wrap gap-1.5 pt-1">
                       {accessories.map((a) => (

@@ -95,6 +95,15 @@ const cases: Case[] = [
   { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), active: false }) },
   { name: 'add a storage room', allowed: EDITORS, run: (a) => a.post('/places/storage', { name: `מחסן ${unique()}` }) },
   { name: 'rename a department', allowed: EDITORS, run: (a) => a.patch(`/places/departments/${ids.sapir}`, { name: 'ספיר' }) },
+  { name: 'view institution settings', allowed: ALL, run: (a) => a.get('/settings/institution') },
+  {
+    name: 'edit institution settings',
+    allowed: ['physio_manager'],
+    run: (a) => a.put('/settings/institution', { name: 'בית אבות הדגמה', stripColor: '#a9b7a0', departmentColor: '#8b1a1a' }),
+  },
+  { name: 'view accessories', allowed: ALL, run: (a) => a.get('/accessories') },
+  { name: 'add an accessory', allowed: ['physio_manager'], run: (a) => a.post('/accessories', { name: `ציוד בדיקה ${unique()}` }) },
+  { name: 'print name labels', allowed: EDITORS, run: (a) => a.post('/patients/name-labels', { ids: [ids.patient] }) },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -117,7 +126,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -125,7 +134,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'patient.created', 'place.created', 'user.created']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

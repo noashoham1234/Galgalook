@@ -11,7 +11,10 @@ export const API_PREFIX = 'api/v1';
 export async function createApp(config: AppConfig, options: { logger?: boolean } = {}): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
     logger: options.logger === false ? false : undefined,
+    bodyParser: false,
   });
+  // JSON only. 6 MB: the institution settings carry images (logo ≤ 1 MB, background ≤ 3 MB, as base64).
+  app.useBodyParser('json', { limit: '6mb' });
   app.setGlobalPrefix(API_PREFIX);
   // Requests arrive through a proxy on this computer (the web dev server, or a
   // reverse proxy in production): take the client IP from X-Forwarded-For only

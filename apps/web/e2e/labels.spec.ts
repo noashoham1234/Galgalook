@@ -77,7 +77,7 @@ test('several chairs from the list; X takes a chair out and the preview updates 
 test('without chairs the print screen explains how to choose them', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/labels');
-  await expect(page.getByText('לא נבחרו כיסאות להדפסה')).toBeVisible();
+  await expect(page.getByText('לא נבחרו כיסאות או מטופלים להדפסה')).toBeVisible();
   await page.getByRole('link', { name: 'מעבר לרשימת הכיסאות' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
 });

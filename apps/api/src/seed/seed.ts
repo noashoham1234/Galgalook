@@ -1,5 +1,6 @@
 import {
   formatAssetCode,
+  INITIAL_ACCESSORIES,
   INITIAL_DEPARTMENTS,
   INITIAL_PLACE_COLORS,
   INITIAL_MODELS,
@@ -63,6 +64,11 @@ export async function seedCatalogs(prisma: PrismaClient): Promise<CatalogSummary
       update: {},
       create: { name: room.name, color: INITIAL_PLACE_COLORS[room.name]!, type: 'storage', sortOrder: 100 + i + 1 },
     });
+  }
+
+  // The real accessories catalog starts with these; the user adds the rest in the app.
+  for (const name of INITIAL_ACCESSORIES) {
+    await prisma.accessoryType.upsert({ where: { name }, update: {}, create: { name } });
   }
 
   for (const [i, m] of INITIAL_MODELS.entries()) {

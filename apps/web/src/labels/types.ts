@@ -1,10 +1,10 @@
 /**
  * A printable page described as plain data (all sizes in millimetres, text
- * sizes in points). The same pages are drawn as an on-screen preview (SVG)
- * and as the PDF, so what is previewed is what prints.
+ * sizes in points). The same pages are drawn as the on-screen preview and as
+ * the printed pages (SVG, see PagePreview), so what is previewed is what prints.
  */
 
-/** sans = Heebo for Hebrew + Helvetica for Latin/digits; serif = Times (English names). */
+/** sans = Heebo (the app font); serif = Times-like (English names on the name label). */
 export type FontRole = 'sans' | 'sans-bold' | 'serif-bold';
 
 export type PageItem =
@@ -13,6 +13,8 @@ export type PageItem =
   | { kind: 'circle'; cx: number; cy: number; r: number; color: string; lineWidthMm: number }
   /** A square QR code (quiet zone included) of `value`, white background. */
   | { kind: 'qr'; x: number; y: number; size: number; value: string }
+  /** A picture (data URL) fitted into the box: "contain" keeps all of it, "cover" fills the box. */
+  | { kind: 'image'; x: number; y: number; w: number; h: number; href: string; fit: 'contain' | 'cover'; opacity?: number; align?: 'left' | 'center' }
   /**
    * One line of text. `y` is the baseline; `x` is the left edge, centre or
    * right edge by `align`. Shrinks (down to `minSizePt`) to fit `maxWidth`.

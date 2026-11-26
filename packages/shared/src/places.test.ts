@@ -18,7 +18,7 @@ describe('places', () => {
 describe('patients', () => {
   it('no internal ID: first name, last name, department, in the institution', () => {
     const parsed = patientFormSchema.parse({ firstName: ' דנה ', lastName: 'כהן', departmentId: 'd1', active: true, internalId: 'x' });
-    expect(parsed).toEqual({ firstName: 'דנה', lastName: 'כהן', departmentId: 'd1', active: true });
+    expect(parsed).toEqual({ firstName: 'דנה', lastName: 'כהן', firstNameEn: null, lastNameEn: null, departmentId: 'd1', active: true });
     expect(formatPatientName(parsed)).toBe('כהן דנה');
   });
 

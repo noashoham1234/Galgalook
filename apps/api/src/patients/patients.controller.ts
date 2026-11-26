@@ -1,6 +1,8 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   createPlaceSchema,
+  nameLabelsRequestSchema,
+  type NameLabelPatient,
   updatePlaceSchema,
   type PatientDetail,
   type PatientListItem,
@@ -24,6 +26,14 @@ export class PatientsController {
       departmentId: departmentId || undefined,
       status: status === 'inactive' || status === 'all' ? status : 'active',
     });
+  }
+
+  /** Data for patient name labels (printing needs labels.print). */
+  @RequirePermission('labels.print')
+  @Post('name-labels')
+  @HttpCode(200)
+  nameLabels(@Body(new ZodValidationPipe(nameLabelsRequestSchema)) body: z.output<typeof nameLabelsRequestSchema>): Promise<NameLabelPatient[]> {
+    return this.patients.nameLabels(body.ids);
   }
 
   @Get(':id')

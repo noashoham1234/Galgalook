@@ -34,6 +34,15 @@ const labels = () =>
       </RequirePermission>
     ),
   }));
+const institution = () =>
+  import('../pages/admin/InstitutionSettingsPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="settings.edit">
+        <m.InstitutionSettingsPage />
+      </RequirePermission>
+    ),
+  }));
+const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) => ({ Component: m.AccessoriesPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
@@ -71,6 +80,8 @@ export const routes: RouteObject[] = [
       { path: 'locations', lazy: locations },
       { path: 'scan', lazy: scan },
       { path: 'labels', lazy: labels },
+      { path: 'admin/institution', lazy: institution },
+      { path: 'admin/accessories', lazy: accessories },
       // Target of QR label links: /c/<public token> (login first, then the chair page).
       { path: 'c/:token', lazy: qrLink },
       ...plannedPages,

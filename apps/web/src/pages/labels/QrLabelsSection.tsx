@@ -42,12 +42,17 @@ export function QrLabelsSection({
     return (
       <section className={cardClass}>
         <EmptyState
-          title="לא נבחרו כיסאות להדפסה"
-          description='ברשימת הכיסאות מסמנים כיסאות ולוחצים "הדפסת מדבקות QR", או בדף של כיסא לוחצים "הדפסת מדבקה".'
+          title="לא נבחרו כיסאות או מטופלים להדפסה"
+          description='מדבקות QR: ברשימת הכיסאות מסמנים כיסאות ולוחצים "הדפסת מדבקות QR". מדבקות שם: ברשימת המטופלים מסמנים מטופלים ולוחצים "הדפסת מדבקות שם".'
           action={
-            <Link to="/wheelchairs" className={buttonClass('primary')}>
-              מעבר לרשימת הכיסאות
-            </Link>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link to="/wheelchairs" className={buttonClass('primary')}>
+                מעבר לרשימת הכיסאות
+              </Link>
+              <Link to="/patients" className={buttonClass('secondary')}>
+                מעבר לרשימת המטופלים
+              </Link>
+            </div>
           }
         />
       </section>

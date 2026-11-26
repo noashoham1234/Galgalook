@@ -7,25 +7,38 @@ import {
   type PatientFormValues,
   type PatientListItem,
   type PatientQuery,
+  transliterateHebrewName,
 } from '@galgalook/shared';
-import { AlertTriangle, Pencil, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Languages, Pencil, Plus, Printer, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { usePatients, useSavePatient } from '../../api/patients.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { Field } from '../../components/Field.tsx';
 import { Modal } from '../../components/Modal.tsx';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 
-const FORM_FIELDS = ['firstName', 'lastName', 'departmentId', 'active'] as const;
+const FORM_FIELDS = ['firstName', 'lastName', 'firstNameEn', 'lastNameEn', 'departmentId', 'active'] as const;
 
-function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; onClose: () => void }) {
+const nameLabelsLink = (ids: string[]) => `/labels?patients=${ids.join(',')}`;
+
+function PatientDialog({
+  patient,
+  onClose,
+  onMovedWithChair,
+}: {
+  patient: PatientListItem | null;
+  onClose: () => void;
+  /** After a department move of a patient with a chair: offer a new name label. */
+  onMovedWithChair: (saved: PatientListItem) => void;
+}) {
   const catalogs = useCatalogs();
   const save = useSavePatient();
   const toast = useToast();
@@ -37,12 +50,21 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
     handleSubmit,
     setError,
     watch,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PatientFormInput, unknown, PatientFormValues>({
     resolver: zodResolver(patientFormSchema),
     defaultValues: patient
-      ? { firstName: patient.firstName, lastName: patient.lastName, departmentId: patient.departmentId, active: patient.active }
-      : { firstName: '', lastName: '', departmentId: '', active: true },
+      ? {
+          firstName: patient.firstName,
+          lastName: patient.lastName,
+          firstNameEn: patient.firstNameEn ?? '',
+          lastNameEn: patient.lastNameEn ?? '',
+          departmentId: patient.departmentId,
+          active: patient.active,
+        }
+      : { firstName: '', lastName: '', firstNameEn: '', lastNameEn: '', departmentId: '', active: true },
   });
   const departmentId = watch('departmentId');
   const departments = catalogs.data?.departments ?? [];
@@ -55,6 +77,7 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
       const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, allowDuplicateName } });
       if (moving && patient?.currentChair) {
         toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
+        onMovedWithChair(saved);
       } else {
         toast.show(patient ? `הפרטים של ${saved.displayName} נשמרו` : `${saved.displayName} נוסף/ה`, 'success');
       }
@@ -68,6 +91,12 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
     }
   };
   const onSubmit = handleSubmit((values) => submit(values, false));
+  /** "הצעת תעתיק לאנגלית": a suggestion from the Hebrew name, to be corrected by hand if needed. */
+  const suggestEnglish = () => {
+    const { firstName, lastName } = getValues();
+    setValue('firstNameEn', transliterateHebrewName(firstName ?? ''), { shouldDirty: true, shouldValidate: true });
+    setValue('lastNameEn', transliterateHebrewName(lastName ?? ''), { shouldDirty: true, shouldValidate: true });
+  };
   const continueAnyway = handleSubmit((values) => submit(values, true));
 
   return (
@@ -96,6 +125,24 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
             )}
           </Field>
         </div>
+        <fieldset className="space-y-3 rounded-lg border border-navy-100 p-3">
+          <legend className="px-1 font-medium text-navy-900">שם באנגלית (רשות, למדבקת השם)</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="שם משפחה באנגלית" error={errors.lastNameEn?.message}>
+              {(p) => <input {...p} {...register('lastNameEn')} dir="ltr" className={`${inputClass} text-right`} autoComplete="off" />}
+            </Field>
+            <Field label="שם פרטי באנגלית" error={errors.firstNameEn?.message}>
+              {(p) => <input {...p} {...register('firstNameEn')} dir="ltr" className={`${inputClass} text-right`} autoComplete="off" />}
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={buttonClass('secondary')} onClick={suggestEnglish}>
+              <Languages aria-hidden="true" className="size-5" />
+              הצעת תעתיק לאנגלית
+            </button>
+            <p className="text-sm text-navy-600">הצעה אוטומטית בלבד – כדאי לבדוק ולתקן לפני השמירה.</p>
+          </div>
+        </fieldset>
         <Field label="מחלקה" required error={errors.departmentId?.message}>
           {(p) => (
             <select {...p} {...register('departmentId')} className={inputClass}>
@@ -144,13 +191,50 @@ function PatientDialog({ patient, onClose }: { patient: PatientListItem | null; 
   );
 }
 
+/** After a move: "הדפסת מדבקת שם חדשה" (the name label is on the chair). */
+function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; onClose: () => void }) {
+  return (
+    <Modal open onClose={onClose} title="להדפיס מדבקת שם חדשה?">
+      <div className="mt-3 space-y-4">
+        <p className="text-navy-800">
+          {patient.displayName} עבר/ה למחלקת {patient.departmentName}. מדבקת השם שעל הכיסא מציגה עדיין את המחלקה הקודמת.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+            לא עכשיו
+          </button>
+          <Link to={nameLabelsLink([patient.id])} className={buttonClass('primary')} data-autofocus>
+            <Printer aria-hidden="true" className="size-5" />
+            הדפסת מדבקת שם חדשה
+          </Link>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function PatientsPage() {
   const canEdit = useCan('patients.edit');
+  const canPrint = useCan('labels.print');
   const deniedHint = useDeniedHint();
   const catalogs = useCatalogs();
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<PatientQuery>({ status: 'active' });
   const patients = usePatients(filters);
   const [editing, setEditing] = useState<PatientListItem | 'new' | null>(null);
+  const [moved, setMoved] = useState<PatientListItem | null>(null);
+  /** Multi-select for name labels; kept while filtering. */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggle = (id: string, on: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const shown = patients.data ?? [];
+  const allShownSelected = shown.length > 0 && shown.every((p) => selected.has(p.id));
+  const departmentColor = (departmentId: string) => catalogs.data?.locations.find((l) => l.departmentId === departmentId)?.color;
 
   return (
     <>
@@ -227,9 +311,37 @@ export function PatientsPage() {
         ) : patients.data.length === 0 ? (
           <EmptyState title="לא נמצאו מטופלים" description="נסו לשנות את החיפוש או את הסינון." />
         ) : (
+          <>
+          {canPrint ? (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-navy-100 px-4 py-2 text-navy-800">
+              <input
+                type="checkbox"
+                className="size-5 accent-teal-700"
+                checked={allShownSelected}
+                onChange={(e) => setSelected((current) => {
+                  const next = new Set(current);
+                  for (const p of shown) {
+                    if (e.target.checked) next.add(p.id);
+                    else next.delete(p.id);
+                  }
+                  return next;
+                })}
+              />
+              בחירת כל המטופלים ברשימה
+            </label>
+          ) : null}
           <ul className="divide-y divide-navy-100">
             {patients.data.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-4 py-4">
+                {canPrint ? (
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0 accent-teal-700"
+                    aria-label={`בחירת ${p.displayName}`}
+                    checked={selected.has(p.id)}
+                    onChange={(e) => toggle(p.id, e.target.checked)}
+                  />
+                ) : null}
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-navy-950">
                     {formatPatientName(p)}
@@ -240,7 +352,10 @@ export function PatientsPage() {
                     )}
                   </p>
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-navy-700">
-                    <span>מחלקת {p.departmentName}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      {departmentColor(p.departmentId) ? <PlaceDot color={departmentColor(p.departmentId)!} /> : null}
+                      מחלקת {p.departmentName}
+                    </span>
                     <span aria-hidden="true">·</span>
                     {p.currentChair ? (
                       <Link
@@ -255,6 +370,12 @@ export function PatientsPage() {
                     )}
                   </p>
                 </div>
+                {canPrint ? (
+                  <Link to={nameLabelsLink([p.id])} className={buttonClass('ghost')} aria-label={`הדפסת מדבקת שם ל${p.displayName}`}>
+                    <Printer aria-hidden="true" className="size-5" />
+                    <span className="hidden sm:inline">מדבקת שם</span>
+                  </Link>
+                ) : null}
                 {canEdit ? (
                   <button
                     type="button"
@@ -269,10 +390,28 @@ export function PatientsPage() {
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 
-      {editing ? <PatientDialog patient={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {selected.size > 0 ? (
+        <div className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4">
+          <p className="me-auto font-semibold text-navy-950">{selected.size === 1 ? 'נבחר/ה מטופל/ת אחד/ת' : `נבחרו ${selected.size} מטופלים`}</p>
+          <button type="button" className={buttonClass('ghost')} onClick={() => setSelected(new Set())}>
+            <X aria-hidden="true" className="size-5" />
+            ביטול הבחירה
+          </button>
+          <button type="button" className={buttonClass('primary')} onClick={() => navigate(nameLabelsLink([...selected]))}>
+            <Printer aria-hidden="true" className="size-5" />
+            הדפסת מדבקות שם
+          </button>
+        </div>
+      ) : null}
+
+      {editing ? (
+        <PatientDialog patient={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onMovedWithChair={setMoved} />
+      ) : null}
+      {moved ? <NewLabelOffer patient={moved} onClose={() => setMoved(null)} /> : null}
     </>
   );
 }

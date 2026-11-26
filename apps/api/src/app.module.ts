@@ -4,6 +4,7 @@ import { APP_CONFIG, type AppConfig } from './config/env.ts';
 import { HealthController } from './health/health.controller.ts';
 import { PatientsModule } from './patients/patients.module.ts';
 import { PrismaModule } from './prisma/prisma.module.ts';
+import { SettingsModule } from './settings/settings.module.ts';
 import { UsersModule } from './users/users.module.ts';
 import { WheelchairsModule } from './wheelchairs/wheelchairs.module.ts';
 
@@ -25,7 +26,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule],
       controllers: [HealthController],
     };
   }

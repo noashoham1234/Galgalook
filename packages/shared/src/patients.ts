@@ -13,6 +13,19 @@ export interface PatientName {
   lastName: string;
 }
 
+/**
+ * The English name on the name label: "LASTNAME FIRSTNAME" in capitals (same
+ * order as the Hebrew). null when neither English field was entered.
+ */
+export function formatEnglishName(name: { firstNameEn: string | null; lastNameEn: string | null }): string | null {
+  const text = [name.lastNameEn, name.firstNameEn]
+    .map((s) => (s ?? '').trim())
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+  return text || null;
+}
+
 /** "כהן דנה" – last name first, everywhere in the system. */
 export function formatPatientName(name: PatientName): string {
   return [name.lastName, name.firstName].map((s) => s.trim()).filter(Boolean).join(' ');
@@ -25,9 +38,24 @@ const nameField = (label: string) =>
     .min(1, { error: `יש להזין ${label}` })
     .max(60, { error: `${label} יכול להכיל עד 60 תווים` });
 
+/** Optional English name part: Latin letters, spaces, hyphen, apostrophe, dot. "" → null. */
+const englishNameField = z
+  .string()
+  .trim()
+  .max(60, { error: 'השם באנגלית יכול להכיל עד 60 תווים' })
+  .regex(/^([A-Za-z][A-Za-z .'-]*)?$/, { error: 'אפשר להשתמש רק באותיות באנגלית, רווח, מקף, נקודה וגרש' })
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
 export const patientFormSchema = z.object({
   firstName: nameField('שם פרטי'),
   lastName: nameField('שם משפחה'),
+  /** "שם פרטי באנגלית" – optional, for the name label. */
+  firstNameEn: englishNameField,
+  /** "שם משפחה באנגלית" – optional, for the name label. */
+  lastNameEn: englishNameField,
   departmentId: z.string({ error: 'יש לבחור מחלקה' }).min(1, { error: 'יש לבחור מחלקה' }),
   /** "נמצא/ת במוסד" (checked by default). */
   active: z.boolean(),
@@ -54,6 +82,8 @@ export interface PatientListItem {
   lastName: string;
   /** "שם משפחה שם פרטי" */
   displayName: string;
+  firstNameEn: string | null;
+  lastNameEn: string | null;
   departmentId: string;
   departmentName: string;
   /** In the institution ("נמצא/ת במוסד"); false = "עזב/ה את המוסד". */

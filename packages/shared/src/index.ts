@@ -10,3 +10,5 @@ export * from './patients.ts';
 export * from './places.ts';
 export * from './qr.ts';
 export * from './place-colors.ts';
+export * from './institution.ts';
+export * from './transliterate.ts';

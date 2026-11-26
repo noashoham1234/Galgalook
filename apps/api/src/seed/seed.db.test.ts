@@ -10,7 +10,7 @@ beforeEach(() => clearTestDatabase(prisma, url));
 afterAll(() => prisma.$disconnect());
 
 describe('seedCatalogs', () => {
-  it('creates the real catalogs: 10 departments (each a location), 3 storage rooms, 6 models, 5 sizes, no accessories', async () => {
+  it('creates the real catalogs: 10 departments (each a location), 3 storage rooms, 6 models, 5 sizes, the first accessory', async () => {
     await seedCatalogs(prisma);
     const departments = await prisma.department.findMany({ orderBy: { sortOrder: 'asc' }, include: { location: true } });
     expect(departments.map((d) => d.name)).toEqual(['אודם', 'אחלמה', 'לשם', 'ברקת', 'יהלום', 'תרשיש', 'ספיר', 'ענבר', 'טופז', 'שוהם']);
@@ -20,7 +20,7 @@ describe('seedCatalogs', () => {
     expect(await prisma.location.count()).toBe(13);
     expect(await prisma.wheelchairModel.count()).toBe(6);
     expect(await prisma.seatSize.count()).toBe(5);
-    expect(await prisma.accessoryType.count()).toBe(0);
+    expect((await prisma.accessoryType.findMany()).map((a) => a.name)).toEqual(['כרית ויסקואלסטית']);
   });
 
   it('is safe to run again: adds nothing and keeps later edits', async () => {

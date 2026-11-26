@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { qrMatrix, qrSvgPath } from '../lib/qrMatrix.ts';
 import { MM_PER_PT, type LabelPage, type PageItem } from './types.ts';
 
@@ -18,6 +18,45 @@ function QrItem({ item }: { item: Extract<PageItem, { kind: 'qr' }> }) {
       <rect width={size} height={size} fill="#fff" />
       <path d={path} fill="#000" />
     </svg>
+  );
+}
+
+/**
+ * Text that shrinks (down to minSizePt) when it is wider than maxWidth – long
+ * names still fit the label. Measured in the browser, again once the web
+ * font has loaded.
+ */
+function TextItem({ item }: { item: Extract<PageItem, { kind: 'text' }> }) {
+  const ref = useRef<SVGTextElement>(null);
+  const [sizePt, setSizePt] = useState(item.sizePt);
+  useLayoutEffect(() => setSizePt(item.sizePt), [item.sizePt, item.text]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !item.maxWidth || typeof el.getComputedTextLength !== 'function') return;
+    const fit = () => {
+      el.setAttribute('font-size', String(item.sizePt * MM_PER_PT));
+      const width = el.getComputedTextLength();
+      if (width > item.maxWidth!) setSizePt(Math.max(item.minSizePt ?? item.sizePt, (item.sizePt * item.maxWidth!) / width));
+      else setSizePt(item.sizePt);
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+  }, [item.text, item.sizePt, item.maxWidth, item.minSizePt]);
+  // direction rtl: "start" is the right edge.
+  return (
+    <text
+      ref={ref}
+      x={item.x}
+      y={item.y}
+      direction="rtl"
+      textAnchor={item.align === 'center' ? 'middle' : item.align === 'right' ? 'start' : 'end'}
+      fontSize={sizePt * MM_PER_PT}
+      fontFamily={FONT_FAMILY[item.font]}
+      fontWeight={item.font === 'sans' ? 400 : 700}
+      fill={item.color}
+    >
+      {item.text}
+    </text>
   );
 }
 
@@ -44,26 +83,24 @@ function Item({ item }: { item: PageItem }) {
     case 'qr':
       return <QrItem item={item} />;
     case 'text':
-      // direction rtl: "start" is the right edge.
+      return <TextItem item={item} />;
+    case 'image':
       return (
-        <text
+        <image
+          href={item.href}
           x={item.x}
           y={item.y}
-          direction="rtl"
-          textAnchor={item.align === 'center' ? 'middle' : item.align === 'right' ? 'start' : 'end'}
-          fontSize={item.sizePt * MM_PER_PT}
-          fontFamily={FONT_FAMILY[item.font]}
-          fontWeight={item.font === 'sans' ? 400 : 700}
-          fill={item.color}
-        >
-          {item.text}
-        </text>
+          width={item.w}
+          height={item.h}
+          opacity={item.opacity ?? 1}
+          preserveAspectRatio={item.fit === 'cover' ? 'xMidYMid slice' : item.align === 'left' ? 'xMinYMax meet' : 'xMidYMid meet'}
+        />
       );
   }
 }
 
 /**
- * On-screen preview of one printed page (same data as the PDF). Decorative
+ * One label page as SVG – the on-screen preview, or (print) the printed page. Decorative
  * for screen readers: the page lists the labels as text next to it.
  */
 export function PagePreview({ page, print = false }: { page: LabelPage; print?: boolean }) {

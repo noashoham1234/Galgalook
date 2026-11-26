@@ -74,8 +74,11 @@ function WheelchairForm({
   wheelchairId,
   assetCode,
   assignment,
+  currentAccessories = [],
 }: {
   catalogs: Catalogs;
+  /** The chair's accessories now – a deactivated one is still shown so saving keeps it. */
+  currentAccessories?: Array<{ id: string; name: string; active: boolean }>;
   initial: WheelchairFormInput;
   wheelchairId?: string;
   assetCode?: string;
@@ -228,14 +231,18 @@ function WheelchairForm({
           )}
         </Field>
         <fieldset className="sm:col-span-2">
-          <legend className="mb-2 font-medium text-navy-900">אביזרים</legend>
+          <legend className="mb-2 font-medium text-navy-900">ציוד נלווה</legend>
           <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-            {catalogs.accessories.map((a) => (
+            {[...catalogs.accessories, ...currentAccessories.filter((a) => !a.active && !catalogs.accessories.some((c) => c.id === a.id))].map((a) => (
               <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-navy-800">
                 <input type="checkbox" value={a.id} {...register('accessoryIds')} className="size-5 accent-teal-700" />
                 {a.name}
+                {a.active ? null : <span className="text-sm text-navy-500">(מושבת)</span>}
               </label>
             ))}
+            {catalogs.accessories.length === 0 && currentAccessories.length === 0 ? (
+              <p className="text-navy-600">עדיין אין ציוד ברשימה. מנהל/ת פיזיותרפיה מוסיף/ה ציוד במסך "ציוד נלווה".</p>
+            ) : null}
           </div>
         </fieldset>
         <div className="sm:col-span-2">
@@ -311,6 +318,7 @@ export function WheelchairFormPage() {
         wheelchairId={w?.id}
         assetCode={w?.assetCode}
         assignment={existing.data?.currentAssignment ?? null}
+        currentAccessories={existing.data?.accessories}
       />
     );
   }

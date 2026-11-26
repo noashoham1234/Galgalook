@@ -33,6 +33,9 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST · PUT/PATCH | `/wheelchairs` · `/wheelchairs/:id` | chairs.edit | add · save the edit form |
 | POST | `/wheelchairs/:id/retire` | chairs.retire | `{reason}`; not while assigned |
 | POST | `/wheelchairs/qr-labels` | labels.print | `{ids}` (1–500) → `[{id, assetCode, qrToken}]` in chair-code order; unknown ids skipped |
+| GET · PUT | `/settings/institution` | login · settings.edit | "הגדרות מוסד": name, logo / background (data URLs; PNG/JPG checked by signature; logo ≤ 1 MB, background ≤ 3 MB; missing = keep, null = remove), strip + department colors; audit `settings.updated` (no image bytes) |
+| GET · POST · PATCH | `/accessories` · `/accessories/:id` | login · accessories.manage | accessories catalog with chair counts; add / rename / (de)activate; unique names (409); audit `accessory.created/updated` |
+| POST | `/patients/name-labels` | labels.print | `{ids}` → `[{id, displayName, departmentName, englishName, accessories}]` (by department, then name) |
 | GET | `/wheelchairs/by-qr/:token` | login | scanned label → `{id}` only; unknown token → 404 (Hebrew) |
 | POST | `/wheelchairs/:id/rotate-qr` | qr.rotate | new token `{qrToken}`; the old label stops working; audit `wheelchair.qr_rotated` (no tokens logged) |
 | GET | `/patients` · `/patients/:id` | login | list (`q, department, status`) · one patient with chair history |

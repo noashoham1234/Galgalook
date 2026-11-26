@@ -67,7 +67,8 @@ export function Modal({
   const panelClass =
     placement === 'side'
       ? 'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-white shadow-xl'
-      : 'relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl';
+      : // Never taller than the screen: long forms scroll inside the window (phones).
+        'relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl bg-white p-6 shadow-xl';
 
   return createPortal(
     <div className={`fixed inset-0 z-50 ${placement === 'center' ? 'flex items-center justify-center p-4' : ''}`}>

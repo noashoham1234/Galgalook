@@ -4,8 +4,10 @@ import {
   ClipboardList,
   LayoutDashboard,
   MapPin,
+  Package,
   Printer,
   ScanLine,
+  Settings,
   SquareKanban,
   Truck,
   UserCog,
@@ -46,7 +48,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'ניהול שוטף',
     items: [
-      { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם, מזהה פנימי ומחלקה' },
+      { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם ומחלקה' },
       { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 4, description: 'דיווח תקלות, בדיקות ותיקונים' },
       { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים' },
@@ -58,6 +60,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, דגם, מידה, גיל ותחזוקה', permission: 'reports.view' },
       { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardList, phase: 6, description: 'ספירה וסריקה של כיסאות במחלקה או במחסן' },
+      { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package, phase: 1, description: 'רשימת הציוד שאפשר לבחור לכיסא' },
+      { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, phase: 1, description: 'שם המוסד, לוגו ועיצוב מדבקת השם', permission: 'settings.edit' },
       { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, phase: 1, description: 'משתמשים, תפקידים, סיסמאות ויומן שינויים', permission: 'users.manage' },
     ],
   },

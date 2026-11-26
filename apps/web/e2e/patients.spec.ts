@@ -12,8 +12,8 @@ test('physiotherapist adds a patient (no ID field); same name warns but may cont
     const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
     await expect(dialog.getByLabel('מזהה פנימי')).toHaveCount(0);
     await expect(dialog.getByLabel('נמצא/ת במוסד')).toBeChecked();
-    await dialog.getByLabel('שם משפחה').fill('כהן');
-    await dialog.getByLabel('שם פרטי').fill(firstName);
+    await dialog.getByRole('textbox', { name: 'שם משפחה', exact: true }).fill('כהן');
+    await dialog.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill(firstName);
     await dialog.getByLabel('מחלקה').selectOption({ label: department });
     await dialog.getByRole('button', { name: 'שמירה' }).click();
     return dialog;
@@ -53,6 +53,14 @@ test('moving a patient to another department moves their chair; the chair shows 
   await expect(dialog.getByText(`הכיסא ${chairCode} יעבור יחד איתו/ה`)).toBeVisible();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();
+
+  // The name label on the chair is now out of date: the app offers a new one.
+  const offer = page.getByRole('dialog', { name: 'להדפיס מדבקת שם חדשה?' });
+  await expect(offer).toContainText('עבר/ה למחלקת ענבר');
+  await offer.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' }).click();
+  await expect(page).toHaveURL(/\/labels\?patients=/);
+  await expect(page.getByTestId('label-page-preview').getByText('מחלקת ענבר')).toBeVisible();
+  await page.goBack();
 
   await chairLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/– (ענבר|בתיקון)/);

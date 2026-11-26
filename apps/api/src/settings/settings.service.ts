@@ -1,0 +1,153 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ACCESSORY_NAME_TAKEN,
+  INSTITUTION_DEFAULTS,
+  parseImageDataUrl,
+  type AccessoryRow,
+  type InstitutionSettings,
+  type UpdateInstitutionInput,
+  type updateInstitutionSchema,
+} from '@galgalook/shared';
+import type { z } from 'zod';
+
+import { writeAudit } from '../audit/write-audit.ts';
+import type { Prisma } from '../generated/prisma/client.ts';
+import { PrismaService } from '../prisma/prisma.service.ts';
+
+type Tx = Prisma.TransactionClient;
+type InstitutionValues = z.output<typeof updateInstitutionSchema>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SETTINGS_ID = 1;
+
+export const SETTINGS_MESSAGES = {
+  badImage: 'הקובץ אינו תמונת PNG או JPG תקינה.',
+  accessoryNotFound: 'הציוד לא נמצא.',
+} as const;
+
+/** The file really is what its type says (PNG / JPEG signature) – not only the name. */
+function decodeImage(dataUrl: string, field: string): { bytes: Uint8Array<ArrayBuffer>; mime: string } {
+  const parsed = parseImageDataUrl(dataUrl);
+  const bytes = parsed ? new Uint8Array(Buffer.from(parsed.base64, 'base64')) : new Uint8Array();
+  const png = bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const jpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!parsed || (parsed.mime === 'image/png' ? !png : !jpeg)) {
+    throw new BadRequestException({ statusCode: 400, message: SETTINGS_MESSAGES.badImage, errors: [{ path: field, message: SETTINGS_MESSAGES.badImage }] });
+  }
+  return { bytes, mime: parsed.mime };
+}
+
+const toDataUrl = (bytes: Uint8Array | null, mime: string | null) =>
+  bytes && mime ? `data:${mime};base64,${Buffer.from(bytes).toString('base64')}` : null;
+
+const nameTaken = () =>
+  new ConflictException({ statusCode: 409, message: ACCESSORY_NAME_TAKEN, errors: [{ path: 'name', message: ACCESSORY_NAME_TAKEN }] });
+
+/** "הגדרות מוסד" and the accessories catalog ("ציוד נלווה"). */
+@Injectable()
+export class SettingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async institution(): Promise<InstitutionSettings> {
+    const row = await this.prisma.institutionSettings.findUnique({ where: { id: SETTINGS_ID } });
+    return {
+      name: row?.name ?? null,
+      logo: toDataUrl(row?.logo ?? null, row?.logoMime ?? null),
+      background: toDataUrl(row?.background ?? null, row?.backgroundMime ?? null),
+      stripColor: row?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
+      departmentColor: row?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
+      updatedAt: row?.updatedAt.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * Saves the settings. Images: a data URL replaces, null removes, missing keeps.
+   * The audit log records the texts/colors and only WHETHER an image changed.
+   */
+  async updateInstitution(actorId: string, values: InstitutionValues): Promise<InstitutionSettings> {
+    const logo = typeof values.logo === 'string' ? decodeImage(values.logo, 'logo') : values.logo;
+    const background = typeof values.background === 'string' ? decodeImage(values.background, 'background') : values.background;
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.institutionSettings.findUnique({ where: { id: SETTINGS_ID } });
+      const data = {
+        name: values.name,
+        stripColor: values.stripColor,
+        departmentColor: values.departmentColor,
+        updatedById: actorId,
+        ...(logo === undefined ? {} : logo === null ? { logo: null, logoMime: null } : { logo: logo.bytes, logoMime: logo.mime }),
+        ...(background === undefined
+          ? {}
+          : background === null
+            ? { background: null, backgroundMime: null }
+            : { background: background.bytes, backgroundMime: background.mime }),
+      };
+      await tx.institutionSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, ...data }, update: data });
+      const snapshot = (r: { name: string | null; stripColor: string; departmentColor: string } | null) => ({
+        name: r?.name ?? null,
+        stripColor: r?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
+        departmentColor: r?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
+      });
+      await writeAudit(tx, {
+        actorId,
+        action: 'settings.updated',
+        entityType: 'institution_settings',
+        entityId: String(SETTINGS_ID),
+        before: snapshot(current),
+        after: {
+          ...snapshot(values),
+          ...(logo === undefined ? {} : { logo: logo === null ? 'removed' : 'replaced' }),
+          ...(background === undefined ? {} : { background: background === null ? 'removed' : 'replaced' }),
+        },
+      });
+    });
+    return this.institution();
+  }
+
+  // ---------- Accessories catalog ----------
+
+  /** All accessories (also deactivated ones), with how many active chairs have each. */
+  async accessories(): Promise<AccessoryRow[]> {
+    const rows = await this.prisma.accessoryType.findMany({
+      orderBy: [{ active: 'desc' }, { name: 'asc' }],
+      include: { _count: { select: { wheelchairs: { where: { wheelchair: { lifecycle: 'active' } } } } } },
+    });
+    return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, chairs: r._count.wheelchairs }));
+  }
+
+  private async assertAccessoryNameFree(tx: Tx, name: string, exceptId?: string) {
+    const other = await tx.accessoryType.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+    if (other && other.id !== exceptId) throw nameTaken();
+  }
+
+  async createAccessory(actorId: string, name: string): Promise<AccessoryRow[]> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:accessories'))`;
+      await this.assertAccessoryNameFree(tx, name);
+      const created = await tx.accessoryType.create({ data: { name } });
+      await writeAudit(tx, { actorId, action: 'accessory.created', entityType: 'accessory', entityId: created.id, after: { name } });
+    });
+    return this.accessories();
+  }
+
+  /** Rename or (de)activate. A deactivated accessory stays on the chairs that have it (history), but cannot be chosen any more. */
+  async updateAccessory(actorId: string, id: string, input: { name?: string; active?: boolean }): Promise<AccessoryRow[]> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('galgalook:accessories'))`;
+      const current = UUID.test(id) ? await tx.accessoryType.findUnique({ where: { id } }) : null;
+      if (!current) throw new NotFoundException(SETTINGS_MESSAGES.accessoryNotFound);
+      if (input.name !== undefined && input.name !== current.name) await this.assertAccessoryNameFree(tx, input.name, id);
+      await tx.accessoryType.update({ where: { id }, data: input });
+      await writeAudit(tx, {
+        actorId,
+        action: 'accessory.updated',
+        entityType: 'accessory',
+        entityId: id,
+        before: { name: current.name, active: current.active },
+        after: { name: input.name ?? current.name, active: input.active ?? current.active },
+      });
+    });
+    return this.accessories();
+  }
+}
+
+export type { UpdateInstitutionInput };
