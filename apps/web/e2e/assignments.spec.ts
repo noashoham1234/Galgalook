@@ -54,6 +54,9 @@ async function api(page: Page, user = PHYSIO) {
 
 const unique = (testInfo: TestInfo, word: string) => `${word} ${testInfo.project.name === 'phone' ? 'טלפון' : 'מחשב'} ${Date.now() % 100000}`;
 
+/** The temporary message (toast) that contains this text. */
+const toastWith = (page: Page, text: string | RegExp) => page.getByTestId('toasts').locator('[data-toast]').filter({ hasText: text });
+
 /** Picks a chair in the open picker by searching its code. */
 async function pickChair(page: Page, assetCode: string) {
   const dialog = page.getByRole('dialog');
@@ -83,15 +86,16 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await expect(dialog).toContainText(`לשייך את ${chair.assetCode}`);
   await dialog.getByLabel('הערה').fill('הכרית נשארה במחלקה');
   await dialog.getByRole('button', { name: 'שיוך', exact: true }).click();
-  await expect(page.getByText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`)).toBeVisible();
-
-  // The patient's FIRST chair: no name label yet, so printing one is offered (computers only).
-  const done = page.getByRole('dialog', { name: 'הכיסא שויך' });
-  if (isMobile) await expect(done).toHaveCount(0);
+  // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const done = toastWith(page, `הכיסא ${chair.assetCode} שויך ל${patient.displayName}`);
+  await expect(done).toBeVisible();
+  if (isMobile) await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   else {
     await expect(done).toContainText('עדיין אין מדבקת שם');
-    await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveAttribute('href', `/labels?patients=${patient.id}`);
-    await done.getByRole('button', { name: 'לא עכשיו' }).click();
+    await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toBeVisible();
+    await done.getByRole('button', { name: 'סגירת הודעה' }).click();
+    await expect(done).toHaveCount(0);
   }
   await expect(page.getByRole('link', { name: new RegExp(`\\(${chair.assetCode}\\)`) })).toBeVisible();
   await expect(page.getByText('הערה: הכרית נשארה במחלקה')).toBeVisible();
@@ -112,9 +116,9 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await back.getByLabel('מה צריך לתקן?').fill('הבלם השמאלי רופף');
   await back.getByRole('button', { name: 'החזרה', exact: true }).click();
 
-  const reminder = page.getByRole('dialog', { name: 'הכיסא הוחזר למחסן' });
-  await expect(reminder).toContainText(`יש להסיר את מדבקת השם של ${patient.displayName} מהכיסא ${chair.assetCode}.`);
-  await reminder.getByRole('button', { name: 'הבנתי' }).click();
+  const reminder = toastWith(page, `יש להסיר את מדבקת השם של ${patient.displayName} מהכיסא ${chair.assetCode}.`);
+  await expect(reminder).toContainText(`הכיסא ${chair.assetCode} הוחזר למחסן מבואה`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('אין למטופל/ת כיסא כרגע.')).toBeVisible();
   await expect(page.getByText('הוחזר – צריך תיקון', { exact: false })).toBeVisible();
   await expect(page.getByText('לתיקון: הבלם השמאלי רופף')).toBeVisible();
@@ -124,11 +128,12 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await pickChair(page, another.assetCode);
   await page.getByRole('dialog').getByRole('button', { name: 'שיוך', exact: true }).click();
-  const again = page.getByRole('dialog', { name: 'הכיסא שויך' });
-  await expect(again).toContainText(`להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
-  await expect(again.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveCount(0);
-  await expect(again.getByRole('link', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
-  await again.getByRole('button', { name: 'הבנתי' }).click();
+  const again = toastWith(page, `להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
+  await expect(again).toContainText(`הכיסא ${another.assetCode} שויך ל${patient.displayName}`);
+  await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
+  await expect(again.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
+  // The message closes by itself after 8 seconds.
+  await expect(again).toHaveCount(0, { timeout: 12_000 });
 
   // The first chair is in repair in that storage room, and cannot be assigned until it is fixed.
   await page.getByRole('link', { name: new RegExp(`^${chair.assetCode} ·`) }).click();
@@ -149,7 +154,6 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
   await dialog.getByRole('radio', { name: new RegExp(patient.displayName) }).click();
   await dialog.getByRole('button', { name: 'המשך' }).click();
   await dialog.getByRole('button', { name: 'שיוך', exact: true }).click();
-  if (!isMobile) await page.getByRole('dialog', { name: 'הכיסא שויך' }).getByRole('button', { name: 'לא עכשיו' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – ${patient.displayName} – ברקת`);
 
   await page.getByRole('button', { name: 'החלפת כיסא' }).click();
@@ -160,24 +164,40 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
   await replace.getByRole('button', { name: 'החלפה' }).click();
 
   // The name label moves with the patient: no new label, a reminder to move it.
-  const done = page.getByRole('dialog', { name: 'הכיסא הוחלף' });
-  await expect(done).toContainText(`להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);
-  await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveCount(0);
-  await expect(done.getByRole('link', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
-  await done.getByRole('button', { name: 'הבנתי' }).click();
+  const done = toastWith(page, `להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);
+  await expect(done).toBeVisible();
+  await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
+  if (isMobile) await expect(done.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(0);
+  else {
+    // "המדבקה אבדה?" opens the print screen for this patient.
+    await done.getByRole('button', { name: 'המדבקה אבדה? הדפסת מדבקה חדשה' }).click();
+    await expect(page).toHaveURL(new RegExp(`/labels\\?patients=${patient.id}`));
+    await page.goBack();
+  }
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – פנוי – מחסן קומת כניסה`);
   await page.goto(`/wheelchairs/${second.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${second.assetCode} – ${patient.displayName} – ברקת`);
 });
 
-test('management sees the assignment buttons greyed out with the reason', async ({ page }) => {
+test('management sees no assignment buttons and no permission hints', async ({ page }) => {
   const server = await api(page);
   const chair = await server.newChair();
+  const patient = await server.newPatient('הנהלה רואה');
   await loginViaApi(page, BOARD);
   await page.goto(`/wheelchairs/${chair.id}`);
-  await expect(page.getByRole('button', { name: /שיוך למטופל\/ת/ })).toBeDisabled();
-  await expect(page.getByText('להנהלה הרשאת צפייה בלבד.').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(chair.assetCode);
+  for (const name of [/שיוך למטופל\/ת/, /עריכה/, /הוצאה משימוש/, /החלפת קוד QR/]) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0);
+    await expect(page.getByRole('link', { name })).toHaveCount(0);
+  }
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
+  await page.goto(`/patients/${patient.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('הנהלה רואה');
+  await expect(page.getByRole('button', { name: /שיוך כיסא|עריכה|החזרה|החלפת/ })).toHaveCount(0);
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });
 
 test('phone: "סריקת כיסא" in the chair picker chooses the scanned chair', async ({ page }, testInfo) => {
@@ -207,14 +227,18 @@ test('dialogs (computer): title and buttons stay in view; only the middle scroll
   await expect(dialog.getByRole('radio').first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'המשך' })).toBeInViewport();
   await expect(dialog.getByRole('heading', { name: `שיוך כיסא ל${patient.displayName}` })).toBeInViewport();
-  // Exactly one element inside the dialog scrolls (the list part in the middle).
+  // Exactly one element inside the dialog scrolls (the list part in the middle), and its scroll bar is on
+  // the right like the page's: the scrolling box is left-to-right, its content right-to-left again.
   const scrollers = await dialog.evaluate((root) =>
-    [root, ...root.querySelectorAll('*')].filter((el) => {
-      const style = getComputedStyle(el);
-      return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
-    }).length,
+    [root, ...root.querySelectorAll('*')]
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      })
+      .map((el) => getComputedStyle(el).direction),
   );
-  expect(scrollers).toBe(1);
+  expect(scrollers).toEqual(['ltr']);
+  await expect(dialog.getByRole('radio').first()).toHaveCSS('direction', 'rtl');
   const box = await dialog.boundingBox();
   expect(box!.height).toBeLessThanOrEqual(700);
 });

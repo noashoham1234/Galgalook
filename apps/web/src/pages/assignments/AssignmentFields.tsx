@@ -1,11 +1,9 @@
 import type { Condition } from '@galgalook/shared';
-import { CheckCircle2, Printer, Tag, Wrench } from 'lucide-react';
+import { CheckCircle2, Wrench } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
-import { CodeText } from '../../components/CodeText.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
-import { buttonClass, inputClass } from '../../components/ui.ts';
+import { inputClass } from '../../components/ui.ts';
 
 /**
  * Big radio "cards" – easy to tap on a phone. One per row (full width) until the
@@ -126,40 +124,5 @@ export function DialogAlert({ message }: { message: string | null }) {
     <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
       {message}
     </p>
-  );
-}
-
-/** What to do with the patient's name label now (remove / move / attach) – on every device. */
-export function LabelReminder({ text, children }: { text: string; children?: ReactNode }) {
-  return (
-    <div role="alert" className="flex gap-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-amber-950">
-      <Tag aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-      <div className="min-w-0 space-y-2">
-        <p className="text-lg font-bold">תזכורת: מדבקת השם</p>
-        <p>
-          <CodeText text={text} />
-        </p>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** "המדבקה אבדה?" – a small link to print a new name label (computers only; the caller checks). */
-export function LostLabelLink({ patientId }: { patientId: string }) {
-  return (
-    <Link to={`/labels?patients=${patientId}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-navy-800 underline underline-offset-2 hover:text-teal-700">
-      <Printer aria-hidden="true" className="size-4" />
-      המדבקה אבדה? הדפסת מדבקה חדשה
-    </Link>
-  );
-}
-
-export function NameLabelLink({ patientId }: { patientId: string }) {
-  return (
-    <Link to={`/labels?patients=${patientId}`} className={buttonClass('primary')}>
-      <Printer aria-hidden="true" className="size-5" />
-      הדפסת מדבקת שם חדשה
-    </Link>
   );
 }

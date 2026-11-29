@@ -1,9 +1,10 @@
 import { ageInYears, formatPlaceWithFloor, formatSeatSize } from '@galgalook/shared';
-import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound, Wrench } from 'lucide-react';
+import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchair } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
+import { useCan } from '../../auth/useCan.ts';
 import { NotFoundError } from '../../api/types.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -48,21 +49,12 @@ function Specs({ rows }: { rows: Array<[string, ReactNode]> }) {
 const orNotEntered = (value: ReactNode | null | undefined): ReactNode =>
   value === null || value === undefined || value === '' ? <span className="text-navy-500">{common.notEntered}</span> : value;
 
-function PlannedAction({ icon, label, phase }: { icon: ReactNode; label: string; phase: number }) {
-  return (
-    <button type="button" disabled className={buttonClass('secondary')} title={`יתווסף בשלב ${phase}`}>
-      {icon}
-      {label}
-      <span className="text-xs text-navy-500">(שלב {phase})</span>
-    </button>
-  );
-}
-
 export function WheelchairDetailPage() {
   const { id } = useParams();
   const { data, isPending, isError, error, refetch } = useWheelchair(id);
   // Printing is for computers.
   const phone = useIsPhone();
+  const canAssign = useCan('assignments.manage');
 
   const backLink = (
     <Link to="/wheelchairs" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
@@ -149,7 +141,7 @@ export function WheelchairDetailPage() {
               ) : null}
             </Section>
           )}
-          {w.lifecycle === 'retired' ? null : (
+          {w.lifecycle === 'retired' || !canAssign ? null : (
             <Section title="פעולות" icon={null}>
               <ChairAssignmentActions detail={data} />
             </Section>
@@ -184,7 +176,6 @@ export function WheelchairDetailPage() {
                 הדפסת מדבקה
               </GuardedLink>
             )}
-            <PlannedAction icon={<Wrench aria-hidden="true" className="size-5" />} label="דיווח תקלה" phase={4} />
             <RetireChairButton chair={w} assigned={Boolean(currentAssignment)} />
           </>
         }

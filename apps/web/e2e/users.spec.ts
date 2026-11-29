@@ -125,13 +125,17 @@ test('physiotherapist: no reports and no user management (menu hidden, page refu
   await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.')).toBeVisible();
 });
 
-test('management: view-only on chairs (greyed out with the reason), may manage users', async ({ page, isMobile }) => {
+test('management: view-only on chairs (actions not shown), may manage users', async ({ page, isMobile }) => {
   test.skip(isMobile, 'user management is a computer-only screen');
   await loginViaApi(page, BOARD);
   await page.goto('/wheelchairs');
-  const add = page.getByRole('button', { name: /הוספת כיסא/ });
-  await expect(add).toBeDisabled();
-  await expect(page.getByText('להנהלה הרשאת צפייה בלבד.').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /הוספת כיסא/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /הוספת כיסא/ })).toHaveCount(0);
+  // No selection for QR labels either (management cannot print).
+  await expect(page.getByRole('checkbox', { name: /^בחירת WC-/ })).toHaveCount(0);
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
   await page.goto('/wheelchairs/new');
   await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.')).toBeVisible();
   await page.goto('/admin/users');

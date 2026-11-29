@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ApiError } from '../../api/http.ts';
 import { useRotateWheelchairQr } from '../../api/hooks.ts';
 import { useQrLinkBase } from '../../api/settings.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { ConfirmDialog } from '../../components/Modal.tsx';
 import { QrCode } from '../../components/QrCode.tsx';
 import { useToast } from '../../components/toast-context.ts';
@@ -18,7 +18,6 @@ import { buttonClass } from '../../components/ui.ts';
 export function ChairQrSection({ chairId, assetCode, qrToken }: { chairId: string; assetCode: string; qrToken: string }) {
   const link = chairQrLink(useQrLinkBase(), qrToken);
   const allowed = useCan('qr.rotate');
-  const deniedHint = useDeniedHint();
   const rotate = useRotateWheelchairQr(chairId);
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -40,18 +39,12 @@ export function ChairQrSection({ chairId, assetCode, qrToken }: { chairId: strin
       <QrCode value={link} label={`קוד QR של הכיסא ${assetCode}`} className="size-44 rounded-lg ring-1 ring-navy-100" />
       <p className="ltr-nums text-lg font-bold text-navy-950">{assetCode}</p>
       <p className="text-sm text-navy-600">סריקת הקוד בטלפון פותחת את דף הכיסא. הקוד אינו מכיל פרטי מטופל.</p>
-      <span className="inline-flex flex-col items-center gap-1">
-        <button type="button" className={buttonClass('secondary')} disabled={!allowed || rotate.isPending} onClick={() => setConfirming(true)}>
+      {allowed ? (
+        <button type="button" className={buttonClass('secondary')} disabled={rotate.isPending} onClick={() => setConfirming(true)}>
           <RefreshCw aria-hidden="true" className="size-5" />
           החלפת קוד QR
-          {!allowed ? <span className="sr-only"> – {deniedHint}</span> : null}
         </button>
-        {!allowed ? (
-          <span aria-hidden="true" className="max-w-64 text-xs text-navy-600">
-            {deniedHint}
-          </span>
-        ) : null}
-      </span>
+      ) : null}
       <ConfirmDialog
         open={confirming}
         title={`החלפת קוד ה-QR של ${assetCode}`}

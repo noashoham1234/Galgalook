@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { buttonClass, cardClass } from '../components/ui.ts';
-import { useCan, useDeniedHint } from './useCan.ts';
+import { useCan } from './useCan.ts';
 
 /** Page-level guard: shows the page only to users with the permission. */
 export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
@@ -28,8 +28,9 @@ export function RequirePermission({ permission, children }: { permission: Permis
 }
 
 /**
- * A link-styled action that needs a permission. Allowed: the link. Not allowed:
- * a greyed-out button with the reason shown under it (and read by screen readers).
+ * A link-styled action that needs a permission. Not allowed → not shown at all
+ * (decided 2026-11-29: no greyed-out buttons, no "no permission" hints). The
+ * server refuses the action anyway.
  */
 export function GuardedLink({
   permission,
@@ -43,23 +44,10 @@ export function GuardedLink({
   children: ReactNode;
 }) {
   const allowed = useCan(permission);
-  const hint = useDeniedHint();
-  if (allowed) {
-    return (
-      <Link to={to} className={className}>
-        {children}
-      </Link>
-    );
-  }
+  if (!allowed) return null;
   return (
-    <span className="inline-flex flex-col items-start gap-1">
-      <button type="button" disabled className={className}>
-        {children}
-        <span className="sr-only"> – {hint}</span>
-      </button>
-      <span aria-hidden="true" className="text-xs text-navy-600">
-        {hint}
-      </span>
-    </span>
+    <Link to={to} className={className}>
+      {children}
+    </Link>
   );
 }

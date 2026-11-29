@@ -87,10 +87,13 @@ test('without chairs the print screen explains how to choose them', async ({ pag
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
 });
 
-test('management cannot print labels (button greyed out, page refused)', async ({ page }) => {
+test('management cannot print labels (no button, page refused)', async ({ page }) => {
   await loginViaApi(page, BOARD);
   await openChair(page, 'WC-000008');
-  await expect(page.getByRole('button', { name: /הדפסת מדבקה/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /הדפסת מדבקה/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /הדפסת מדבקה/ })).toHaveCount(0);
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
   await page.goto('/labels?chairs=x');
   await expect(page.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
 });

@@ -17,7 +17,7 @@ import { Link, useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { usePatients, useSavePatient } from '../../api/patients.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { Field, type FieldControlProps } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { useIsPhone } from '../../lib/device.ts';
@@ -272,7 +272,6 @@ export function PatientsPage() {
   // Printing name labels is for computers (a phone has no selection or print buttons).
   const phone = useIsPhone();
   const canPrint = useCan('labels.print') && !phone;
-  const deniedHint = useDeniedHint();
   const catalogs = useCatalogs();
   const navigate = useNavigate();
   const [filters, setFilters] = useState<PatientQuery>({ status: 'active' });
@@ -301,18 +300,12 @@ export function PatientsPage() {
         title="מטופלים"
         description="רשומות מינימליות: שם ומחלקה. בלי מידע רפואי."
         actions={
-          <span className="inline-flex flex-col items-start gap-1">
-            <button type="button" className={buttonClass('primary')} disabled={!canEdit} onClick={() => setEditing('new')}>
+          canEdit ? (
+            <button type="button" className={buttonClass('primary')} onClick={() => setEditing('new')}>
               <Plus aria-hidden="true" className="size-5" />
               הוספת מטופל/ת
-              {canEdit ? null : <span className="sr-only"> – {deniedHint}</span>}
             </button>
-            {canEdit ? null : (
-              <span aria-hidden="true" className="text-xs text-navy-600">
-                {deniedHint}
-              </span>
-            )}
-          </span>
+          ) : null
         }
       />
 

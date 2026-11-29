@@ -171,7 +171,8 @@ export function ChairPicker({
         </div>
       </div>
       {top}
-      {chairs.isPending ? (
+      {/* Never offer a list from memory: wait for a fresh one when the picker opens (a chair may have just been taken). */}
+      {chairs.isPending || !chairs.isFetchedAfterMount ? (
         <LoadingState label="טוען כיסאות פנויים…" />
       ) : chairs.isError ? (
         <ErrorState onRetry={() => void chairs.refetch()} />
@@ -237,7 +238,7 @@ export function PatientPicker({ selected, onSelect }: { selected: PickedPatient 
         </div>
       </div>
       <p className="text-sm text-navy-600">מוצגים מטופלים שנמצאים במוסד ואין להם כיסא. להחלפת כיסא – מדף המטופל/ת.</p>
-      {patients.isPending ? (
+      {patients.isPending || !patients.isFetchedAfterMount ? (
         <LoadingState label="טוען מטופלים…" />
       ) : patients.isError ? (
         <ErrorState onRetry={() => void patients.refetch()} />

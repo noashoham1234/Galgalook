@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/http.ts';
 import { useAddPlace, usePlaces, useUpdatePlace } from '../../api/patients.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
@@ -166,7 +166,6 @@ const patientsLabel = (n: number) => (n === 1 ? 'מטופל/ת אחד/ת' : `${n
 export function LocationsPage() {
   const places = usePlaces();
   const canEdit = useCan('catalogs.edit');
-  const deniedHint = useDeniedHint();
   const update = useUpdatePlace();
   const toast = useToast();
   const [editing, setEditing] = useState<Editing>(null);
@@ -215,7 +214,6 @@ export function LocationsPage() {
         title="מחלקות ומיקומים"
         description="כל מחלקה היא גם מיקום. כיסא משויך נמצא במחלקה של המטופל/ת; כיסא לא משויך נמצא במחסן."
       />
-      {!canEdit ? <p className="mb-4 text-navy-600">{deniedHint}</p> : null}
       {places.isPending ? (
         <LoadingState />
       ) : places.isError ? (

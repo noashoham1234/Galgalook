@@ -60,7 +60,7 @@ These three roles **replace** the earlier draft list (Administrator, Physiothera
 | Log out of all my own devices ("יציאה מכל המכשירים") | ✅ | ✅ | ✅ |
 
 Rules:
-- **Permissions are enforced on the server** for every endpoint, not only in the UI. In the UI, an action the user is not allowed to perform is either hidden or shown disabled (grey) with a short Hebrew explanation.
+- **Permissions are enforced on the server** for every endpoint, not only in the UI. In the UI, an action the user is not allowed to perform is **simply not shown** (decided 2026-11-29): no greyed-out button and no explanation such as "פעולה זו מותרת רק למנהל/ת פיזיותרפיה" or "להנהלה הרשאת צפייה בלבד" – on every screen and for every role (e.g. a physiotherapist sees no "הוספת ציוד", "הוצאה משימוש" or "החלפת קוד QR"; management sees no "עריכה", "הוספת כיסא", "שיוך", "החזרה" or "הוספת מטופל"; on the assignment board management sees the board without dragging and without an explanation). A page reached by a direct link still says "אין הרשאה". An action that is allowed but not possible right now (e.g. retiring an assigned chair, assigning a chair in repair) may still be greyed out with its reason.
 - **Every change to users and permissions is written to the audit log**: who made the change, which user was affected, what changed (before/after), and when. Other data changes are audited as well (who changed what and when).
 - Repairs are done physically by the physiotherapists, so they update the repair status themselves. **There is no separate technician or storekeeper role.**
 - **Bootstrap:** the first user in the system is a physio manager (created by a one-time setup step or seed, never with a hard-coded password in Git). That user adds all other users.
@@ -171,10 +171,13 @@ Layout follows the institution's existing sample (decided 2026-11-25):
   - dragging an available chair onto a patient = assign (confirmation dialog);
   - dragging an assigned chair from one patient onto another = moving the chair: the confirmation explains that the first patient will be left without a chair and the second gets it; if the second already has a chair, it is a replacement, with the choice of what happens to their old chair (storage room + fine / needs repair);
   - dragging an assigned chair onto the "מחסנים" area = return (the normal return dialog);
-  - nothing is saved without confirmation; name-label reminders as above.
+  - nothing is saved without confirmation; name-label reminders as above;
+  - management sees the board without dragging and without an explanation.
 - **Phone, simple selection**: assign from the chair page ("שיוך למטופל/ת", also after scanning its QR), from the patient page or the patients list ("שיוך כיסא", the chair picker has "סריקת כיסא"). Assign buttons use the wheelchair icon.
 - **Patient page**: the current chair (model · size, status, link), the chair history with notes, and the actions (assign / return / replace / chair request / name label on computers). Clicking a name in the patients list opens it; it works on phones too.
 - **Chair page on a phone** (2026-11-29) shows only the chair title and status, model and size (and accessories when there are any), the location, and the actions: "החזרה למחסן" and "החלפת כיסא למטופל/ת" for an assigned chair, "שיוך למטופל/ת" for an available one (and the repair actions from 4b). Edit, retire, QR code, history and the other details are on the computer only.
+- **Name-label reminders as messages** (2026-11-29): after assign / replace / return the dialog closes and ONE temporary message (toast) shows what was done together with the label reminder (attach / move / remove); it disappears by itself after 8 seconds and can be closed earlier. On computers it contains the small "המדבקה אבדה? הדפסת מדבקה חדשה" link, and for a patient's first chair a "הדפסת מדבקת שם" button (instead of a window).
+- **Scroll bars** (2026-11-29): the scroll bar of a dialog (and of the side menu and the bell list) is on the RIGHT, like the page's.
 - **Dialogs** (2026-11-29): the title and the buttons are always visible (buttons fixed at the bottom of the window); only the middle part scrolls, with a single scroll bar; a window is never taller than the screen. Choices such as the 3 storage rooms sit side by side on a computer without wrapping, and one under the other at full width on a phone. Chair codes never break across lines.
 - Chair matching: optional patient requirement profile (seat width/depth, footrest/armrest requirements, accessories) entered/approved by qualified staff; show candidate chairs as decision support, not automatic clinical recommendations.
 

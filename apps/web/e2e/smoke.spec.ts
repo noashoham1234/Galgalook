@@ -177,6 +177,7 @@ test('retire is for the physio manager only, and never for an assigned chair', a
   await page.getByRole('link', { name: /WC-000001 – / }).filter({ visible: true }).first().click();
   const retire = page.getByRole('button', { name: /הוצאה משימוש/ });
   await expect(retire).toBeDisabled();
+  // A reason that is not a permission (the chair is assigned) is still explained.
   await expect(page.getByText('אי אפשר להוציא משימוש כיסא שמשויך למטופל/ת. יש להחזיר אותו קודם למחסן.', { exact: true })).toBeVisible();
 });
 

@@ -82,7 +82,7 @@ export function Modal({
   const panelClass =
     placement === 'side'
       ? // The side menu: from the right (RTL start), navy for its full height, scrolls inside.
-        'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col overflow-y-auto overscroll-contain bg-navy-900 shadow-xl'
+        'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-navy-900 shadow-xl'
       : // Never taller than the screen. The title and the ModalFooter buttons stay in view;
         // only the ModalBody in between scrolls (one scroll bar).
         `relative flex max-h-[calc(100dvh-2rem)] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-md'} flex-col rounded-xl bg-white shadow-xl`;
@@ -90,12 +90,21 @@ export function Modal({
   return createPortal(
     <div className={`fixed inset-0 z-50 ${placement === 'center' ? 'flex items-center justify-center p-4' : ''}`}>
       <div aria-hidden="true" className="fixed inset-0 bg-navy-950/50" onClick={onClose} />
-      <div ref={panelRef} role={role} aria-modal="true" aria-labelledby={titleId} className={panelClass}>
+      <div
+        ref={panelRef}
+        role={role}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={panelClass}
+      >
         <h2 id={titleId} className={placement === 'side' ? 'sr-only' : 'shrink-0 px-6 pt-6 pb-2 text-xl font-bold text-navy-950'}>
           {title}
         </h2>
         {placement === 'side' ? (
-          children
+          // The side menu scrolls inside (scroll bar on the right, like the page's).
+          <ScrollArea className="min-h-0 flex-1" innerClassName="flex min-h-full flex-col">
+            {children}
+          </ScrollArea>
         ) : (
           // A dialog without ModalBody still scrolls here as a whole (never cut off).
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pb-6">{children}</div>
@@ -106,9 +115,28 @@ export function Modal({
   );
 }
 
-/** The part of a dialog that scrolls when it does not fit (lists, long forms). */
+/**
+ * A scrolling box whose scroll bar is on the RIGHT, like the page's (decided
+ * 2026-11-29). In a right-to-left page the browser draws an inner scroll bar on
+ * the left, so the box itself is left-to-right and its content right-to-left again.
+ */
+export function ScrollArea({ children, className = '', innerClassName = '' }: { children: ReactNode; className?: string; innerClassName?: string }) {
+  return (
+    <div dir="ltr" className={`overflow-y-auto overscroll-contain ${className}`}>
+      <div dir="rtl" className={innerClassName}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The part of a dialog that scrolls when it does not fit (lists, long forms); scroll bar on the right. */
 export function ModalBody({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`-mx-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-1 ${className}`}>{children}</div>;
+  return (
+    <ScrollArea className="-mx-6 min-h-0 flex-1 px-6 py-1" innerClassName={className}>
+      {children}
+    </ScrollArea>
+  );
 }
 
 /** The dialog buttons: always visible at the bottom of the window. */

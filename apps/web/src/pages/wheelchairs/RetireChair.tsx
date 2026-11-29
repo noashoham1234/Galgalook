@@ -3,7 +3,7 @@ import { Archive } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ApiError } from '../../api/http.ts';
 import { useRetireWheelchair } from '../../api/hooks.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, inputClass } from '../../components/ui.ts';
@@ -11,14 +11,13 @@ import { formatDate } from '../../lib/format.ts';
 
 /**
  * "הוצאה משימוש" – physio manager only, for a chair that is not assigned.
- * Otherwise the button is greyed out with the reason. Never deletes the chair.
+ * Not shown at all to other roles; for an assigned chair it is greyed out with the reason. Never deletes the chair.
  */
 export function RetireChairButton({ chair, assigned }: { chair: Wheelchair; assigned: boolean }) {
   const allowed = useCan('chairs.retire');
-  const deniedHint = useDeniedHint();
   const [open, setOpen] = useState(false);
-  if (chair.lifecycle === 'retired') return null;
-  const blocked = !allowed ? deniedHint : assigned ? RETIRE_ASSIGNED_MESSAGE : null;
+  if (!allowed || chair.lifecycle === 'retired') return null;
+  const blocked = assigned ? RETIRE_ASSIGNED_MESSAGE : null;
 
   return (
     <span className="inline-flex flex-col items-start gap-1">

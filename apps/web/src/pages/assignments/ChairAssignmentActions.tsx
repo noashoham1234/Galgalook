@@ -1,7 +1,7 @@
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type WheelchairDetail } from '@galgalook/shared';
 import { ArrowLeftRight, PackageOpen, Accessibility } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { buttonClass } from '../../components/ui.ts';
 import { AssignDialog, ReplaceDialog, ReturnDialog } from './AssignmentDialogs.tsx';
 
@@ -37,17 +37,15 @@ export function ActionButton({
 
 /**
  * The chair page: "שיוך למטופל/ת" for an unassigned chair, "החזרה למחסן" and
- * "החלפת כיסא" for an assigned one. Management sees the buttons greyed out.
+ * "החלפת כיסא" for an assigned one. Roles without assignments.manage see no buttons at all.
  */
 export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail }) {
   const allowed = useCan('assignments.manage');
-  const deniedHint = useDeniedHint();
   // The dialog keeps what it was opened with: after saving, the page refreshes
   // (the chair is then assigned / back in storage) while the dialog still shows its last step.
   const [open, setOpen] = useState<ReactNode>(null);
   const { wheelchair: w, currentAssignment: a } = detail;
   const close = () => setOpen(null);
-  const denied = allowed ? null : deniedHint;
 
   let buttons: ReactNode = null;
   if (w.lifecycle !== 'retired' && !a) {
@@ -63,7 +61,7 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
         variant="primary"
         icon={<Accessibility aria-hidden="true" className="size-5" />}
         label="שיוך למטופל/ת"
-        blocked={denied ?? (w.condition === 'in_repair' ? ASSIGNMENT_MESSAGES.chairInRepair : null)}
+        blocked={w.condition === 'in_repair' ? ASSIGNMENT_MESSAGES.chairInRepair : null}
         onClick={() => setOpen(<AssignDialog chair={chair} onClose={close} />)}
       />
     );
@@ -75,13 +73,13 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
         <ActionButton
           icon={<PackageOpen aria-hidden="true" className="size-5" />}
           label="החזרה למחסן"
-          blocked={denied}
+          blocked={null}
           onClick={() => setOpen(<ReturnDialog chair={chair} patientDisplayName={a.patientDisplayName} onClose={close} />)}
         />
         <ActionButton
           icon={<ArrowLeftRight aria-hidden="true" className="size-5" />}
           label="החלפת כיסא למטופל/ת"
-          blocked={denied ?? (a.patientLeft ? ASSIGNMENT_MESSAGES.patientLeft : null)}
+          blocked={a.patientLeft ? ASSIGNMENT_MESSAGES.patientLeft : null}
           onClick={() => setOpen(<ReplaceDialog patient={patient} oldChair={chair} onClose={close} />)}
         />
       </>
@@ -90,7 +88,7 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
   // The dialog always sits in the same place, so it is not restarted when the buttons change.
   return (
     <>
-      <div className="flex flex-wrap gap-2">{buttons}</div>
+      {allowed && buttons ? <div className="flex flex-wrap gap-2">{buttons}</div> : null}
       {open}
     </>
   );

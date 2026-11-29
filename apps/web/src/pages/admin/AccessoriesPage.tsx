@@ -3,7 +3,7 @@ import { Pencil, Plus, Power } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/http.ts';
 import { useAccessories, useAddAccessory, useUpdateAccessory } from '../../api/institution.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
@@ -75,7 +75,6 @@ const chairsLabel = (n: number) => (n === 0 ? 'אין כיסאות עם הציו
 export function AccessoriesPage() {
   const list = useAccessories();
   const canManage = useCan('accessories.manage');
-  const deniedHint = useDeniedHint();
   const update = useUpdateAccessory();
   const toast = useToast();
   const [editing, setEditing] = useState<AccessoryRow | 'new' | null>(null);
@@ -95,18 +94,12 @@ export function AccessoriesPage() {
         title="ציוד נלווה"
         description="רשימת הציוד שאפשר לבחור לכיסא. הציוד של הכיסא מודפס על מדבקת השם של המטופל/ת."
         actions={
-          <span className="inline-flex flex-col items-start gap-1">
-            <button type="button" className={buttonClass('primary')} disabled={!canManage} onClick={() => setEditing('new')}>
+          canManage ? (
+            <button type="button" className={buttonClass('primary')} onClick={() => setEditing('new')}>
               <Plus aria-hidden="true" className="size-5" />
               הוספת ציוד
-              {canManage ? null : <span className="sr-only"> – {deniedHint}</span>}
             </button>
-            {canManage ? null : (
-              <span aria-hidden="true" className="text-xs text-navy-600">
-                {deniedHint}
-              </span>
-            )}
-          </span>
+          ) : null
         }
       />
       <section className={cardClass} aria-label="רשימת הציוד הנלווה">

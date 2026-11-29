@@ -2,8 +2,17 @@ import { createContext, useContext } from 'react';
 
 export type ToastKind = 'success' | 'error' | 'info';
 
+export interface ToastOptions {
+  /** A second line in the same message (e.g. the name-label reminder after "הכיסא שויך"). */
+  details?: string;
+  /** One action inside the message: a small link ("המדבקה אבדה?") or a button ("הדפסת מדבקת שם"). */
+  action?: { label: string; onClick: () => void; variant?: 'link' | 'button' };
+  /** How long a success / info message stays (default 5 s). Errors stay until closed. */
+  durationMs?: number;
+}
+
 export interface ToastApi {
-  show: (message: string, kind?: ToastKind) => void;
+  show: (message: string, kind?: ToastKind, options?: ToastOptions) => void;
 }
 
 export const ToastContext = createContext<ToastApi | null>(null);

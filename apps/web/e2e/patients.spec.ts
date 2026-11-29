@@ -117,14 +117,19 @@ test('places as cards: floor, patients, chairs per model; adding a storage room 
   await expect(card).toHaveAttribute('data-place-color', '#c2b8a3');
 });
 
-test('management: patients and places are view-only (greyed out with the reason)', async ({ page }) => {
+test('management: patients and places are view-only (actions not shown at all)', async ({ page }) => {
   await loginViaApi(page, BOARD);
   await page.goto('/patients');
-  await expect(page.getByRole('button', { name: /הוספת מטופל\/ת/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /עריכת/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'מטופלים' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /הוספת מטופל\/ת/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /עריכת|שיוך כיסא/ })).toHaveCount(0);
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
   await page.goto('/locations');
+  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות ומיקומים' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'הוספת מחלקה' })).toHaveCount(0);
-  await expect(page.getByText('להנהלה הרשאת צפייה בלבד.')).toBeVisible();
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });
 
 test('phone: no dashboard – the first screen is the chair list, also when its address is opened', async ({ page }, testInfo) => {

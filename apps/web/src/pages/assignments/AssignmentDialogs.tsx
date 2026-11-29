@@ -7,12 +7,13 @@ import {
 } from '@galgalook/shared';
 import { ArrowRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { useAssignChair, useReplaceChair, useReturnChair } from '../../api/assignments.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass } from '../../components/ui.ts';
-import { ConditionChoice, DialogAlert, LabelReminder, LostLabelLink, NameLabelLink, NoteField, StorageChoice } from './AssignmentFields.tsx';
+import { ConditionChoice, DialogAlert, NoteField, StorageChoice } from './AssignmentFields.tsx';
 import { useCanOfferNameLabel } from './useCanOfferNameLabel.ts';
 import { ChairPicker, PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
 
@@ -24,46 +25,49 @@ function Summary({ children }: { children: ReactNode }) {
 
 type Flow = 'assign' | 'return' | 'replace';
 
+/** How long a message with a name-label reminder stays (decided 2026-11-29). */
+const LABEL_TOAST_MS = 8000;
+
 /**
- * The last screen of a flow – what to do with the name label, which belongs to
- * the PATIENT and moves with them (decided 2026-11-29):
- * - assign, first chair ever → offer to print a label (computers);
+ * After saving: ONE temporary message (closes by itself after 8 s, or with X) with
+ * what was done and what to do with the name label – which belongs to the PATIENT
+ * and moves with them (decided 2026-11-29):
+ * - assign, first chair ever → "הדפסת מדבקת שם" button (computers);
  * - assign, had a chair before → "להדביק את מדבקת השם…" (+ "המדבקה אבדה?" on computers);
  * - replace → "להעביר את מדבקת השם… מהכיסא A לכיסא B" (+ "המדבקה אבדה?");
  * - return → "יש להסיר את מדבקת השם…".
  */
-function Done({ flow, result, onClose }: { flow: Flow; result: AssignmentResult; onClose: () => void }) {
+function useDoneToast() {
+  const toast = useToast();
+  const navigate = useNavigate();
   const canPrint = useCanOfferNameLabel();
-  const name = result.patientDisplayName;
-  const lost = canPrint ? <LostLabelLink patientId={result.patientId} /> : null;
-  const offerNew = flow === 'assign' && result.firstChair && canPrint;
-  let body: ReactNode = null;
-  if (flow === 'return' && result.returned) body = <LabelReminder text={removeNameLabelReminder(name, result.returned.assetCode)} />;
-  else if (flow === 'replace' && result.returned && result.assetCode)
-    body = <LabelReminder text={moveNameLabelReminder(name, result.returned.assetCode, result.assetCode)}>{lost}</LabelReminder>;
-  else if (flow === 'assign' && !result.firstChair && result.assetCode) body = <LabelReminder text={attachNameLabelReminder(name, result.assetCode)}>{lost}</LabelReminder>;
-  else if (offerNew)
-    body = (
-      <p className="text-navy-800">
-        ל{name} עדיין אין מדבקת שם. להדפיס מדבקה ולהדביק על הכיסא <span className="ltr-nums">{result.assetCode}</span>?
-      </p>
-    );
-  return (
-    <>
-      <ModalBody className="space-y-4 pt-2">{body}</ModalBody>
-      <ModalFooter>
-        <button type="button" className={buttonClass(offerNew ? 'secondary' : 'primary')} onClick={onClose} data-autofocus>
-          {offerNew ? 'לא עכשיו' : 'הבנתי'}
-        </button>
-        {offerNew ? <NameLabelLink patientId={result.patientId} /> : null}
-      </ModalFooter>
-    </>
-  );
-}
-
-/** After "שיוך": is there anything left to show (a label reminder or the print offer)? */
-function assignNeedsDoneStep(result: AssignmentResult, canPrint: boolean): boolean {
-  return !result.firstChair || canPrint;
+  return (flow: Flow, r: AssignmentResult) => {
+    const name = r.patientDisplayName;
+    const printLabel = () => navigate(`/labels?patients=${r.patientId}`);
+    const lost = canPrint ? { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: printLabel, variant: 'link' as const } : undefined;
+    if (flow === 'assign') {
+      const message = `הכיסא ${r.assetCode} שויך ל${name}`;
+      if (!r.firstChair) toast.show(message, 'success', { details: attachNameLabelReminder(name, r.assetCode!), action: lost, durationMs: LABEL_TOAST_MS });
+      else if (canPrint)
+        toast.show(message, 'success', {
+          details: `ל${name} עדיין אין מדבקת שם.`,
+          action: { label: 'הדפסת מדבקת שם', onClick: printLabel, variant: 'button' },
+          durationMs: LABEL_TOAST_MS,
+        });
+      else toast.show(message, 'success');
+    } else if (flow === 'return' && r.returned) {
+      toast.show(`הכיסא ${r.returned.assetCode} הוחזר ל${r.returned.storageName}`, 'success', {
+        details: removeNameLabelReminder(name, r.returned.assetCode),
+        durationMs: LABEL_TOAST_MS,
+      });
+    } else if (flow === 'replace' && r.returned) {
+      toast.show(`הכיסא של ${name} הוחלף ל-${r.assetCode}`, 'success', {
+        details: moveNameLabelReminder(name, r.returned.assetCode, r.assetCode!),
+        action: lost,
+        durationMs: LABEL_TOAST_MS,
+      });
+    }
+  };
 }
 
 /**
@@ -72,16 +76,14 @@ function assignNeedsDoneStep(result: AssignmentResult, canPrint: boolean): boole
  */
 export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair; patient?: PickedPatient; onClose: () => void }) {
   const assign = useAssignChair();
-  const toast = useToast();
   const [pickedChair, setPickedChair] = useState<PickedChair | null>(chair ?? null);
   const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(patient ?? null);
   const [step, setStep] = useState<'pick' | 'confirm'>('pick');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<AssignmentResult | null>(null);
-  const canPrint = useCanOfferNameLabel();
+  const doneToast = useDoneToast();
 
-  const title = result ? 'הכיסא שויך' : chair ? `שיוך ${chair.assetCode} למטופל/ת` : `שיוך כיסא ל${patient?.displayName ?? ''}`;
+  const title = chair ? `שיוך ${chair.assetCode} למטופל/ת` : `שיוך כיסא ל${patient?.displayName ?? ''}`;
   const ready = pickedChair && pickedPatient;
 
   const submit = async () => {
@@ -89,9 +91,8 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
     setError(null);
     try {
       const done = await assign.mutateAsync({ wheelchairId: pickedChair.id, patientId: pickedPatient.id, note });
-      toast.show(`הכיסא ${done.assetCode} שויך ל${done.patientDisplayName}`, 'success');
-      if (assignNeedsDoneStep(done, canPrint)) setResult(done);
-      else onClose();
+      doneToast('assign', done);
+      onClose();
     } catch (e) {
       setError(errorText(e));
     }
@@ -99,9 +100,7 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
 
   return (
     <Modal open onClose={onClose} title={title} size="lg">
-      {result ? (
-        <Done flow="assign" result={result} onClose={onClose} />
-      ) : step === 'pick' ? (
+      {step === 'pick' ? (
         <>
           <ModalBody>
             {chair ? <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} /> : <ChairPicker selected={pickedChair} onSelect={setPickedChair} />}
@@ -174,28 +173,25 @@ export function ReturnDialog({
   onClose: () => void;
 }) {
   const returnChair = useReturnChair();
-  const toast = useToast();
+  const doneToast = useDoneToast();
   const { fields, values, showMissing } = useReturnFields();
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<AssignmentResult | null>(null);
 
   const submit = async () => {
     if (!values) return showMissing();
     setError(null);
     try {
       const done = await returnChair.mutateAsync({ wheelchairId: chair.id, input: values });
-      toast.show(`הכיסא ${chair.assetCode} הוחזר ל${done.returned?.storageName ?? 'מחסן'}`, 'success');
-      setResult(done);
+      doneToast('return', done);
+      onClose();
     } catch (e) {
       setError(errorText(e));
     }
   };
 
   return (
-    <Modal open onClose={onClose} title={result ? 'הכיסא הוחזר למחסן' : `החזרת ${chair.assetCode} למחסן`} size="lg">
-      {result ? (
-        <Done flow="return" result={result} onClose={onClose} />
-      ) : (
+    <Modal open onClose={onClose} title={`החזרת ${chair.assetCode} למחסן`} size="lg">
+      {(
         <>
           <ModalBody className="space-y-4">
             <p className="text-navy-800">
@@ -232,12 +228,11 @@ export function ReplaceDialog({
   onClose: () => void;
 }) {
   const replace = useReplaceChair();
-  const toast = useToast();
+  const doneToast = useDoneToast();
   const { fields, values, showMissing } = useReturnFields(`לאיזה מחסן הכיסא הקודם (${oldChair.assetCode}) חוזר?`);
   const [step, setStep] = useState<'pick' | 'old'>('pick');
   const [newChair, setNewChair] = useState<PickedChair | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<AssignmentResult | null>(null);
 
   const submit = async () => {
     if (!newChair) return;
@@ -245,18 +240,16 @@ export function ReplaceDialog({
     setError(null);
     try {
       const done = await replace.mutateAsync({ patientId: patient.id, input: { ...values, wheelchairId: newChair.id } });
-      toast.show(`הכיסא של ${patient.displayName} הוחלף ל-${done.assetCode}`, 'success');
-      setResult(done);
+      doneToast('replace', done);
+      onClose();
     } catch (e) {
       setError(errorText(e));
     }
   };
 
   return (
-    <Modal open onClose={onClose} title={result ? 'הכיסא הוחלף' : `החלפת כיסא ל${patient.displayName}`} size="lg">
-      {result ? (
-        <Done flow="replace" result={result} onClose={onClose} />
-      ) : step === 'pick' ? (
+    <Modal open onClose={onClose} title={`החלפת כיסא ל${patient.displayName}`} size="lg">
+      {step === 'pick' ? (
         <>
           <ModalBody className="space-y-3">
             <p className="text-navy-800">

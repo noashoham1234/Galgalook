@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import type { WheelchairListItem } from '../../api/types.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -103,8 +103,6 @@ function SelectionBar({ selection }: { selection: Selection }) {
   const navigate = useNavigate();
   const count = selection.selected.size;
 
-  const canPrint = useCan('labels.print');
-  const deniedHint = useDeniedHint();
   // The print screen gets the selected chairs in its address.
   const printLabels = () => navigate(`/labels?chairs=${[...selection.selected].join(',')}`);
 
@@ -118,16 +116,10 @@ function SelectionBar({ selection }: { selection: Selection }) {
         <X aria-hidden="true" className="size-5" />
         ניקוי בחירה
       </button>
-      <button type="button" className={buttonClass('primary')} onClick={printLabels} disabled={!canPrint}>
+      <button type="button" className={buttonClass('primary')} onClick={printLabels}>
         <QrCode aria-hidden="true" className="size-5" />
         הדפסת מדבקות QR
-        {canPrint ? null : <span className="sr-only"> – {deniedHint}</span>}
       </button>
-      {canPrint ? null : (
-        <p aria-hidden="true" className="w-full text-end text-xs text-navy-600">
-          {deniedHint}
-        </p>
-      )}
     </div>
   );
 }
@@ -197,7 +189,8 @@ export function WheelchairListPage() {
   const advancedId = useId();
   const selection = useSelection();
   // Selecting chairs is for printing QR labels – a computer-only screen.
-  const selectable = !useIsPhone();
+  const phone = useIsPhone();
+  const selectable = useCan('labels.print') && !phone;
 
   const catalogs = useCatalogs();
   const list = useWheelchairList(query);

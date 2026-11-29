@@ -1,9 +1,9 @@
-import { CodeText } from './CodeText.tsx';
-import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Info, Printer, X, XCircle } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { ToastContext, type ToastKind } from './toast-context.ts';
+import { CodeText } from './CodeText.tsx';
+import { ToastContext, type ToastKind, type ToastOptions } from './toast-context.ts';
 
-interface ToastItem {
+interface ToastItem extends ToastOptions {
   id: number;
   message: string;
   kind: ToastKind;
@@ -25,11 +25,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
 
   const show = useCallback(
-    (message: string, kind: ToastKind = 'success') => {
+    (message: string, kind: ToastKind = 'success', options: ToastOptions = {}) => {
       const id = nextId++;
-      setToasts((list) => [...list, { id, message, kind }]);
-      // Information and success disappear after 5 seconds; an error stays until it is closed.
-      if (kind !== 'error') window.setTimeout(() => dismiss(id), 5000);
+      setToasts((list) => [...list, { id, message, kind, ...options }]);
+      // Information and success disappear by themselves (5 s, or longer when asked); an error stays until it is closed.
+      if (kind !== 'error') window.setTimeout(() => dismiss(id), options.durationMs ?? 5000);
     },
     [dismiss],
   );
@@ -50,18 +50,38 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border px-4 py-3 shadow-lg ${kindStyles[t.kind]}`}
+              data-toast
+              className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border px-4 py-3 shadow-lg ${kindStyles[t.kind]}`}
             >
-              <Icon aria-hidden="true" className="size-5 shrink-0" />
-              <p className="flex-1">
-                <CodeText text={t.message} />
-              </p>
-              <button
-                type="button"
-                onClick={() => dismiss(t.id)}
-                className="rounded p-1 hover:bg-black/5"
-                aria-label="סגירת הודעה"
-              >
+              <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className={t.details ? 'font-semibold' : undefined}>
+                  <CodeText text={t.message} />
+                </p>
+                {t.details ? (
+                  <p>
+                    <CodeText text={t.details} />
+                  </p>
+                ) : null}
+                {t.action ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismiss(t.id);
+                      t.action!.onClick();
+                    }}
+                    className={
+                      t.action.variant === 'button'
+                        ? 'mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-3 font-medium text-white hover:bg-navy-800'
+                        : 'inline-flex min-h-10 items-center gap-1.5 text-sm font-medium underline underline-offset-2'
+                    }
+                  >
+                    <Printer aria-hidden="true" className="size-4" />
+                    {t.action.label}
+                  </button>
+                ) : null}
+              </div>
+              <button type="button" onClick={() => dismiss(t.id)} className="rounded p-1 hover:bg-black/5" aria-label="סגירת הודעה">
                 <X aria-hidden="true" className="size-4" />
               </button>
             </div>

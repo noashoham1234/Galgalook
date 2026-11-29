@@ -36,13 +36,6 @@ export function can(role: UserRole | null | undefined, permission: Permission): 
   return !!role && (PERMISSIONS[permission] as readonly UserRole[]).includes(role);
 }
 
-/** Short Hebrew explanations for a disabled action (shown next to / on the control). */
-export const PERMISSION_DENIED_HINTS: Record<UserRole, string> = {
-  physiotherapist: 'פעולה זו מותרת רק למנהל/ת פיזיותרפיה.',
-  physio_manager: 'אין לך הרשאה לפעולה זו.',
-  management: 'להנהלה הרשאת צפייה בלבד.',
-};
-
 export const FORBIDDEN_MESSAGE = 'אין לך הרשאה לבצע את הפעולה הזו.';
 
 // ---------- User management ----------

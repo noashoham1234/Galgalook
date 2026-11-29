@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, loginViaApi } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
 /**
  * A screenshot tour of the Phase 4 screens and dialogs, on the computer AND the
@@ -54,11 +54,8 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await open(page).getByRole('button', { name: 'המשך' }).click();
   await shot('assign-confirm');
   await open(page).getByRole('button', { name: 'שיוך', exact: true }).click();
-  if (project === 'desktop') {
-    await expect(page.getByRole('dialog', { name: 'הכיסא שויך' })).toBeVisible();
-    await shot('assign-done-first-chair');
-    await page.getByRole('button', { name: 'לא עכשיו' }).click();
-  }
+  await expect(page.getByTestId('toasts').locator('[data-toast]')).toHaveCount(1);
+  await shot('assign-done-first-chair-toast');
   await shot('patient-page-with-chair', true);
 
   // Replace (pick, old chair, done) and return (fields, error, done).
@@ -69,9 +66,8 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await open(page).getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
   await open(page).getByRole('radio', { name: 'הכיסא תקין' }).check();
   await open(page).getByRole('button', { name: 'החלפה' }).click();
-  await expect(page.getByRole('dialog', { name: 'הכיסא הוחלף' })).toBeVisible();
-  await shot('replace-done');
-  await page.getByRole('button', { name: 'הבנתי' }).click();
+  await expect(page.getByTestId('toasts')).toContainText('להעביר את מדבקת השם');
+  await shot('replace-done-toast');
   await page.getByRole('button', { name: 'החזרה למחסן' }).click();
   await open(page).getByRole('button', { name: 'החזרה', exact: true }).click();
   await shot('return-missing-fields');
@@ -79,9 +75,8 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await open(page).getByRole('radio', { name: 'צריך תיקון' }).check();
   await shot('return-filled');
   await open(page).getByRole('button', { name: 'החזרה', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'הכיסא הוחזר למחסן' })).toBeVisible();
-  await shot('return-done');
-  await page.getByRole('button', { name: 'הבנתי' }).click();
+  await expect(page.getByTestId('toasts')).toContainText('יש להסיר את מדבקת השם');
+  await shot('return-done-toast');
   await shot('patient-page-history', true);
 
   // Chair page (assigned + free), places.
@@ -109,3 +104,51 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
   await shot('storage-page', true);
 });
+
+/**
+ * Every role on the main screens: forbidden actions are simply not shown – no
+ * greyed-out permission buttons and no "no permission" hints (decided 2026-11-29).
+ * Screenshots per role, and an automatic check of the hint texts on every screen.
+ */
+for (const [role, user] of [
+  ['physio', PHYSIO],
+  ['manager', ADMIN],
+  ['board', BOARD],
+] as const) {
+  test(`no permission hints – ${role}`, async ({ page }, testInfo) => {
+    const project = testInfo.project.name;
+    if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 900 });
+    await loginViaApi(page, user);
+    const screens: Array<[string, string]> = [
+      ['chairs', '/wheelchairs'],
+      ['patients', '/patients'],
+      ['locations', '/locations'],
+      ['accessories', '/admin/accessories'],
+      ['dashboard', '/'],
+    ];
+    let n = 0;
+    const check = async (name: string) => {
+      await page.waitForTimeout(400);
+      await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/), `${role} ${name}`).toHaveCount(0);
+      await page.screenshot({ path: `${dir}/roles-${project}-${role}-${String(++n).padStart(2, '0')}-${name}.png`, fullPage: true });
+    };
+    for (const [name, path] of screens) {
+      await page.goto(path);
+      await page.locator('h1').first().waitFor();
+      await check(name);
+    }
+    // A chair page (assigned and free) and a patient page.
+    await page.goto('/wheelchairs?q=WC-000001');
+    await page.getByRole('link', { name: /WC-000001/ }).first().click();
+    await check('chair-assigned');
+    await page.goto('/wheelchairs?q=WC-000003');
+    await page.getByRole('link', { name: /WC-000003/ }).first().click();
+    await check('chair-free');
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'הדגמה מטופל/ת 02', exact: true }).click();
+    await check('patient');
+    await page.goto('/locations');
+    await page.getByRole('link', { name: 'אודם', exact: true }).click();
+    await check('department');
+  });
+}

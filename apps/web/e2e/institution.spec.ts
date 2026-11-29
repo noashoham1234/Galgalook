@@ -94,7 +94,8 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   await loginViaApi(physioPage, PHYSIO);
   await physioPage.goto('/admin/accessories');
   await expect(physioPage.getByText('כרית ויסקואלסטית')).toBeVisible();
-  await expect(physioPage.getByRole('button', { name: /הוספת ציוד/ })).toBeDisabled();
+  // Not allowed → not shown at all.
+  await expect(physioPage.getByRole('button', { name: /הוספת ציוד/ })).toHaveCount(0);
   await expect(physioPage.getByRole('button', { name: /פעולות עבור/ })).toHaveCount(0);
   // Institution settings are for the physio manager only (and on a computer).
   await expect(physioPage.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);

@@ -102,8 +102,11 @@ export function NotificationBell() {
           role="region"
           aria-label="התראות"
           // Phones: the full width under the top bar; computers: a box under the bell.
+          // dir="ltr" + an RTL inner box: the scroll bar is on the right, like the page's.
+          dir="ltr"
           className="fixed inset-x-2 top-[calc(4.25rem+env(safe-area-inset-top))] z-50 max-h-[75dvh] overflow-y-auto rounded-xl border border-navy-100 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-2 sm:w-96"
         >
+          <div dir="rtl">
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="font-bold text-navy-950">התראות</p>
             {unread > 0 ? (
@@ -135,6 +138,7 @@ export function NotificationBell() {
               ))}
             </ul>
           )}
+          </div>
         </div>
       ) : null}
       <ConfirmDialog

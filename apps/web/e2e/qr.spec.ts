@@ -72,8 +72,11 @@ test('the chair page shows its QR code; a physiotherapist cannot replace it', as
   await openChair(page, 'WC-000010');
   const qr = page.getByRole('img', { name: 'קוד QR של הכיסא WC-000010' });
   await expect(qr).toHaveAttribute('data-qr-value', /^http:\/\/localhost:\d+\/c\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.getByRole('button', { name: /החלפת קוד QR/ })).toBeDisabled();
-  await expect(page.getByText('פעולה זו מותרת רק למנהל/ת פיזיותרפיה.').first()).toBeVisible();
+  // Only the physio manager may replace it: the button is not shown at all.
+  await expect(page.getByRole('button', { name: /החלפת קוד QR/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
+  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
+  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });
 
 test('the physio manager replaces a QR code; the old label stops working', async ({ page }, testInfo) => {

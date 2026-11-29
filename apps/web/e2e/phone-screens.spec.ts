@@ -42,7 +42,7 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'עוד' }).click();
   await shot(page, 'side-menu', false);
   const menu = page.getByRole('dialog', { name: 'תפריט' });
-  await menu.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await menu.locator('[dir="ltr"]').first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await shot(page, 'side-menu-bottom', false);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /תפריט החשבון/ }).click();

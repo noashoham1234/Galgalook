@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
-import { useCan, useDeniedHint } from '../../auth/useCan.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
@@ -40,7 +40,6 @@ export function PatientDetailPage() {
   const catalogs = useCatalogs();
   const canAssign = useCan('assignments.manage');
   const canEdit = useCan('patients.edit');
-  const deniedHint = useDeniedHint();
   const offerLabel = useCanOfferNameLabel();
   // The open dialog keeps what it was opened with (the page refreshes after saving while it shows its last step).
   const [open, setOpen] = useState<ReactNode>(null);
@@ -71,7 +70,6 @@ export function PatientDetailPage() {
   const chair = p.currentChair;
   const color = catalogs.data?.locations.find((l) => l.departmentId === p.departmentId)?.color;
   const picked = { id: p.id, displayName: p.displayName, departmentName: p.departmentName };
-  const denied = canAssign ? null : deniedHint;
 
   return (
     <>
@@ -125,28 +123,32 @@ export function PatientDetailPage() {
                     <StatusBadge status={chair.status} />
                   </span>
                 </Link>
+                {canAssign ? (
                 <div className="flex flex-wrap gap-2">
-                  <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={denied}
+                  <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={null}
                     onClick={() => setOpen(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />)}
                   />
                   <ActionButton
                     icon={<ArrowLeftRight aria-hidden="true" className="size-5" />}
                     label="החלפת כיסא"
-                    blocked={denied ?? (p.active ? null : ASSIGNMENT_MESSAGES.patientLeft)}
+                    blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
                     onClick={() => setOpen(<ReplaceDialog patient={picked} oldChair={chair} onClose={close} />)}
                   />
                 </div>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-3">
                 <p className="text-navy-700">אין למטופל/ת כיסא כרגע.</p>
-                <ActionButton
-                  variant="primary"
-                  icon={<Accessibility aria-hidden="true" className="size-5" />}
-                  label="שיוך כיסא"
-                  blocked={denied ?? (p.active ? null : ASSIGNMENT_MESSAGES.patientLeft)}
-                  onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
-                />
+                {canAssign ? (
+                  <ActionButton
+                    variant="primary"
+                    icon={<Accessibility aria-hidden="true" className="size-5" />}
+                    label="שיוך כיסא"
+                    blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
+                    onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
+                  />
+                ) : null}
               </div>
             )}
           </Section>
