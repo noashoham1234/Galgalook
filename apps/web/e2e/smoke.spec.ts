@@ -144,7 +144,7 @@ test('chair titles, size and location filters', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test('adding a chair requires model, size and storage room', async ({ page }) => {
+test('adding a chair requires model, size and storage room', async ({ page, isMobile }) => {
   await page.goto('/wheelchairs/new');
   await page.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText('יש לבחור דגם')).toBeVisible();
@@ -159,17 +159,19 @@ test('adding a chair requires model, size and storage room', async ({ page }) =>
   // Other tests add chairs in parallel, so the new chair's number is not fixed (43 or later).
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toContainText(/WC-0000(4[3-9]|[5-9]\d) – פנוי – מחסן מבואה/);
-  await expect(page.getByText('לא הוזן').first()).toBeVisible();
+  // "פרטים נוספים" and the history are on the computer chair page only.
+  if (!isMobile) await expect(page.getByText('לא הוזן').first()).toBeVisible();
   await expect(page.getByText(/כיסא חדש נוצר: WC-\d{6}/)).toBeVisible();
 
   // Saved in the database: still there after a refresh.
   const title = await heading.textContent();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
-  await expect(page.getByText('קליטה למלאי')).toBeVisible();
+  if (!isMobile) await expect(page.getByText('קליטה למלאי')).toBeVisible();
 });
 
-test('retire is for the physio manager only, and never for an assigned chair', async ({ page }) => {
+test('retire is for the physio manager only, and never for an assigned chair', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'retiring is on the computer chair page only');
   // Default login (beforeEach) is the physio manager; WC-000001 is assigned to a patient.
   await page.goto('/wheelchairs');
   await page.getByRole('link', { name: /WC-000001 – / }).filter({ visible: true }).first().click();

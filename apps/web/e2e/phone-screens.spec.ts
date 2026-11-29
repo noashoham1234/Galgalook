@@ -67,11 +67,9 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.goto('/wheelchairs?q=WC-000001');
   await page.getByRole('link', { name: /WC-000001/ }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000001');
+  // On a phone the chair page has no edit / QR / history (computer only); the edit address still works.
   await shot(page, 'chair-page');
-  await page.getByRole('button', { name: 'החלפת קוד QR' }).click();
-  await shot(page, 'chair-qr-rotate-confirm', false);
-  await page.getByRole('button', { name: 'ביטול' }).click();
-  await page.getByRole('link', { name: 'עריכה' }).click();
+  await page.goto(`${page.url()}/edit`);
   await shot(page, 'chair-edit');
   await page.goto('/wheelchairs/new');
   await shot(page, 'chair-new');

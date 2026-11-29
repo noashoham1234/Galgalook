@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { ApiError } from '../../api/http.ts';
 import { useRetireWheelchair } from '../../api/hooks.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -60,7 +60,7 @@ function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => vo
 
   return (
     <Modal open onClose={onClose} title={`הוצאה משימוש של ${chair.assetCode}`} role="alertdialog">
-      <div className="mt-3 space-y-4">
+      <ModalBody className="space-y-4 pt-1">
         <p className="text-navy-800">
           הכיסא לא יימחק: ההיסטוריה שלו נשמרת, אבל לא יהיה אפשר לשייך אותו יותר. הפעולה מיועדת לכיסא שאינו ראוי לשימוש.
         </p>
@@ -84,15 +84,15 @@ function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => vo
             </p>
           ) : null}
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
           <button type="button" className={buttonClass('danger')} disabled={retire.isPending} onClick={() => void submit()}>
             {retire.isPending ? 'מוציאים משימוש…' : 'הוצאה משימוש'}
           </button>
-        </div>
-      </div>
+        </ModalFooter>
     </Modal>
   );
 }

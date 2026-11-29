@@ -1,5 +1,5 @@
 import { ASSIGNMENT_MESSAGES } from '@galgalook/shared';
-import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { usePatient } from '../../api/assignments.ts';
@@ -142,7 +142,7 @@ export function PatientDetailPage() {
                 <p className="text-navy-700">אין למטופל/ת כיסא כרגע.</p>
                 <ActionButton
                   variant="primary"
-                  icon={<UserPlus aria-hidden="true" className="size-5" />}
+                  icon={<Accessibility aria-hidden="true" className="size-5" />}
                   label="שיוך כיסא"
                   blocked={denied ?? (p.active ? null : ASSIGNMENT_MESSAGES.patientLeft)}
                   onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}

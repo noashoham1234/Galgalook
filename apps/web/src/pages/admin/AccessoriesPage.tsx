@@ -6,7 +6,7 @@ import { useAccessories, useAddAccessory, useUpdateAccessory } from '../../api/i
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
@@ -37,7 +37,8 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
 
   return (
     <Modal open onClose={onClose} title={row ? `שינוי שם: ${row.name}` : 'הוספת ציוד נלווה'}>
-      <form onSubmit={(e) => void submit(e)} noValidate className="mt-4 space-y-4">
+      <form onSubmit={(e) => void submit(e)} noValidate className={modalFormClass}>
+        <ModalBody className="space-y-4 pt-2">
         <Field label="שם" required error={error ?? undefined}>
           {(p) => (
             <input
@@ -54,14 +55,15 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
           )}
         </Field>
         {row && row.chairs > 0 ? <p className="text-sm text-navy-600">השם החדש יופיע בכל {row.chairs} הכיסאות שיש להם את הציוד הזה.</p> : null}
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
           <button type="submit" className={buttonClass('primary')} disabled={pending}>
             {pending ? 'שומרים…' : 'שמירה'}
           </button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );

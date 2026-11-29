@@ -3,7 +3,7 @@ import { CameraOff, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api, type WheelchairDetail } from '../../api/index.ts';
 import { scanner, ScannerError, type ScannerErrorKind } from '../../adapters/scanner.ts';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { buttonClass } from '../../components/ui.ts';
 import { scannerErrorIsFinal, scannerErrorMessages } from '../scan/scannerMessages.ts';
 
@@ -60,7 +60,7 @@ export function ScanChairDialog({ onFound, onClose }: { onFound: (chair: Wheelch
 
   return (
     <Modal open onClose={onClose} title="סריקת כיסא">
-      <div className="mt-2 space-y-3">
+      <ModalBody className="space-y-3 pt-1">
         <div className={errorKind ? 'hidden' : 'relative mx-auto aspect-square w-full overflow-hidden rounded-xl bg-navy-950'}>
           <video
             ref={videoRef}
@@ -87,7 +87,8 @@ export function ScanChairDialog({ onFound, onClose }: { onFound: (chair: Wheelch
             {problem}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
+        </ModalBody>
+        <ModalFooter>
           {(errorKind && !scannerErrorIsFinal(errorKind)) || (problem && !errorKind) ? (
             <button type="button" className={buttonClass('secondary')} onClick={retry}>
               <RotateCcw aria-hidden="true" className="size-5" />
@@ -97,8 +98,7 @@ export function ScanChairDialog({ onFound, onClose }: { onFound: (chair: Wheelch
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             סגירה
           </button>
-        </div>
-      </div>
+        </ModalFooter>
     </Modal>
   );
 }

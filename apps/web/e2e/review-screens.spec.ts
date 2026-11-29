@@ -1,0 +1,111 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ADMIN, loginViaApi } from './fixtures.ts';
+
+/**
+ * A screenshot tour of the Phase 4 screens and dialogs, on the computer AND the
+ * phone, for a visual check (no text out of its box, no hidden buttons, one
+ * scroll bar). Runs only with SCREENSHOTS_DIR set, e.g.
+ *   $env:SCREENSHOTS_DIR = "C:\temp\shots"; npx playwright test -c apps/web/playwright.config.ts review-screens
+ */
+const dir = process.env.SCREENSHOTS_DIR;
+test.skip(!dir, 'only for the screenshot tour (SCREENSHOTS_DIR)');
+test.setTimeout(240_000);
+
+test('assignment screens and dialogs', async ({ page }, testInfo) => {
+  const project = testInfo.project.name;
+  let n = 0;
+  const shot = async (name: string, fullPage = false) => {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${dir}/${project}-${String(++n).padStart(2, '0')}-${name}.png`, fullPage });
+  };
+  const api = async <T>(method: 'get' | 'post', path: string, data?: object): Promise<T> => {
+    const login = await page.request.post('/api/v1/auth/login', {
+      headers: { 'x-galgalook-client': 'web' },
+      data: { fullName: ADMIN.fullName, password: ADMIN.password },
+    });
+    const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+    const res = await page.request[method](`/api/v1${path}`, { headers, data });
+    expect(res.status(), await res.text()).toBeLessThan(400);
+    return (await res.json()) as T;
+  };
+  if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 760 });
+
+  const catalogs = await api<{ departments: Array<{ id: string; name: string }> }>('get', '/catalogs');
+  const patient = await api<{ id: string }>('post', '/patients', {
+    firstName: `צילום ${project}`,
+    lastName: 'סקירה',
+    departmentId: catalogs.departments.find((d) => d.name === 'ספיר')!.id,
+    active: true,
+    allowDuplicateName: true,
+  });
+  await loginViaApi(page, ADMIN);
+  const open = (p: Page) => p.getByRole('dialog');
+  // The two projects run at the same time: each takes other chairs.
+  const pick = project === 'phone' ? 4 : 0;
+
+  // Patient page + assign dialog (pick, confirm, done).
+  await page.goto(`/patients/${patient.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('סקירה');
+  await shot('patient-page', true);
+  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  await expect(open(page).getByRole('radio').first()).toBeVisible();
+  await shot('assign-pick');
+  await open(page).getByRole('radio').nth(pick).click();
+  await open(page).getByRole('button', { name: 'המשך' }).click();
+  await shot('assign-confirm');
+  await open(page).getByRole('button', { name: 'שיוך', exact: true }).click();
+  if (project === 'desktop') {
+    await expect(page.getByRole('dialog', { name: 'הכיסא שויך' })).toBeVisible();
+    await shot('assign-done-first-chair');
+    await page.getByRole('button', { name: 'לא עכשיו' }).click();
+  }
+  await shot('patient-page-with-chair', true);
+
+  // Replace (pick, old chair, done) and return (fields, error, done).
+  await page.getByRole('button', { name: 'החלפת כיסא' }).click();
+  await open(page).getByRole('radio').nth(pick).click();
+  await open(page).getByRole('button', { name: 'המשך' }).click();
+  await shot('replace-old-chair');
+  await open(page).getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
+  await open(page).getByRole('radio', { name: 'הכיסא תקין' }).check();
+  await open(page).getByRole('button', { name: 'החלפה' }).click();
+  await expect(page.getByRole('dialog', { name: 'הכיסא הוחלף' })).toBeVisible();
+  await shot('replace-done');
+  await page.getByRole('button', { name: 'הבנתי' }).click();
+  await page.getByRole('button', { name: 'החזרה למחסן' }).click();
+  await open(page).getByRole('button', { name: 'החזרה', exact: true }).click();
+  await shot('return-missing-fields');
+  await open(page).getByRole('radio', { name: 'מחסן מבואה' }).check();
+  await open(page).getByRole('radio', { name: 'צריך תיקון' }).check();
+  await shot('return-filled');
+  await open(page).getByRole('button', { name: 'החזרה', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'הכיסא הוחזר למחסן' })).toBeVisible();
+  await shot('return-done');
+  await page.getByRole('button', { name: 'הבנתי' }).click();
+  await shot('patient-page-history', true);
+
+  // Chair page (assigned + free), places.
+  await page.goto('/wheelchairs?q=WC-000001');
+  await page.getByRole('link', { name: /WC-000001/ }).first().click();
+  await shot('chair-page-assigned', true);
+  await page.goto('/wheelchairs?q=WC-000003');
+  await page.getByRole('link', { name: /WC-000003/ }).first().click();
+  await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
+  await expect(open(page).getByRole('radio').first()).toBeVisible();
+  await shot('assign-from-chair-pick-patient');
+  await page.keyboard.press('Escape');
+  await page.goto('/locations');
+  await shot('locations', true);
+  await page.getByRole('link', { name: 'ספיר', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toBeVisible();
+  await shot('department-page', true);
+  if (project === 'desktop') {
+    await page.getByRole('button', { name: 'הצגה כטבלה' }).click();
+    await shot('department-page-table', true);
+    await page.getByRole('button', { name: 'הצגה כגרף' }).click();
+  }
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'מחסן פיזיותרפיה', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
+  await shot('storage-page', true);
+});

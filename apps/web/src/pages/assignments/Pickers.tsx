@@ -178,7 +178,7 @@ export function ChairPicker({
       ) : chairs.data.items.length === 0 ? (
         <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
       ) : (
-        <ul role="radiogroup" aria-label="כיסאות פנויים" className="max-h-80 space-y-1 overflow-y-auto overscroll-contain">
+        <ul role="radiogroup" aria-label="כיסאות פנויים" className="space-y-1">
           {chairs.data.items.map((c) => (
             <Option
               key={c.id}
@@ -189,7 +189,11 @@ export function ChairPicker({
               }
             >
               <span className="block font-semibold text-navy-950">
-                <span className="ltr-nums">{c.assetCode}</span> · {c.modelName} · <span className="ltr-nums">{c.seatSizeLabel}</span>
+                <span className="ltr-nums">{c.assetCode}</span>
+              </span>
+              {/* Model and size never split over two lines (no dangling "·" on a phone). */}
+              <span className="block text-navy-800">
+                <span className="whitespace-nowrap">{c.modelName}</span> · <span className="ltr-nums whitespace-nowrap">{c.seatSizeLabel}</span>
               </span>
               <span className="block text-sm text-navy-600">{c.location?.name}</span>
             </Option>
@@ -240,7 +244,7 @@ export function PatientPicker({ selected, onSelect }: { selected: PickedPatient 
       ) : withoutChair.length === 0 ? (
         <EmptyState title="לא נמצאו מטופלים בלי כיסא" description="נסו לשנות את החיפוש או את המחלקה." />
       ) : (
-        <ul role="radiogroup" aria-label="מטופלים בלי כיסא" className="max-h-80 space-y-1 overflow-y-auto overscroll-contain">
+        <ul role="radiogroup" aria-label="מטופלים בלי כיסא" className="space-y-1">
           {withoutChair.map((p) => (
             <Option
               key={p.id}

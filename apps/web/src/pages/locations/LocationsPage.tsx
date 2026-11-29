@@ -9,7 +9,7 @@ import { useAddPlace, usePlaces, useUpdatePlace } from '../../api/patients.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { PlaceColorPicker } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
@@ -56,7 +56,8 @@ function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Ed
 
   return (
     <Modal open onClose={onClose} title={editing.id ? `עריכת ${editing.name}` : KIND_WORDS[editing.kind].add}>
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <form onSubmit={onSubmit} noValidate className={modalFormClass}>
+        <ModalBody className="space-y-4 pt-2">
         <Field label={`שם ה${word}`} required error={errors.name?.message}>
           {(p) => <input {...p} {...register('name')} className={inputClass} autoComplete="off" data-autofocus />}
         </Field>
@@ -67,14 +68,15 @@ function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Ed
         {editing.kind === 'departments' && !editing.id ? (
           <p className="text-sm text-navy-600">כל מחלקה היא גם מיקום: כיסאות של מטופלי המחלקה יוצגו במיקום הזה.</p>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
           <button type="submit" className={buttonClass('primary')} disabled={isSubmitting}>
             {isSubmitting ? 'שומרים…' : 'שמירה'}
           </button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );
@@ -89,7 +91,7 @@ function ModelBreakdown({ locationId, byModel }: { locationId: string; byModel: 
         <li key={m.modelId}>
           <Link
             to={`/wheelchairs?location=${locationId}&model=${m.modelId}`}
-            className="flex min-h-10 items-center gap-2 py-1.5 text-navy-800 hover:text-teal-800"
+            className="relative z-10 flex min-h-10 items-center gap-2 py-1.5 text-navy-800 hover:text-teal-800"
           >
             <span className="flex-1">{m.modelName}</span>
             <span className="font-semibold tabular-nums">{m.chairs}</span>
@@ -111,7 +113,10 @@ function PlaceCard({
   locationId,
   byModel,
   actions,
+  href,
 }: {
+  /** The place page (the whole card opens it; the links and the menu inside keep working). */
+  href: string;
   name: string;
   floor: string | null;
   color: string;
@@ -123,14 +128,19 @@ function PlaceCard({
   actions: ReactNode;
 }) {
   return (
-    <li className={`${cardClass} flex flex-col overflow-hidden ${active ? '' : 'opacity-75'}`} data-place-color={color}>
+    <li className={`${cardClass} relative flex flex-col overflow-hidden hover:shadow-md ${active ? '' : 'opacity-75'}`} data-place-color={color}>
       {/* Colored top strip: the text color is chosen for contrast (white or dark). */}
       <div className="flex items-start gap-2 px-4 py-3" style={{ backgroundColor: color, color: placeTextColor(color) }}>
         <div className="min-w-0 flex-1">
-          <h3 className="text-xl font-bold">{name}</h3>
+          <h3 className="text-xl font-bold">
+            {/* Stretched link: covers the whole card. */}
+            <Link to={href} className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:rounded-xl focus-visible:after:ring-4 focus-visible:after:ring-teal-600">
+              {name}
+            </Link>
+          </h3>
           {floor ? <p>קומה {floor}</p> : null}
         </div>
-        {actions ? <div className="rounded-lg bg-white/90 text-navy-900">{actions}</div> : null}
+        {actions ? <div className="relative z-10 rounded-lg bg-white/90 text-navy-900">{actions}</div> : null}
       </div>
       {active ? null : (
         <span className="mx-4 mt-3 inline-block self-start rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-700 ring-1 ring-slate-200 ring-inset">
@@ -139,7 +149,7 @@ function PlaceCard({
       )}
       <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-4 text-navy-800">
         {facts ? <span>{facts}</span> : null}
-        <Link to={`/wheelchairs?location=${locationId}`} className="font-semibold underline underline-offset-2 hover:text-teal-700">
+        <Link to={`/wheelchairs?location=${locationId}`} className="relative z-10 font-semibold underline underline-offset-2 hover:text-teal-700">
           {chairs}
         </Link>
       </p>
@@ -218,6 +228,7 @@ export function LocationsPage() {
               {places.data.departments.map((d) => (
                 <PlaceCard
                   key={d.id}
+                  href={`/locations/department/${d.id}`}
                   name={d.name}
                   floor={d.floor}
                   color={d.color}
@@ -238,6 +249,7 @@ export function LocationsPage() {
               {places.data.storageRooms.map((s) => (
                 <PlaceCard
                   key={s.id}
+                  href={`/locations/storage/${s.id}`}
                   name={s.name}
                   floor={s.floor}
                   color={s.color}

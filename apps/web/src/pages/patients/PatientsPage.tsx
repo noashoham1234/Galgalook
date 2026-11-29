@@ -10,7 +10,7 @@ import {
   transliterateEnglishName,
   transliterateHebrewName,
 } from '@galgalook/shared';
-import { AlertTriangle, Pencil, Plus, Printer, Search, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Printer, Search, Accessibility, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -19,7 +19,7 @@ import { ApiError } from '../../api/http.ts';
 import { usePatients, useSavePatient } from '../../api/patients.ts';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { Field, type FieldControlProps } from '../../components/Field.tsx';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -169,7 +169,8 @@ export function PatientDialog({
 
   return (
     <Modal open onClose={onClose} title={patient ? `עריכת ${patient.displayName}` : 'הוספת מטופל/ת'}>
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <form onSubmit={onSubmit} noValidate className={modalFormClass}>
+        <ModalBody className="space-y-4 pt-2">
         {formError ? (
           <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
             {formError}
@@ -230,14 +231,15 @@ export function PatientDialog({
             </div>
           </div>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
           <button type="submit" className={buttonClass('primary')} disabled={isSubmitting || Boolean(sameNameWarning)}>
             {isSubmitting ? 'שומרים…' : 'שמירה'}
           </button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );
@@ -247,11 +249,12 @@ export function PatientDialog({
 export function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="להדפיס מדבקת שם חדשה?">
-      <div className="mt-3 space-y-4">
+      <ModalBody className="space-y-4 pt-1">
         <p className="text-navy-800">
           {patient.displayName} עבר/ה למחלקת {patient.departmentName}. מדבקת השם שעל הכיסא מציגה עדיין את המחלקה הקודמת.
         </p>
-        <div className="flex flex-wrap justify-end gap-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             לא עכשיו
           </button>
@@ -259,8 +262,7 @@ export function NewLabelOffer({ patient, onClose }: { patient: PatientListItem; 
             <Printer aria-hidden="true" className="size-5" />
             הדפסת מדבקת שם חדשה
           </Link>
-        </div>
-      </div>
+        </ModalFooter>
     </Modal>
   );
 }
@@ -439,7 +441,7 @@ export function PatientsPage() {
                     onClick={() => setAssigning(p)}
                     aria-label={`שיוך כיסא ל${p.displayName}`}
                   >
-                    <UserPlus aria-hidden="true" className="size-5" />
+                    <Accessibility aria-hidden="true" className="size-5" />
                     <span className="hidden sm:inline">שיוך כיסא</span>
                   </button>
                 ) : null}

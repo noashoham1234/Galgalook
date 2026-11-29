@@ -66,7 +66,8 @@ test('phone: without camera permission a Hebrew explanation, and the chair code 
   await expect(page.getByRole('link', { name: /WC-000005/ }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test('the chair page shows its QR code; a physiotherapist cannot replace it', async ({ page }) => {
+test('the chair page shows its QR code; a physiotherapist cannot replace it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'the QR section is on the computer chair page only');
   await loginViaApi(page, PHYSIO);
   await openChair(page, 'WC-000010');
   const qr = page.getByRole('img', { name: 'קוד QR של הכיסא WC-000010' });
@@ -76,8 +77,8 @@ test('the chair page shows its QR code; a physiotherapist cannot replace it', as
 });
 
 test('the physio manager replaces a QR code; the old label stops working', async ({ page }, testInfo) => {
-  // A different chair per browser project (the projects run in parallel).
-  const code = testInfo.project.name === 'phone' ? 'WC-000012' : 'WC-000011';
+  test.skip(testInfo.project.name === 'phone', 'the QR section is on the computer chair page only');
+  const code = 'WC-000011';
   await loginViaApi(page, ADMIN);
   await openChair(page, code);
   const qr = page.getByRole('img', { name: `קוד QR של הכיסא ${code}` });

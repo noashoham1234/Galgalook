@@ -3,10 +3,14 @@ import { CheckCircle2, Printer, Tag, Wrench } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
+import { CodeText } from '../../components/CodeText.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 
-/** Big radio "cards" – easy to tap on a phone, operable with the keyboard (arrow keys inside the group). */
+/**
+ * Big radio "cards" – easy to tap on a phone. One per row (full width) until the
+ * window is wide enough for all of them side by side; the text never wraps.
+ */
 function ChoiceGroup<T extends string>({
   legend,
   name,
@@ -14,7 +18,7 @@ function ChoiceGroup<T extends string>({
   onChange,
   options,
   error,
-  columns = 'sm:grid-cols-3',
+  columns,
 }: {
   legend: string;
   name: string;
@@ -22,7 +26,8 @@ function ChoiceGroup<T extends string>({
   onChange: (value: T) => void;
   options: Array<{ value: T; label: ReactNode; icon?: ReactNode }>;
   error?: string | null;
-  columns?: string;
+  /** Tailwind grid columns from the width where the cards fit side by side. */
+  columns: string;
 }) {
   const errorId = useId();
   return (
@@ -30,11 +35,12 @@ function ChoiceGroup<T extends string>({
       <legend className="mb-2 font-medium text-navy-900">
         {legend} <span className="text-red-700" aria-hidden="true">*</span>
       </legend>
-      <div className={`grid gap-2 ${columns}`}>
+      <div className={`grid grid-cols-1 gap-2 ${columns}`}>
         {options.map((o) => (
           <label
             key={o.value}
-            className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 font-medium ${
+            data-choice
+            className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 font-medium whitespace-nowrap ${
               value === o.value ? 'border-teal-700 bg-teal-50 text-navy-950' : 'border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
             }`}
           >
@@ -54,16 +60,28 @@ function ChoiceGroup<T extends string>({
 }
 
 /** "לאיזה מחסן?" – the 3 storage rooms (active storage locations from the catalog). */
-export function StorageChoice({ value, onChange, error }: { value: string | null; onChange: (id: string) => void; error?: string | null }) {
+export function StorageChoice({
+  value,
+  onChange,
+  error,
+  legend = 'לאיזה מחסן הכיסא חוזר?',
+}: {
+  value: string | null;
+  onChange: (id: string) => void;
+  error?: string | null;
+  legend?: string;
+}) {
   const catalogs = useCatalogs();
   const rooms = (catalogs.data?.locations ?? []).filter((l) => l.type === 'storage' && l.active);
   return (
     <ChoiceGroup
-      legend="לאיזה מחסן הכיסא חוזר?"
+      legend={legend}
       name="return-storage"
       value={value}
       onChange={onChange}
       error={error}
+      // Three side by side only in a wide window (the "lg" dialog on a computer).
+      columns="md:grid-cols-3"
       options={rooms.map((r) => ({ value: r.id, label: r.name, icon: <PlaceDot color={r.color} /> }))}
     />
   );
@@ -111,16 +129,29 @@ export function DialogAlert({ message }: { message: string | null }) {
   );
 }
 
-/** "יש להסיר את מדבקת השם…" – after a return or a replacement (also on phones). */
-export function RemoveLabelReminder({ text }: { text: string }) {
+/** What to do with the patient's name label now (remove / move / attach) – on every device. */
+export function LabelReminder({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <div role="alert" className="flex gap-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-amber-950">
       <Tag aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-      <div>
+      <div className="min-w-0 space-y-2">
         <p className="text-lg font-bold">תזכורת: מדבקת השם</p>
-        <p>{text}</p>
+        <p>
+          <CodeText text={text} />
+        </p>
+        {children}
       </div>
     </div>
+  );
+}
+
+/** "המדבקה אבדה?" – a small link to print a new name label (computers only; the caller checks). */
+export function LostLabelLink({ patientId }: { patientId: string }) {
+  return (
+    <Link to={`/labels?patients=${patientId}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-navy-800 underline underline-offset-2 hover:text-teal-700">
+      <Printer aria-hidden="true" className="size-4" />
+      המדבקה אבדה? הדפסת מדבקה חדשה
+    </Link>
   );
 }
 

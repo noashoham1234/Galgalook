@@ -77,9 +77,25 @@ export function chairAssignProblem(chair: { lifecycle: LifecycleState; condition
   return null;
 }
 
-/** After a return / replacement: the name label on the chair is now wrong. */
+/**
+ * The name label belongs to the PATIENT (user decision 2026-11-29): it moves with
+ * them from chair to chair. A new label is printed only for a patient's first
+ * chair, after a department move (the department is printed on it), or when it
+ * was lost ("המדבקה אבדה?").
+ */
+/** After a return to storage: the label must come off the chair. */
 export function removeNameLabelReminder(patientDisplayName: string, assetCode: string): string {
   return `יש להסיר את מדבקת השם של ${patientDisplayName} מהכיסא ${assetCode}.`;
+}
+
+/** After a replacement: the label moves from the old chair to the new one. */
+export function moveNameLabelReminder(patientDisplayName: string, fromAssetCode: string, toAssetCode: string): string {
+  return `להעביר את מדבקת השם של ${patientDisplayName} מהכיסא ${fromAssetCode} לכיסא ${toAssetCode}.`;
+}
+
+/** After assigning a chair to a patient who had a chair before: their existing label goes on it. */
+export function attachNameLabelReminder(patientDisplayName: string, assetCode: string): string {
+  return `להדביק את מדבקת השם של ${patientDisplayName} על הכיסא ${assetCode}.`;
 }
 
 /** What the API answers after assign / return / replace (the web shows the next step). */
@@ -91,6 +107,8 @@ export interface AssignmentResult {
   /** The chair the patient has now (null after a return). */
   wheelchairId: string | null;
   assetCode: string | null;
+  /** Assign only: the patient never had a chair before, so there is no name label yet. */
+  firstChair: boolean;
   /** The chair that went back to storage (return / replacement). */
   returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition } | null;
 }

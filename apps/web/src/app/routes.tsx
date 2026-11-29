@@ -34,6 +34,7 @@ const form = () =>
   }));
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
+const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
 const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Component: m.QrLinkPage }));
@@ -106,6 +107,7 @@ export const routes: RouteObject[] = [
       { path: 'patients', lazy: patients },
       { path: 'patients/:id', lazy: patientDetail },
       { path: 'locations', lazy: locations },
+      { path: 'locations/:kind/:id', lazy: place },
       { path: 'scan', lazy: scan },
       { path: 'labels', lazy: labels },
       { path: 'admin/institution', lazy: institution },

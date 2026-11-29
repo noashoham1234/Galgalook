@@ -150,8 +150,9 @@ export class AssignmentsService {
     if (!patient.department.location) throw new ConflictException(PATIENT_MESSAGES.departmentMissing);
   }
 
-  private static result(patient: PatientState, chair: ChairState | null, returned: AssignmentResult['returned']): AssignmentResult {
+  private static result(patient: PatientState, chair: ChairState | null, returned: AssignmentResult['returned'], firstChair = false): AssignmentResult {
     return {
+      firstChair,
       patientId: patient.id,
       patientDisplayName: formatPatientName(patient),
       departmentName: patient.department.name,
@@ -178,6 +179,8 @@ export class AssignmentsService {
       if (patient.assignments.length > 0) throw new ConflictException(ASSIGNMENT_MESSAGES.patientHasChair);
       AssignmentsService.assertAssignable(chair);
 
+      // No earlier chair = no name label yet (a new one is offered for printing).
+      const firstChair = (await tx.assignment.count({ where: { patientId: patient.id } })) === 0;
       const at = new Date();
       await AssignmentsService.start(tx, actorId, chair, patient, input.note, ASSIGNMENT_MOVE_REASONS.assigned, at);
       await writeAudit(tx, {
@@ -192,7 +195,7 @@ export class AssignmentsService {
           note: input.note,
         },
       });
-      return AssignmentsService.result(patient, chair, null);
+      return AssignmentsService.result(patient, chair, null, firstChair);
     });
   }
 

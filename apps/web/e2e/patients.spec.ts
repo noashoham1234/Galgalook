@@ -71,7 +71,8 @@ test('moving a patient to another department moves their chair; the chair shows 
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/– (ענבר|בתיקון)/);
   // In the location section (and again under the current assignment).
   await expect(page.getByText('מחלקת ענבר', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
+  // The movement history is on the computer chair page only.
+  if (!isMobile) await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
 });
 
 test('the chair list finds a chair by the patient name', async ({ page }) => {

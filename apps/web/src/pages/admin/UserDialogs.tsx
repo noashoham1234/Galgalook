@@ -19,7 +19,7 @@ import { useForm, type FieldValues, type Path, type UseFormRegisterReturn, type 
 import { ApiError } from '../../api/http.ts';
 import { useCreateUser, useUpdateUser } from '../../api/users.ts';
 import { Field } from '../../components/Field.tsx';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { useToast } from '../../components/toast-context.ts';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon.tsx';
@@ -100,7 +100,8 @@ export function AddUserDialog({
 
   return (
     <Modal open={open} onClose={close} title="הוספת משתמש">
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <form onSubmit={onSubmit} noValidate className={modalFormClass}>
+        <ModalBody className="space-y-4 pt-2">
         {formError ? (
           <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
             {formError}
@@ -114,14 +115,15 @@ export function AddUserDialog({
           {(p) => <RoleSelect {...p} {...register('role')} />}
         </Field>
         <p className="text-sm text-navy-600">המערכת תיצור סיסמה זמנית ותציג אותה פעם אחת. בכניסה הראשונה תתבקש סיסמה חדשה.</p>
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={close}>
             ביטול
           </button>
           <button type="submit" className={buttonClass('primary')} disabled={isSubmitting}>
             {isSubmitting ? 'מוסיפים…' : 'הוספה'}
           </button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );
@@ -160,7 +162,8 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
 
   return (
     <Modal open onClose={onClose} title={`עריכת ${user.fullName}`}>
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <form onSubmit={onSubmit} noValidate className={modalFormClass}>
+        <ModalBody className="space-y-4 pt-2">
         {formError ? (
           <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
             {formError}
@@ -177,14 +180,15 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
         >
           {(p) => <RoleSelect {...p} {...register('role')} disabled={isSelf} />}
         </Field>
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             ביטול
           </button>
           <button type="submit" className={buttonClass('primary')} disabled={isSubmitting}>
             {isSubmitting ? 'שומרים…' : 'שמירה'}
           </button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );
@@ -232,7 +236,7 @@ export function TemporaryPasswordDialog({
   );
   return (
     <Modal open onClose={close} title={kind === 'created' ? 'המשתמש נוסף' : 'הסיסמה אופסה'} role="alertdialog">
-      <div className="mt-3 space-y-4">
+      <ModalBody className="space-y-4 pt-1">
         <p className="text-navy-800">
           הסיסמה הזמנית של <strong>{result.user.fullName}</strong>
         </p>
@@ -259,12 +263,12 @@ export function TemporaryPasswordDialog({
         )}
         <SendButtons result={result} kind={kind} />
         <p className="text-sm text-navy-700">הסיסמה מוצגת פעם אחת בלבד.</p>
-        <div className="flex justify-end">
+        </ModalBody>
+        <ModalFooter>
           <button type="button" className={buttonClass('primary')} onClick={close} data-autofocus>
             סיימתי
           </button>
-        </div>
-      </div>
+        </ModalFooter>
     </Modal>
   );
 }

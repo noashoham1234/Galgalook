@@ -96,6 +96,69 @@ export function WheelchairDetailPage() {
     location,
   };
 
+  const locationText = location ? (
+    <p className="flex items-center gap-2 text-xl font-bold text-navy-950">
+      <PlaceDot color={location.color} className="size-3.5" />
+      <span>
+        {location.type === 'department' ? 'מחלקת ' : ''}
+        {formatPlaceWithFloor(location)}
+      </span>
+    </p>
+  ) : null;
+
+  // Phone (decided 2026-11-29): only what is needed next to the chair – title, model / size
+  // (+ accessories), location and the actions. Edit, retire, QR and the histories are on the computer.
+  if (phone) {
+    return (
+      <>
+        {backLink}
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-3">
+              <span>
+                <ChairTitle chair={titleParts} />
+              </span>
+              <StatusBadge status={status} />
+            </span>
+          }
+        />
+        <RetiredNotice chair={w} />
+        <div className="space-y-4">
+          <Section title="מפרט" icon={null}>
+            <Specs
+              rows={[
+                ['דגם', model?.name ?? '—'],
+                ['מידה', seatSize ? <span key="size" className="ltr-nums">{formatSeatSize(seatSize)}</span> : '—'],
+                ...(accessories.length ? ([['ציוד נלווה', accessories.map((a) => a.name).join(', ')]] as Array<[string, ReactNode]>) : []),
+              ]}
+            />
+          </Section>
+          {w.lifecycle === 'retired' ? null : (
+            <Section title="מיקום" icon={<MapPin aria-hidden="true" className="size-5 text-teal-700" />}>
+              {locationText ?? <p className="font-medium text-navy-800">לא נבחר מחסן לכיסא זה.</p>}
+              {currentAssignment ? (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-navy-800">
+                  <span>
+                    משויך ל
+                    <Link to={`/patients/${currentAssignment.patientId}`} className="font-semibold underline underline-offset-2">
+                      {currentAssignment.patientDisplayName}
+                    </Link>
+                  </span>
+                  {currentAssignment.patientLeft ? <LeftTag /> : null}
+                </p>
+              ) : null}
+            </Section>
+          )}
+          {w.lifecycle === 'retired' ? null : (
+            <Section title="פעולות" icon={null}>
+              <ChairAssignmentActions detail={data} />
+            </Section>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       {backLink}

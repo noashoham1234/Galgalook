@@ -1,47 +1,69 @@
-import { removeNameLabelReminder, type AssignmentResult, type Condition } from '@galgalook/shared';
+import {
+  attachNameLabelReminder,
+  moveNameLabelReminder,
+  removeNameLabelReminder,
+  type AssignmentResult,
+  type Condition,
+} from '@galgalook/shared';
 import { ArrowRight } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAssignChair, useReplaceChair, useReturnChair } from '../../api/assignments.ts';
 import { ApiError } from '../../api/http.ts';
-import { Modal } from '../../components/Modal.tsx';
+import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass } from '../../components/ui.ts';
-import {
-  ConditionChoice,
-  DialogAlert,
-  NameLabelLink,
-  NoteField,
-  RemoveLabelReminder,
-  StorageChoice,
-} from './AssignmentFields.tsx';
+import { ConditionChoice, DialogAlert, LabelReminder, LostLabelLink, NameLabelLink, NoteField, StorageChoice } from './AssignmentFields.tsx';
 import { useCanOfferNameLabel } from './useCanOfferNameLabel.ts';
 import { ChairPicker, PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
 
-function Summary({ children }: { children: React.ReactNode }) {
+function Summary({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-navy-50 p-3 text-lg text-navy-950">{children}</p>;
 }
 
-/** The last screen of a flow: what to do with the name label now. */
-function Done({ result, onClose, offerLabel }: { result: AssignmentResult; onClose: () => void; offerLabel: boolean }) {
-  const canOffer = useCanOfferNameLabel();
+type Flow = 'assign' | 'return' | 'replace';
+
+/**
+ * The last screen of a flow – what to do with the name label, which belongs to
+ * the PATIENT and moves with them (decided 2026-11-29):
+ * - assign, first chair ever → offer to print a label (computers);
+ * - assign, had a chair before → "להדביק את מדבקת השם…" (+ "המדבקה אבדה?" on computers);
+ * - replace → "להעביר את מדבקת השם… מהכיסא A לכיסא B" (+ "המדבקה אבדה?");
+ * - return → "יש להסיר את מדבקת השם…".
+ */
+function Done({ flow, result, onClose }: { flow: Flow; result: AssignmentResult; onClose: () => void }) {
+  const canPrint = useCanOfferNameLabel();
+  const name = result.patientDisplayName;
+  const lost = canPrint ? <LostLabelLink patientId={result.patientId} /> : null;
+  const offerNew = flow === 'assign' && result.firstChair && canPrint;
+  let body: ReactNode = null;
+  if (flow === 'return' && result.returned) body = <LabelReminder text={removeNameLabelReminder(name, result.returned.assetCode)} />;
+  else if (flow === 'replace' && result.returned && result.assetCode)
+    body = <LabelReminder text={moveNameLabelReminder(name, result.returned.assetCode, result.assetCode)}>{lost}</LabelReminder>;
+  else if (flow === 'assign' && !result.firstChair && result.assetCode) body = <LabelReminder text={attachNameLabelReminder(name, result.assetCode)}>{lost}</LabelReminder>;
+  else if (offerNew)
+    body = (
+      <p className="text-navy-800">
+        ל{name} עדיין אין מדבקת שם. להדפיס מדבקה ולהדביק על הכיסא <span className="ltr-nums">{result.assetCode}</span>?
+      </p>
+    );
   return (
-    <div className="mt-3 space-y-4">
-      {result.returned ? <RemoveLabelReminder text={removeNameLabelReminder(result.patientDisplayName, result.returned.assetCode)} /> : null}
-      {offerLabel && canOffer && result.assetCode ? (
-        <p className="text-navy-800">
-          להדפיס מדבקת שם חדשה ל{result.patientDisplayName}, להדביק על הכיסא <span className="ltr-nums">{result.assetCode}</span>?
-        </p>
-      ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={buttonClass(offerLabel && canOffer ? 'secondary' : 'primary')} onClick={onClose} data-autofocus>
-          {offerLabel && canOffer ? 'לא עכשיו' : 'הבנתי'}
+    <>
+      <ModalBody className="space-y-4 pt-2">{body}</ModalBody>
+      <ModalFooter>
+        <button type="button" className={buttonClass(offerNew ? 'secondary' : 'primary')} onClick={onClose} data-autofocus>
+          {offerNew ? 'לא עכשיו' : 'הבנתי'}
         </button>
-        {offerLabel && canOffer ? <NameLabelLink patientId={result.patientId} /> : null}
-      </div>
-    </div>
+        {offerNew ? <NameLabelLink patientId={result.patientId} /> : null}
+      </ModalFooter>
+    </>
   );
+}
+
+/** After "שיוך": is there anything left to show (a label reminder or the print offer)? */
+function assignNeedsDoneStep(result: AssignmentResult, canPrint: boolean): boolean {
+  return !result.firstChair || canPrint;
 }
 
 /**
@@ -57,7 +79,7 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AssignmentResult | null>(null);
-  const canOffer = useCanOfferNameLabel();
+  const canPrint = useCanOfferNameLabel();
 
   const title = result ? 'הכיסא שויך' : chair ? `שיוך ${chair.assetCode} למטופל/ת` : `שיוך כיסא ל${patient?.displayName ?? ''}`;
   const ready = pickedChair && pickedPatient;
@@ -68,8 +90,7 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
     try {
       const done = await assign.mutateAsync({ wheelchairId: pickedChair.id, patientId: pickedPatient.id, note });
       toast.show(`הכיסא ${done.assetCode} שויך ל${done.patientDisplayName}`, 'success');
-      // A new name label is offered on computers; otherwise the flow ends here.
-      if (canOffer) setResult(done);
+      if (assignNeedsDoneStep(done, canPrint)) setResult(done);
       else onClose();
     } catch (e) {
       setError(errorText(e));
@@ -77,31 +98,35 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
   };
 
   return (
-    <Modal open onClose={onClose} title={title}>
+    <Modal open onClose={onClose} title={title} size="lg">
       {result ? (
-        <Done result={result} onClose={onClose} offerLabel />
+        <Done flow="assign" result={result} onClose={onClose} />
       ) : step === 'pick' ? (
-        <div className="mt-3 space-y-4">
-          {chair ? <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} /> : <ChairPicker selected={pickedChair} onSelect={setPickedChair} />}
-          <div className="flex flex-wrap justify-end gap-2">
+        <>
+          <ModalBody>
+            {chair ? <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} /> : <ChairPicker selected={pickedChair} onSelect={setPickedChair} />}
+          </ModalBody>
+          <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
             <button type="button" className={buttonClass('primary')} disabled={!ready} onClick={() => setStep('confirm')}>
               המשך
             </button>
-          </div>
-        </div>
+          </ModalFooter>
+        </>
       ) : (
-        <div className="mt-3 space-y-4">
-          <Summary>
-            לשייך את <span className="ltr-nums font-bold">{pickedChair!.assetCode}</span> ({pickedChair!.modelName} ·{' '}
-            <span className="ltr-nums">{pickedChair!.seatSizeLabel}</span>) ל<strong>{pickedPatient!.displayName}</strong> – מחלקת{' '}
-            {pickedPatient!.departmentName}?
-          </Summary>
-          <NoteField label="הערה" value={note} onChange={setNote} hint="ההערה תישמר בהיסטוריה של הכיסא ושל המטופל/ת." />
-          <DialogAlert message={error} />
-          <div className="flex flex-wrap justify-end gap-2">
+        <>
+          <ModalBody className="space-y-4">
+            <Summary>
+              לשייך את <span className="ltr-nums font-bold">{pickedChair!.assetCode}</span> ({pickedChair!.modelName} ·{' '}
+              <span className="ltr-nums">{pickedChair!.seatSizeLabel}</span>) ל<strong>{pickedPatient!.displayName}</strong> – מחלקת{' '}
+              {pickedPatient!.departmentName}?
+            </Summary>
+            <NoteField label="הערה" value={note} onChange={setNote} hint="ההערה תישמר בהיסטוריה של הכיסא ושל המטופל/ת." />
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
               <ArrowRight aria-hidden="true" className="size-5" />
               חזרה
@@ -109,22 +134,22 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
             <button type="button" className={buttonClass('primary')} disabled={assign.isPending} onClick={() => void submit()} data-autofocus>
               {assign.isPending ? 'משייכים…' : 'שיוך'}
             </button>
-          </div>
-        </div>
+          </ModalFooter>
+        </>
       )}
     </Modal>
   );
 }
 
 /** Storage room + "הכיסא תקין" / "צריך תיקון" + note, with the field errors. */
-function useReturnFields() {
+function useReturnFields(storageLegend?: string) {
   const [storageId, setStorageId] = useState<string | null>(null);
   const [condition, setCondition] = useState<Condition | null>(null);
   const [note, setNote] = useState('');
   const [missing, setMissing] = useState(false);
   const fields = (
     <>
-      <StorageChoice value={storageId} onChange={setStorageId} error={missing && !storageId ? 'יש לבחור מחסן' : null} />
+      <StorageChoice value={storageId} onChange={setStorageId} error={missing && !storageId ? 'יש לבחור מחסן' : null} legend={storageLegend} />
       <ConditionChoice value={condition} onChange={setCondition} error={missing && !condition ? 'יש לבחור אם הכיסא תקין או צריך תיקון' : null} />
       <NoteField
         label={condition === 'in_repair' ? 'מה צריך לתקן?' : 'הערה'}
@@ -167,25 +192,27 @@ export function ReturnDialog({
   };
 
   return (
-    <Modal open onClose={onClose} title={result ? 'הכיסא הוחזר למחסן' : `החזרת ${chair.assetCode} למחסן`}>
+    <Modal open onClose={onClose} title={result ? 'הכיסא הוחזר למחסן' : `החזרת ${chair.assetCode} למחסן`} size="lg">
       {result ? (
-        <Done result={result} onClose={onClose} offerLabel={false} />
+        <Done flow="return" result={result} onClose={onClose} />
       ) : (
-        <div className="mt-3 space-y-4">
-          <p className="text-navy-800">
-            הכיסא משויך ל<strong>{patientDisplayName}</strong>. אחרי ההחזרה השיוך יסתיים והכיסא יהיה במחסן שתבחרו.
-          </p>
-          {fields}
-          <DialogAlert message={error} />
-          <div className="flex flex-wrap justify-end gap-2">
+        <>
+          <ModalBody className="space-y-4">
+            <p className="text-navy-800">
+              הכיסא משויך ל<strong>{patientDisplayName}</strong>. אחרי ההחזרה השיוך יסתיים והכיסא יהיה במחסן שתבחרו.
+            </p>
+            {fields}
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
             <button type="button" className={buttonClass('primary')} disabled={returnChair.isPending} onClick={() => void submit()}>
               {returnChair.isPending ? 'מחזירים…' : 'החזרה'}
             </button>
-          </div>
-        </div>
+          </ModalFooter>
+        </>
       )}
     </Modal>
   );
@@ -206,7 +233,7 @@ export function ReplaceDialog({
 }) {
   const replace = useReplaceChair();
   const toast = useToast();
-  const { fields, values, showMissing } = useReturnFields();
+  const { fields, values, showMissing } = useReturnFields(`לאיזה מחסן הכיסא הקודם (${oldChair.assetCode}) חוזר?`);
   const [step, setStep] = useState<'pick' | 'old'>('pick');
   const [newChair, setNewChair] = useState<PickedChair | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,36 +253,40 @@ export function ReplaceDialog({
   };
 
   return (
-    <Modal open onClose={onClose} title={result ? 'הכיסא הוחלף' : `החלפת כיסא ל${patient.displayName}`}>
+    <Modal open onClose={onClose} title={result ? 'הכיסא הוחלף' : `החלפת כיסא ל${patient.displayName}`} size="lg">
       {result ? (
-        <Done result={result} onClose={onClose} offerLabel />
+        <Done flow="replace" result={result} onClose={onClose} />
       ) : step === 'pick' ? (
-        <div className="mt-3 space-y-4">
-          <p className="text-navy-800">
-            1. בחירת הכיסא החדש. הכיסא הנוכחי (<span className="ltr-nums">{oldChair.assetCode}</span>) יחזור למחסן בשלב הבא.
-          </p>
-          <ChairPicker selected={newChair} onSelect={setNewChair} />
-          <div className="flex flex-wrap justify-end gap-2">
+        <>
+          <ModalBody className="space-y-3">
+            <p className="text-navy-800">
+              1. בחירת הכיסא החדש. הכיסא הנוכחי (<span className="ltr-nums">{oldChair.assetCode}</span>) יחזור למחסן בשלב הבא.
+            </p>
+            <ChairPicker selected={newChair} onSelect={setNewChair} />
+          </ModalBody>
+          <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
             <button type="button" className={buttonClass('primary')} disabled={!newChair} onClick={() => setStep('old')}>
               המשך
             </button>
-          </div>
-        </div>
+          </ModalFooter>
+        </>
       ) : (
-        <div className="mt-3 space-y-4">
-          <Summary>
-            {patient.displayName} יקבל/תקבל את <span className="ltr-nums font-bold">{newChair!.assetCode}</span> ({newChair!.modelName} ·{' '}
-            <span className="ltr-nums">{newChair!.seatSizeLabel}</span>).
-          </Summary>
-          <p className="font-medium text-navy-900">
-            2. הכיסא הקודם, <span className="ltr-nums">{oldChair.assetCode}</span>:
-          </p>
-          {fields}
-          <DialogAlert message={error} />
-          <div className="flex flex-wrap justify-end gap-2">
+        <>
+          <ModalBody className="space-y-4">
+            <Summary>
+              {patient.displayName} יקבל/תקבל את <span className="ltr-nums font-bold">{newChair!.assetCode}</span> ({newChair!.modelName} ·{' '}
+              <span className="ltr-nums">{newChair!.seatSizeLabel}</span>).
+            </Summary>
+            <p className="font-medium text-navy-900">
+              2. הכיסא הקודם, <span className="ltr-nums">{oldChair.assetCode}</span>:
+            </p>
+            {fields}
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
               <ArrowRight aria-hidden="true" className="size-5" />
               חזרה
@@ -263,8 +294,8 @@ export function ReplaceDialog({
             <button type="button" className={buttonClass('primary')} disabled={replace.isPending} onClick={() => void submit()}>
               {replace.isPending ? 'מחליפים…' : 'החלפה'}
             </button>
-          </div>
-        </div>
+          </ModalFooter>
+        </>
       )}
     </Modal>
   );

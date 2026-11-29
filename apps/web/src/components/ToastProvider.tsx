@@ -1,3 +1,4 @@
+import { CodeText } from './CodeText.tsx';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ToastContext, type ToastKind } from './toast-context.ts';
@@ -52,7 +53,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={`pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border px-4 py-3 shadow-lg ${kindStyles[t.kind]}`}
             >
               <Icon aria-hidden="true" className="size-5 shrink-0" />
-              <p className="flex-1">{t.message}</p>
+              <p className="flex-1">
+                <CodeText text={t.message} />
+              </p>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}

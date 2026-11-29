@@ -85,10 +85,11 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await dialog.getByRole('button', { name: 'שיוך', exact: true }).click();
   await expect(page.getByText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`)).toBeVisible();
 
-  // A new name label is offered on a computer only.
+  // The patient's FIRST chair: no name label yet, so printing one is offered (computers only).
   const done = page.getByRole('dialog', { name: 'הכיסא שויך' });
   if (isMobile) await expect(done).toHaveCount(0);
   else {
+    await expect(done).toContainText('עדיין אין מדבקת שם');
     await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveAttribute('href', `/labels?patients=${patient.id}`);
     await done.getByRole('button', { name: 'לא עכשיו' }).click();
   }
@@ -100,6 +101,12 @@ test('patient page: assign a chair with a note, then return it for repair with t
   const back = page.getByRole('dialog', { name: `החזרת ${chair.assetCode} למחסן` });
   await back.getByRole('button', { name: 'החזרה', exact: true }).click();
   await expect(back.getByText('יש לבחור מחסן')).toBeVisible();
+  // The storage names never wrap or overflow their boxes (one line each).
+  for (const box of await back.locator('[data-choice]').all()) {
+    const size = await box.evaluate((el) => ({ h: el.getBoundingClientRect().height, overflow: el.scrollWidth > el.clientWidth }));
+    expect(size.overflow).toBe(false);
+    expect(size.h).toBeLessThan(60);
+  }
   await back.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await back.getByRole('radio', { name: 'צריך תיקון' }).check();
   await back.getByLabel('מה צריך לתקן?').fill('הבלם השמאלי רופף');
@@ -112,7 +119,18 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await expect(page.getByText('הוחזר – צריך תיקון', { exact: false })).toBeVisible();
   await expect(page.getByText('לתיקון: הבלם השמאלי רופף')).toBeVisible();
 
-  // The chair is in repair in that storage room, and cannot be assigned until it is fixed.
+  // A second chair later: the patient already has a name label – it goes on the new chair.
+  const another = await server.newChair();
+  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  await pickChair(page, another.assetCode);
+  await page.getByRole('dialog').getByRole('button', { name: 'שיוך', exact: true }).click();
+  const again = page.getByRole('dialog', { name: 'הכיסא שויך' });
+  await expect(again).toContainText(`להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
+  await expect(again.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveCount(0);
+  await expect(again.getByRole('link', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
+  await again.getByRole('button', { name: 'הבנתי' }).click();
+
+  // The first chair is in repair in that storage room, and cannot be assigned until it is fixed.
   await page.getByRole('link', { name: new RegExp(`^${chair.assetCode} ·`) }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – בתיקון – מחסן מבואה`);
   await expect(page.getByRole('button', { name: /שיוך למטופל\/ת/ })).toBeDisabled();
@@ -141,11 +159,12 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
   await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
   await replace.getByRole('button', { name: 'החלפה' }).click();
 
+  // The name label moves with the patient: no new label, a reminder to move it.
   const done = page.getByRole('dialog', { name: 'הכיסא הוחלף' });
-  await expect(done).toContainText(`יש להסיר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode}.`);
-  if (isMobile) await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveCount(0);
-  else await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toBeVisible();
-  await done.getByRole('button', { name: isMobile ? 'הבנתי' : 'לא עכשיו' }).click();
+  await expect(done).toContainText(`להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);
+  await expect(done.getByRole('link', { name: 'הדפסת מדבקת שם חדשה' })).toHaveCount(0);
+  await expect(done.getByRole('link', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
+  await done.getByRole('button', { name: 'הבנתי' }).click();
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – פנוי – מחסן קומת כניסה`);
   await page.goto(`/wheelchairs/${second.id}`);
@@ -174,4 +193,78 @@ test('phone: "סריקת כיסא" in the chair picker chooses the scanned chair
   await expect(outer.getByRole('radio', { name: new RegExp(`^${E2E_QR_CHAIR} ·`) })).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
   await expect(outer.getByRole('button', { name: 'המשך' })).toBeEnabled();
   await outer.getByRole('button', { name: 'ביטול' }).click();
+});
+
+test('dialogs (computer): title and buttons stay in view; only the middle scrolls, with one scroll bar', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'desktop window size');
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const server = await api(page);
+  const patient = await server.newPatient(unique(testInfo, 'חלון'));
+  await loginViaApi(page, PHYSIO);
+  await page.goto(`/patients/${patient.id}`);
+  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  await expect(dialog.getByRole('radio').first()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'המשך' })).toBeInViewport();
+  await expect(dialog.getByRole('heading', { name: `שיוך כיסא ל${patient.displayName}` })).toBeInViewport();
+  // Exactly one element inside the dialog scrolls (the list part in the middle).
+  const scrollers = await dialog.evaluate((root) =>
+    [root, ...root.querySelectorAll('*')].filter((el) => {
+      const style = getComputedStyle(el);
+      return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    }).length,
+  );
+  expect(scrollers).toBe(1);
+  const box = await dialog.boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(700);
+});
+
+test('phone: the chair page shows only title, model and size, location and the actions', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout');
+  const server = await api(page);
+  const chair = await server.newChair();
+  await loginViaApi(page, PHYSIO);
+  await page.goto(`/wheelchairs/${chair.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי`);
+  await expect(page.getByRole('heading', { name: 'מפרט' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'מיקום' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'שיוך למטופל/ת' })).toBeVisible();
+  for (const hidden of ['קוד QR', 'היסטוריית תנועות', 'היסטוריית שיוכים', 'פרטים נוספים']) {
+    await expect(page.getByRole('heading', { name: hidden })).toHaveCount(0);
+  }
+  await expect(page.getByRole('link', { name: 'עריכה' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
+});
+
+test('place pages: a department card opens its patients and chairs per model; a storage room its chairs', async ({ page, isMobile }) => {
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'אודם', exact: true }).click();
+  await expect(page).toHaveURL(/\/locations\/department\//);
+  await expect(page.getByRole('heading', { level: 1, name: 'אודם' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'מטופלי המחלקה' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toBeVisible();
+  const table = page.getByRole('table', { name: 'כיסאות לפי דגם' });
+  if (isMobile) {
+    // Phones show only the table.
+    await expect(table).toBeVisible();
+    await expect(page.getByTestId('place-model-chart')).toHaveCount(0);
+  } else {
+    await expect(page.getByTestId('place-model-chart')).toBeVisible();
+    await page.getByRole('button', { name: 'הצגה כטבלה' }).click();
+    await expect(table).toBeVisible();
+    await page.reload();
+    // Remembered on this device.
+    await page.getByRole('button', { name: 'הצגה כגרף' }).click();
+    await expect(page.getByTestId('place-model-chart')).toBeVisible();
+  }
+  // A patient row opens the patient page.
+  await page.getByRole('link', { name: /הדגמה מטופל\/ת/ }).first().click();
+  await expect(page).toHaveURL(/\/patients\//);
+
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'מחסן מבואה', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'מחסן מבואה' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /WC-\d{6} – (פנוי|בתיקון) – מחסן מבואה/ }).first()).toBeVisible();
 });

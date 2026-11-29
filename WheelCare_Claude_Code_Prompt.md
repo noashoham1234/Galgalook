@@ -131,12 +131,18 @@ Layout follows the institution's existing sample (decided 2026-11-25):
 - Only the name, the department, the accessories and the logo – **no medical information and no ID number**. Fictional names only in tests and examples.
 - Print for a single patient or for a multi-selection of patients.
 - Permission: like QR labels (physiotherapist and physio manager).
-- The name label is stuck **on the chair itself**. Therefore after assigning a chair, replacing a chair, or moving a patient to another department, the system offers **"הדפסת מדבקת שם חדשה"**; when a chair is returned to storage, it reminds the user to **remove the old name label**.
+- The name label is stuck **on the chair**, but it **belongs to the patient** and moves with them from chair to chair (decided 2026-11-29):
+  - **Replacing a chair**: no new label – a reminder "להעביר את מדבקת השם של [שם] מהכיסא WC-… לכיסא WC-…", with a small "המדבקה אבדה? הדפסת מדבקה חדשה" (computers only).
+  - **Assigning a chair**: printing a label is offered only when the patient never had a chair before (a new patient, computers only). If they had a chair before: a reminder "להדביק את מדבקת השם של [שם] על הכיסא WC-…", with the same small "המדבקה אבדה?" link.
+  - **Returning a chair to storage** (no replacement): a reminder to **remove the name label** (all devices).
+  - **Moving a patient to another department**: "הדפסת מדבקת שם חדשה" is offered, because the department is printed on the label.
+  - The patient page always has "מדבקת שם" (computers), for a lost or damaged label.
 
 ### 3. Departments, storage, locations
 - The institution has **10 departments**: אודם, אחלמה, לשם, ברקת, יהלום, תרשיש, ספיר, ענבר, טופז, שוהם. **Every department is also a location.**
 - Every department and storage room has an optional **floor ("קומה")** – short free text such as "2", "קרקע", "מינוס 1". It is edited with the name and shown wherever the place is shown in detail (place cards; chair page: "ספיר · קומה 2") – **only when it was entered** (no "קומה לא הוזנה"). Demo data leaves it empty.
 - **Colors** (decided 2026-11-25): every department has the color of its gemstone – אודם red, אחלמה purple, לשם turquoise, ברקת emerald green, יהלום silver / light grey, תרשיש light blue, ספיר deep blue, ענבר amber orange, טופז golden yellow, שוהם black / dark grey; every storage room a neutral color of its own (different from the departments and from each other). The color is a field of the place, changed in the edit form by choosing from a palette; a new place gets a default (the first free palette color). Each card on "מחלקות ומיקומים" has a colored top strip in that color with readable text (white or dark, chosen for contrast – also on light colors such as יהלום and טופז). A small dot in the place color appears next to the name elsewhere (chair page location, dashboard table).
+- **Place page** (2026-11-29): clicking a card on "מחלקות ומיקומים" opens the page of that department or storage room: a title in the place color (with the floor when entered); for a department, its patients with each one's chair (model · size, or "ללא כיסא"; a patient opens the patient page); for a storage room, the chairs kept there; and a chart of the chairs per model (the number on hover / tap; "הצגה כטבלה" replaces it with the table, remembered on the device, as on the dashboard). On phones only the table is shown.
 - **"מחלקות ומיקומים" screen**: one card per department (name, floor, number of patients – "4 מטופלים" –, number of chairs linking to the chair list of that department, and a short list of chairs per model, only models with at least one chair; each model row opens the chair list filtered to that place and model), and below them one card per storage room (name, floor, chairs, per model). 3–4 cards per row on desktop, 1–2 on a phone. Edit / deactivate stay available from each card.
 - There are exactly **3 storage rooms**: מחסן פיזיותרפיה, מחסן מבואה, מחסן קומת כניסה. These 13 are the only locations (type department or storage). There is no maintenance-room or therapy-room location.
 - **A chair's location is derived from its assignment, never entered separately:**
@@ -161,7 +167,15 @@ Layout follows the institution's existing sample (decided 2026-11-25):
 - Support unassign, return to storage, replace chair, and view assignment history.
 - Return workflow: end assignment -> **choose the storage room** the chair goes to -> the system asks one question: **'הכיסא תקין'** (chair is fine -> status returns to 'זמין' / available) or **'צריך תיקון'** (needs repair -> status becomes 'בתיקון' / in repair, in that storage room). There is no separate 'pending inspection' status.
 - **Repair does not end an assignment.** An assigned chair can be moved to 'בתיקון' and back to 'תקין' without touching the assignment. While in repair it shows the status 'בתיקון', but it is still assigned to its patient, is not available to anyone else, and still counts for the patient's department.
-- Provide a desktop drag-and-drop assignment board, plus accessible keyboard/mobile selection controls. Dragging alone must never save without validation and confirmation.
+- Provide a desktop drag-and-drop assignment board, plus accessible keyboard/mobile selection controls. Dragging alone must never save without validation and confirmation. On the board (decided 2026-11-29):
+  - dragging an available chair onto a patient = assign (confirmation dialog);
+  - dragging an assigned chair from one patient onto another = moving the chair: the confirmation explains that the first patient will be left without a chair and the second gets it; if the second already has a chair, it is a replacement, with the choice of what happens to their old chair (storage room + fine / needs repair);
+  - dragging an assigned chair onto the "מחסנים" area = return (the normal return dialog);
+  - nothing is saved without confirmation; name-label reminders as above.
+- **Phone, simple selection**: assign from the chair page ("שיוך למטופל/ת", also after scanning its QR), from the patient page or the patients list ("שיוך כיסא", the chair picker has "סריקת כיסא"). Assign buttons use the wheelchair icon.
+- **Patient page**: the current chair (model · size, status, link), the chair history with notes, and the actions (assign / return / replace / chair request / name label on computers). Clicking a name in the patients list opens it; it works on phones too.
+- **Chair page on a phone** (2026-11-29) shows only the chair title and status, model and size (and accessories when there are any), the location, and the actions: "החזרה למחסן" and "החלפת כיסא למטופל/ת" for an assigned chair, "שיוך למטופל/ת" for an available one (and the repair actions from 4b). Edit, retire, QR code, history and the other details are on the computer only.
+- **Dialogs** (2026-11-29): the title and the buttons are always visible (buttons fixed at the bottom of the window); only the middle part scrolls, with a single scroll bar; a window is never taller than the screen. Choices such as the 3 storage rooms sit side by side on a computer without wrapping, and one under the other at full width on a phone. Chair codes never break across lines.
 - Chair matching: optional patient requirement profile (seat width/depth, footrest/armrest requirements, accessories) entered/approved by qualified staff; show candidate chairs as decision support, not automatic clinical recommendations.
 
 ### 5. Maintenance and retirement
@@ -294,7 +308,8 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 
 ### Phase 4 — Assignments, returns, maintenance
 - Transaction-safe assignment and return flows (return = choose storage room + 'הכיסא תקין' / 'צריך תיקון'), mobile-friendly selection, drag-and-drop with confirmation and maintenance (repair records; repair never ends an assignment).
-- After assigning / replacing a chair: offer "הדפסת מדבקת שם חדשה"; on return to storage: remind to remove the old name label.
+- Name labels follow the patient (see module 3): print only for a first chair or a department move; reminders to move / attach / remove the label otherwise.
+- Sub-phase order (revised 2026-11-29): 4a (assign / return / replace, patient page) → review fixes (dialogs, label rules, place pages, phone chair page) → **4c** drag-and-drop board → **4b** repairs with photos → 4d chair requests + bell → 4e dashboard + review. A stop for review after each.
 - Chair requests (waiting list) and in-app notifications (bell with counter) when a matching chair becomes available (module 6a).
 - Acceptance: no double assignment; faulty chairs cannot be assigned; history remains intact.
 

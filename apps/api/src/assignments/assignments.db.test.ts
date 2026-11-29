@@ -52,7 +52,7 @@ describe('POST /assignments', () => {
     const patient = await newPatient();
     const res = await physio.post('/assignments', { wheelchairId: chair.id, patientId: patient.id, note: 'כרית הועברה איתו' });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ patientId: patient.id, patientDisplayName: `שיוך ${patient.firstName}`, departmentName: 'ספיר', wheelchairId: chair.id, returned: null });
+    expect(res.body).toMatchObject({ patientId: patient.id, patientDisplayName: `שיוך ${patient.firstName}`, departmentName: 'ספיר', wheelchairId: chair.id, returned: null, firstChair: true });
 
     const detail = await chairDetail(chair.id);
     expect(detail.status).toBe('assigned');
@@ -159,6 +159,12 @@ describe('POST /wheelchairs/:id/return', () => {
     const again = await physio.post(`/wheelchairs/${chair.id}/return`, { storageLocationId: storage, condition: 'ready' });
     expect(again.status).toBe(409);
     expect(again.body.message).toBe(ASSIGNMENT_MESSAGES.chairNotAssigned);
+
+    // A patient who had a chair before already has a name label: firstChair is false.
+    await prisma.patient.update({ where: { id: patient.id }, data: { active: true } });
+    const secondTime = await physio.post('/assignments', { wheelchairId: chair.id, patientId: patient.id });
+    expect(secondTime.status).toBe(200);
+    expect(secondTime.body.firstChair).toBe(false);
   });
 });
 
@@ -174,6 +180,7 @@ describe('POST /patients/:id/replace-chair', () => {
       note: 'צריך כיסא רחב יותר',
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.firstChair).toBe(false);
     expect(res.body).toMatchObject({ wheelchairId: newChair.id, returned: { wheelchairId: oldChair.id, storageName: 'מחסן קומת כניסה', condition: 'in_repair' } });
 
     expect((await chairDetail(oldChair.id)).status).toBe('in_repair');

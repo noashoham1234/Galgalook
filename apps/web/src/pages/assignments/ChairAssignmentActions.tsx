@@ -1,5 +1,5 @@
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type WheelchairDetail } from '@galgalook/shared';
-import { ArrowLeftRight, PackageOpen, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, PackageOpen, Accessibility } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useCan, useDeniedHint } from '../../auth/useCan.ts';
 import { buttonClass } from '../../components/ui.ts';
@@ -61,7 +61,7 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
     buttons = (
       <ActionButton
         variant="primary"
-        icon={<UserPlus aria-hidden="true" className="size-5" />}
+        icon={<Accessibility aria-hidden="true" className="size-5" />}
         label="שיוך למטופל/ת"
         blocked={denied ?? (w.condition === 'in_repair' ? ASSIGNMENT_MESSAGES.chairInRepair : null)}
         onClick={() => setOpen(<AssignDialog chair={chair} onClose={close} />)}
@@ -80,7 +80,7 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
         />
         <ActionButton
           icon={<ArrowLeftRight aria-hidden="true" className="size-5" />}
-          label="החלפת כיסא"
+          label="החלפת כיסא למטופל/ת"
           blocked={denied ?? (a.patientLeft ? ASSIGNMENT_MESSAGES.patientLeft : null)}
           onClick={() => setOpen(<ReplaceDialog patient={patient} oldChair={chair} onClose={close} />)}
         />
