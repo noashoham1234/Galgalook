@@ -43,7 +43,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         role="status"
         aria-live="polite"
         data-testid="toasts"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-6"
+        // At the top, under the top bar (decided 2026-11-29): never over the cards of the board or the bottom bar.
+        className="pointer-events-none fixed inset-x-0 top-[calc(4.75rem+env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 px-4 lg:top-24"
       >
         {toasts.map((t) => {
           const Icon = kindIcons[t.kind];

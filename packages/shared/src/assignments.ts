@@ -9,7 +9,7 @@ import type { Condition, LifecycleState } from './domain.ts';
  */
 
 /** Optional free-text note kept in the chair's and the patient's history. "" → null. */
-const noteField = z
+export const noteField = z
   .string()
   .trim()
   .max(500, { error: 'ההערה יכולה להכיל עד 500 תווים' })

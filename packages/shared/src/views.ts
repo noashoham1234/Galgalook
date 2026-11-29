@@ -10,6 +10,7 @@ import type {
   WheelchairModel,
   WheelchairStatus,
 } from './domain.ts';
+import type { RepairView } from './repairs.ts';
 
 /**
  * Shapes the API returns (and the in-browser demo API imitates).
@@ -74,6 +75,8 @@ export interface WheelchairDetail {
   currentAssignment: AssignmentView | null;
   assignmentHistory: AssignmentView[];
   locationHistory: LocationEventView[];
+  /** Repairs, newest first (Phase 4b). */
+  repairs: RepairView[];
   /** Token of the QR label link (/c/<token>). Changes when a physio manager replaces the label. */
   qrToken: string;
 }

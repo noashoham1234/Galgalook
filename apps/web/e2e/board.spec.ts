@@ -100,7 +100,8 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
   await page.getByRole('dialog', { name: 'אישור שיוך' }).getByRole('button', { name: 'שיוך', exact: true }).click();
-  await expect(toasts(page)).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`);
+  // Saving may take a few seconds while both browsers run the suite.
+  await expect(toasts(page)).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`, { timeout: 10_000 });
   await expect(card(page, patient.displayName).locator('[data-chair-chip]')).toHaveAttribute('data-chair-chip', chair.assetCode);
 });
 

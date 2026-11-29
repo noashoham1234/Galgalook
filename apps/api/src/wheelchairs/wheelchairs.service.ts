@@ -30,12 +30,14 @@ import { patientSearchWhere } from '../patients/patients.service.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
+import { openRepairRecord } from '../repairs/repair-records.ts';
 import {
   assignmentInclude,
   chairInclude,
   chairLocation,
   chairStatus,
   eventInclude,
+  SYSTEM_ACTOR,
   toAssignmentView,
   toEventView,
   toListItem,
@@ -211,10 +213,20 @@ export class WheelchairsService {
 
   async detail(id: string): Promise<WheelchairDetail> {
     const chair = await this.findChair(this.prisma, id);
-    const [accessories, assignments, events] = await Promise.all([
+    const [accessories, assignments, events, repairs] = await Promise.all([
       this.prisma.accessoryType.findMany({ where: { id: { in: chair.accessories.map((a) => a.accessoryTypeId) } }, orderBy: { name: 'asc' } }),
       this.prisma.assignment.findMany({ where: { wheelchairId: id }, include: assignmentInclude, orderBy: { startedAt: 'desc' } }),
       this.prisma.locationEvent.findMany({ where: { wheelchairId: id }, include: eventInclude, orderBy: [{ at: 'desc' }, { createdAt: 'desc' }] }),
+      this.prisma.repair.findMany({
+        where: { wheelchairId: id },
+        include: {
+          openedBy: { select: { fullName: true } },
+          closedBy: { select: { fullName: true } },
+          // Only ids here; each photo is loaded on its own (GET /repair-photos/:id).
+          photos: { select: { id: true, stage: true }, orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { openedAt: 'desc' },
+      }),
     ]);
     const active = assignments.find((a) => a.endedAt === null) ?? null;
     const location = chairLocation(chair);
@@ -228,6 +240,16 @@ export class WheelchairsService {
       currentAssignment: active ? toAssignmentView(active) : null,
       assignmentHistory: assignments.map(toAssignmentView),
       locationHistory: events.map(toEventView),
+      repairs: repairs.map((r) => ({
+        id: r.id,
+        openedAt: r.openedAt.toISOString(),
+        openedBy: r.openedBy?.fullName ?? SYSTEM_ACTOR,
+        faultNote: r.faultNote,
+        closedAt: r.closedAt?.toISOString() ?? null,
+        closedBy: r.closedAt ? (r.closedBy?.fullName ?? SYSTEM_ACTOR) : null,
+        fixNote: r.fixNote,
+        photos: r.photos.map((ph) => ({ id: ph.id, stage: ph.stage })),
+      })),
       qrToken: chair.qrToken,
     };
   }
@@ -321,6 +343,8 @@ export class WheelchairsService {
       await tx.locationEvent.create({
         data: { wheelchairId: created.id, toLocationId: values.storageLocationId!, at: new Date(), reason: MOVE_REASONS.received, actorId },
       });
+      // Received already in repair: in repair ⇔ an open repair (Phase 4b).
+      if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at: new Date() });
       await writeAudit(tx, {
         actorId,
         action: 'wheelchair.created',
@@ -338,7 +362,9 @@ export class WheelchairsService {
       const current = await this.findChair(tx, id);
       const assigned = current.assignments.length > 0;
       // Assigned: the location is the patient's department, never a storage room.
-      const values = new ZodValidationPipe(assigned ? assignedWheelchairFormSchema : wheelchairFormSchema).transform(raw);
+      const parsed = new ZodValidationPipe(assigned ? assignedWheelchairFormSchema : wheelchairFormSchema).transform(raw);
+      // The condition is changed only by "העברה לתיקון" / "סיום תיקון" (repair records), never by the edit form.
+      const values = { ...parsed, condition: current.condition };
       await this.assertReferences(tx, values, !assigned);
 
       const before = auditSnapshot(toWheelchair(current));

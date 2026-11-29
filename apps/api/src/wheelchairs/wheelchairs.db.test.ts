@@ -194,6 +194,9 @@ describe('add / edit (physiotherapist and manager; management is view-only)', ()
     });
     expect(res.status).toBe(200);
     expect(res.body.storageLocationId).toBeNull();
+    // Phase 4b: the edit form does not change the condition; the repair action does.
+    expect((await physio.get(`/wheelchairs/${w.id}`)).body.status).toBe('assigned');
+    expect((await physio.post(`/wheelchairs/${w.id}/repairs`, { note: 'תקלה' })).status).toBe(200);
     const after = (await physio.get(`/wheelchairs/${w.id}`)).body;
     expect(after.status).toBe('in_repair');
     expect(after.currentAssignment.id).toBe(before.currentAssignment.id);

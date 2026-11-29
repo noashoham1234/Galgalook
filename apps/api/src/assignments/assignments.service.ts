@@ -13,6 +13,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
+import { syncRepairWithCondition } from '../repairs/repair-records.ts';
 import { CHAIR_MESSAGES } from '../wheelchairs/wheelchairs.service.ts';
 
 type Tx = Prisma.TransactionClient;
@@ -134,6 +135,8 @@ export class AssignmentsService {
       data: { endedAt: at, endedById: actorId, endNote: values.note, endCondition: values.condition },
     });
     await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: values.storageLocationId, condition: values.condition } });
+    // Repair records follow the answer: 'צריך תיקון' opens one, 'הכיסא תקין' closes an open one.
+    await syncRepairWithCondition(tx, { wheelchairId: chair.id, condition: values.condition, actorId, note: values.note, at });
     await tx.locationEvent.create({
       data: {
         wheelchairId: chair.id,

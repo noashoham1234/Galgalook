@@ -232,6 +232,14 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
       });
     }
 
+    // Every demo chair in repair has its open repair (Phase 4b: in repair ⇔ an open repair).
+    for (const w of demo.wheelchairs) {
+      if (w.condition !== 'in_repair' || w.lifecycle !== 'active') continue;
+      await tx.repair.create({
+        data: { wheelchairId: w.id, openedAt: new Date(w.updatedAt), faultNote: 'תקלה לדוגמה (נתוני הדגמה)' },
+      });
+    }
+
     // Explicit chair numbers were inserted: move the number sequence past them,
     // so the next chair added in the app gets the next free code.
     await tx.$executeRaw`SELECT setval(pg_get_serial_sequence('wheelchairs', 'asset_number'), (SELECT MAX(asset_number) FROM wheelchairs))`;

@@ -35,6 +35,7 @@ const form = () =>
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
 const board = () => import('../pages/assignments/BoardPage.tsx').then((m) => ({ Component: m.BoardPage }));
+const maintenance = () => import('../pages/repairs/MaintenancePage.tsx').then((m) => ({ Component: m.MaintenancePage }));
 const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
@@ -106,6 +107,7 @@ export const routes: RouteObject[] = [
       { path: 'wheelchairs/:id/edit', lazy: form },
       { path: 'admin/users', lazy: users },
       { path: 'assignments', lazy: board },
+      { path: 'maintenance', lazy: maintenance },
       { path: 'patients', lazy: patients },
       { path: 'patients/:id', lazy: patientDetail },
       { path: 'locations', lazy: locations },

@@ -181,6 +181,7 @@ model Wheelchair {
   accessories       WheelchairAccessory[]
   assignments       Assignment[]
   locationEvents    LocationEvent[]
+  repairs           Repair[]
 
   @@index([modelId])
   @@index([seatSizeId])
@@ -289,6 +290,9 @@ model User {
   notifications         Notification[]        @relation("NotificationRecipient")
   notificationsAbout    Notification[]        @relation("NotificationSubject")
   notificationsResolved Notification[]        @relation("NotificationResolvedBy")
+  repairsOpened         Repair[]              @relation("RepairOpenedBy")
+  repairsClosed         Repair[]              @relation("RepairClosedBy")
+  repairPhotos          RepairPhoto[]         @relation("RepairPhotoUploadedBy")
 
   @@map("users")
 }
@@ -392,4 +396,56 @@ model Notification {
   @@index([userId, createdAt])
   @@index([subjectUserId, kind, createdAt])
   @@map("notifications")
+}
+
+// ---------- Repairs (Phase 4b) ----------
+
+/// One repair of a chair: opened ("העברה לתיקון", or a return with "צריך תיקון") and
+/// closed ("סיום תיקון – הכיסא תקין"). The chair's condition is in_repair exactly
+/// while it has an open repair (kept by the API). Partial unique index (SQL): at most
+/// one open repair per chair. Repair never ends an assignment.
+model Repair {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  wheelchairId String        @map("wheelchair_id") @db.Uuid
+  wheelchair   Wheelchair    @relation(fields: [wheelchairId], references: [id], onDelete: Restrict)
+  openedAt     DateTime      @map("opened_at") @db.Timestamptz(3)
+  /// null for repairs that existed before 4b (filled by the migration) and demo data.
+  openedById   String?       @map("opened_by_id") @db.Uuid
+  openedBy     User?         @relation("RepairOpenedBy", fields: [openedById], references: [id], onDelete: Restrict)
+  /// "מה התקלה?" (optional).
+  faultNote    String?       @map("fault_note")
+  closedAt     DateTime?     @map("closed_at") @db.Timestamptz(3)
+  closedById   String?       @map("closed_by_id") @db.Uuid
+  closedBy     User?         @relation("RepairClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  /// "מה תוקן?" (optional, only on a closed repair).
+  fixNote      String?       @map("fix_note")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  photos       RepairPhoto[]
+
+  @@index([wheelchairId, openedAt])
+  @@map("repairs")
+}
+
+enum RepairPhotoStage {
+  opened
+  closed
+}
+
+/// A photo of the chair (never of a patient) taken when a repair was opened or closed.
+/// Stored in the database (bytea), JPEG or PNG only (checked by signature), at most 1 MB.
+model RepairPhoto {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  repairId     String           @map("repair_id") @db.Uuid
+  repair       Repair           @relation(fields: [repairId], references: [id], onDelete: Restrict)
+  stage        RepairPhotoStage
+  mimeType     String           @map("mime_type")
+  data         Bytes
+  byteSize     Int              @map("byte_size")
+  uploadedById String?          @map("uploaded_by_id") @db.Uuid
+  uploadedBy   User?            @relation("RepairPhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([repairId])
+  @@map("repair_photos")
 }

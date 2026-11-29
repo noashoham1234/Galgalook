@@ -14,3 +14,4 @@ export * from './institution.ts';
 export * from './transliterate.ts';
 export * from './notifications.ts';
 export * from './assignments.ts';
+export * from './repairs.ts';

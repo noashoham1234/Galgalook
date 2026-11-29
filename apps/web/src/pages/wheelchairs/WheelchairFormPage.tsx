@@ -93,6 +93,7 @@ function WheelchairForm({
 
   const {
     register,
+    watch,
     handleSubmit,
     setError,
     formState: { errors, isDirty, isSubmitting, submitCount },
@@ -156,17 +157,26 @@ function WheelchairForm({
             </select>
           )}
         </Field>
-        <Field label="מצב תקינות" required error={errors.condition?.message}>
-          {(p) => (
-            <select {...p} {...register('condition')} className={inputClass}>
-              {CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {conditionLabels[c]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        {wheelchairId ? (
+          // Editing: the condition changes only through "העברה לתיקון" / "סיום תיקון" on the chair page (repair records).
+          <div className="flex flex-col gap-1.5">
+            <p className="font-medium text-navy-900">מצב תקינות</p>
+            <p className="flex min-h-11 items-center rounded-lg bg-navy-50 px-3 font-medium text-navy-950">{conditionLabels[watch('condition') ?? 'ready']}</p>
+            <p className="text-sm text-navy-600">משתנה רק דרך "העברה לתיקון" / "סיום תיקון" בדף הכיסא.</p>
+          </div>
+        ) : (
+          <Field label="מצב תקינות" required error={errors.condition?.message}>
+            {(p) => (
+              <select {...p} {...register('condition')} className={inputClass}>
+                {CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {conditionLabels[c]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
         {assignment ? (
           <div className="rounded-lg bg-navy-50 p-3 text-navy-800 sm:col-span-2">
             <p className="font-medium">מיקום: מחלקת {assignment.patientDepartmentName}</p>

@@ -237,6 +237,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         accessories: db.accessories.filter((a) => w.accessoryIds.includes(a.id)),
         location: byId(db.locations, locationIdOf(w)),
         currentAssignment: active ? toAssignmentView(active) : null,
+        repairs: [],
         assignmentHistory: db.assignments
           .filter((a) => a.wheelchairId === w.id)
           .sort((a, b) => b.startedAt.localeCompare(a.startedAt))

@@ -47,6 +47,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/wheelchairs/:id/return` | assignments.manage | `{storageLocationId, condition: ready or in_repair, note?}` – ends the assignment |
 | POST | `/patients/:id/replace-chair` | assignments.manage | `{wheelchairId, storageLocationId, condition, note?}` – old chair returned + new chair assigned in one step |
 | POST | `/assignments/transfer` | assignments.manage | `{wheelchairId, toPatientId, storageLocationId?, condition?, note?}` – an assigned chair to another patient (the old chair of the target, if any, back to storage) |
+| POST | `/wheelchairs/:id/repairs` · `/wheelchairs/:id/repairs/close` | chairs.edit | `{note?, photos?: dataUrl[]}` (JPEG/PNG, up to 4 × 1 MB, signature checked) – "העברה לתיקון" / "סיום תיקון" |
+| GET | `/repairs` · `/repair-photos/:id` | login | open repairs ("תחזוקה") · one photo as `{dataUrl}` |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |
 | GET | `/users` · `/users/audit` | users.manage | users · user-changes log |

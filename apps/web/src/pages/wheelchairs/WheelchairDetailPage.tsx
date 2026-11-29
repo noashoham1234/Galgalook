@@ -1,5 +1,5 @@
 import { ageInYears, formatPlaceWithFloor, formatSeatSize } from '@galgalook/shared';
-import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound } from 'lucide-react';
+import { ArrowRight, History, MapPin, Pencil, Printer, QrCode, UserRound, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchair } from '../../api/hooks.ts';
@@ -17,6 +17,7 @@ import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { ChairAssignmentActions } from '../assignments/ChairAssignmentActions.tsx';
 import { AssignmentNotes, LeftTag } from '../assignments/history.tsx';
+import { ChairRepairActions, RepairHistory } from '../repairs/RepairParts.tsx';
 import { ChairQrSection } from './ChairQrSection.tsx';
 import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
@@ -55,6 +56,7 @@ export function WheelchairDetailPage() {
   // Printing is for computers.
   const phone = useIsPhone();
   const canAssign = useCan('assignments.manage');
+  const canEditChairs = useCan('chairs.edit');
 
   const backLink = (
     <Link to="/wheelchairs" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
@@ -141,9 +143,12 @@ export function WheelchairDetailPage() {
               ) : null}
             </Section>
           )}
-          {w.lifecycle === 'retired' || !canAssign ? null : (
+          {w.lifecycle === 'retired' || (!canAssign && !canEditChairs) ? null : (
             <Section title="פעולות" icon={null}>
               <ChairAssignmentActions detail={data} />
+              <div className="mt-2 flex flex-wrap gap-2">
+                <ChairRepairActions chair={w} />
+              </div>
             </Section>
           )}
         </div>
@@ -176,6 +181,7 @@ export function WheelchairDetailPage() {
                 הדפסת מדבקה
               </GuardedLink>
             )}
+            <ChairRepairActions chair={w} />
             <RetireChairButton chair={w} assigned={Boolean(currentAssignment)} />
           </>
         }
@@ -248,6 +254,10 @@ export function WheelchairDetailPage() {
                 ))}
               </ol>
             )}
+          </Section>
+
+          <Section title="היסטוריית תיקונים" icon={<Wrench aria-hidden="true" className="size-5 text-teal-700" />}>
+            <RepairHistory repairs={data.repairs} />
           </Section>
 
           <Section title="היסטוריית שיוכים" icon={<UserRound aria-hidden="true" className="size-5 text-teal-700" />}>

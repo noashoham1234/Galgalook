@@ -152,6 +152,17 @@ const cases: Case[] = [
     allowed: EDITORS,
     run: (a, role) => a.post('/assignments/transfer', { wheelchairId: ids.flow[role].transferChair, toPatientId: ids.flow[role].transferTo }),
   },
+  { name: 'view open repairs ("תחזוקה")', allowed: ALL, run: (a) => a.get('/repairs') },
+  {
+    name: 'open and close a repair',
+    allowed: EDITORS,
+    // Open then close on the same free chair: a refused call changes nothing, so every role starts from "ready".
+    run: async (a) => {
+      const opened = await a.post(`/wheelchairs/${ids.freeChairs[7]}/repairs`, { note: 'הרשאות' });
+      if (opened.status >= 400) return opened;
+      return a.post(`/wheelchairs/${ids.freeChairs[7]}/repairs/close`, {});
+    },
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -174,7 +185,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of [`/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -182,7 +193,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred', 'repair.opened', 'repair.closed']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

@@ -52,7 +52,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם ומחלקה' },
       { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
-      { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 4, description: 'דיווח תקלות, בדיקות ותיקונים' },
+      { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 1, description: 'הכיסאות שבתיקון עכשיו' },
       { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים', desktopOnly: true },
       { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 1, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים', permission: 'labels.print', desktopOnly: true },
     ],
