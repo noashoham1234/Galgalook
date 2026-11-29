@@ -172,7 +172,8 @@ Layout follows the institution's existing sample (decided 2026-11-25):
   - dragging an assigned chair from one patient onto another = moving the chair: the confirmation explains that the first patient will be left without a chair and the second gets it; if the second already has a chair, it is a replacement, with the choice of what happens to their old chair (storage room + fine / needs repair);
   - dragging an assigned chair onto the "מחסנים" area = return (the normal return dialog);
   - nothing is saved without confirmation; name-label reminders as above;
-  - management sees the board without dragging and without an explanation.
+  - management sees the board without dragging and without an explanation;
+  - every action of the board is also in a ⋮ menu on each patient card (keyboard users and phones, where there is no dragging): assign, return, replace, and "העברת הכיסא למטופל/ת אחר/ת".
 - **Phone, simple selection**: assign from the chair page ("שיוך למטופל/ת", also after scanning its QR), from the patient page or the patients list ("שיוך כיסא", the chair picker has "סריקת כיסא"). Assign buttons use the wheelchair icon.
 - **Patient page**: the current chair (model · size, status, link), the chair history with notes, and the actions (assign / return / replace / chair request / name label on computers). Clicking a name in the patients list opens it; it works on phones too.
 - **Chair page on a phone** (2026-11-29) shows only the chair title and status, model and size (and accessories when there are any), the location, and the actions: "החזרה למחסן" and "החלפת כיסא למטופל/ת" for an assigned chair, "שיוך למטופל/ת" for an available one (and the repair actions from 4b). Edit, retire, QR code, history and the other details are on the computer only.

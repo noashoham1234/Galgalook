@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { assignChairSchema, replaceChairSchema, returnChairSchema, type AssignmentResult } from '@galgalook/shared';
+import { assignChairSchema, replaceChairSchema, returnChairSchema, transferChairSchema, type AssignmentResult, type TransferResult } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
@@ -19,6 +19,16 @@ export class AssignmentsController {
     @Body(new ZodValidationPipe(assignChairSchema)) body: z.output<typeof assignChairSchema>,
   ): Promise<AssignmentResult> {
     return this.assignments.assign(auth.userId, body);
+  }
+
+  /** "העברת כיסא" (assignment board): an assigned chair from its patient to another one. */
+  @Post('assignments/transfer')
+  @HttpCode(200)
+  transfer(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(transferChairSchema)) body: z.output<typeof transferChairSchema>,
+  ): Promise<TransferResult> {
+    return this.assignments.transfer(auth.userId, body);
   }
 
   /** "החזרה למחסן": storage room + "הכיסא תקין" / "צריך תיקון". */

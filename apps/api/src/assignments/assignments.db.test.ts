@@ -231,3 +231,72 @@ describe('database rule', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('POST /assignments/transfer (assignment board)', () => {
+  async function withChair(skip: number) {
+    const chair = await freeChair(skip);
+    const patient = await newPatient();
+    expect((await physio.post('/assignments', { wheelchairId: chair.id, patientId: patient.id })).status).toBe(200);
+    return { chair, patient };
+  }
+
+  it('moves a chair to a patient without a chair: the first one is left without a chair', async () => {
+    const { chair, patient: from } = await withChair(0);
+    const to = await newPatient();
+    const res = await physio.post('/assignments/transfer', { wheelchairId: chair.id, toPatientId: to.id, note: 'מתאים יותר' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ patientId: to.id, wheelchairId: chair.id, returned: null, firstChair: true, fromPatient: { id: from.id } });
+
+    const detail = await chairDetail(chair.id);
+    expect(detail.currentAssignment).toMatchObject({ patientId: to.id, startNote: 'מתאים יותר' });
+    expect(detail.locationHistory[0]).toMatchObject({ reason: ASSIGNMENT_MOVE_REASONS.transferred, fromLocationName: 'ספיר', toLocationName: 'ספיר' });
+    expect((await patientDetail(from.id)).currentChair).toBeNull();
+    expect((await patientDetail(from.id)).assignments[0]).toMatchObject({ endNote: 'מתאים יותר', endCondition: null });
+    expect(await prisma.auditLog.count({ where: { action: 'assignment.transferred', entityId: chair.id } })).toBe(1);
+  });
+
+  it('to a patient who has a chair: a replacement – their old chair goes to storage (fields required)', async () => {
+    const { chair } = await withChair(0);
+    const { chair: old, patient: to } = await withChair(1);
+    const missing = await physio.post('/assignments/transfer', { wheelchairId: chair.id, toPatientId: to.id });
+    expect(missing.status).toBe(400);
+    expect(missing.body.message).toBe(ASSIGNMENT_MESSAGES.oldChairFieldsMissing);
+    expect((await chairDetail(chair.id)).currentAssignment?.patientId).not.toBe(to.id);
+
+    const res = await physio.post('/assignments/transfer', {
+      wheelchairId: chair.id,
+      toPatientId: to.id,
+      storageLocationId: await locationId('מחסן מבואה'),
+      condition: 'in_repair',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ firstChair: false, returned: { wheelchairId: old.id, storageName: 'מחסן מבואה', condition: 'in_repair' } });
+    expect((await chairDetail(old.id)).status).toBe('in_repair');
+    expect((await chairDetail(old.id)).location?.name).toBe('מחסן מבואה');
+    expect((await patientDetail(to.id)).currentChair?.id).toBe(chair.id);
+  });
+
+  it('refuses: the same patient, a target who left, a chair in repair or not assigned', async () => {
+    const { chair, patient: from } = await withChair(0);
+    const same = await physio.post('/assignments/transfer', { wheelchairId: chair.id, toPatientId: from.id });
+    expect(same.status).toBe(409);
+    expect(same.body.message).toBe(ASSIGNMENT_MESSAGES.samePatient);
+
+    const left = await newPatient(false);
+    const toLeft = await physio.post('/assignments/transfer', { wheelchairId: chair.id, toPatientId: left.id });
+    expect(toLeft.status).toBe(409);
+    expect(toLeft.body.message).toBe(ASSIGNMENT_MESSAGES.patientLeft);
+
+    await prisma.wheelchair.update({ where: { id: chair.id }, data: { condition: 'in_repair' } });
+    const repair = await physio.post('/assignments/transfer', { wheelchairId: chair.id, toPatientId: (await newPatient()).id });
+    expect(repair.status).toBe(409);
+    expect(repair.body.message).toBe(ASSIGNMENT_MESSAGES.chairInRepair);
+
+    const free = await freeChair(0);
+    const notAssigned = await physio.post('/assignments/transfer', { wheelchairId: free.id, toPatientId: (await newPatient()).id });
+    expect(notAssigned.status).toBe(409);
+    expect(notAssigned.body.message).toBe(ASSIGNMENT_MESSAGES.chairNotAssigned);
+    // Still with the first patient.
+    expect((await chairDetail(chair.id)).currentAssignment?.patientId).toBe(from.id);
+  });
+});

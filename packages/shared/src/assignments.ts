@@ -49,12 +49,29 @@ export const replaceChairSchema = z.object({
 });
 export type ReplaceChairInput = z.input<typeof replaceChairSchema>;
 
+/**
+ * POST /assignments/transfer (4c): an assigned chair goes from its patient (A) to
+ * another patient (B). A is left without a chair. If B already has a chair, it is
+ * a replacement for B: storageLocationId + condition say where B's old chair goes
+ * (required then; the server answers with a field error when they are missing).
+ */
+export const transferChairSchema = z.object({
+  wheelchairId: z.string().min(1, { error: 'יש לבחור כיסא' }),
+  toPatientId: z.string().min(1, { error: 'יש לבחור מטופל/ת' }),
+  storageLocationId: z.string().min(1).nullable().optional().transform((v) => v ?? null),
+  condition: z.enum(RETURN_CONDITIONS).nullable().optional().transform((v) => v ?? null),
+  note: noteField,
+});
+export type TransferChairInput = z.input<typeof transferChairSchema>;
+
 export const ASSIGNMENT_MESSAGES = {
   chairRetired: 'הכיסא הוצא משימוש ואי אפשר לשייך אותו.',
   chairInRepair: 'הכיסא בתיקון ואי אפשר לשייך אותו עד שיחזור לתקין.',
   chairTaken: 'הכיסא כבר משויך למטופל/ת אחר/ת. רעננו את המסך ובחרו כיסא אחר.',
   chairNotAssigned: 'הכיסא אינו משויך כרגע למטופל/ת.',
   sameChair: 'זה הכיסא שכבר משויך למטופל/ת. בחרו כיסא אחר.',
+  samePatient: 'הכיסא כבר משויך למטופל/ת הזה/ו.',
+  oldChairFieldsMissing: 'למטופל/ת כבר יש כיסא: יש לבחור לאיזה מחסן הוא חוזר ואם הוא תקין.',
   patientLeft: 'המטופל/ת עזב/ה את המוסד, ולכן אי אפשר לשייך לו/ה כיסא חדש. אפשר רק להחזיר את הכיסא שלו/ה.',
   patientHasChair: 'למטופל/ת כבר יש כיסא. כדי לתת כיסא אחר, משתמשים ב"החלפת כיסא".',
   patientNoChair: 'למטופל/ת אין כרגע כיסא.',
@@ -67,6 +84,7 @@ export const ASSIGNMENT_MOVE_REASONS = {
   returned: 'החזרה למחסן',
   replacedIn: 'החלפת כיסא – שיוך למטופל/ת',
   replacedOut: 'החלפת כיסא – החזרה למחסן',
+  transferred: 'העברת כיסא בין מטופלים',
 } as const;
 
 /** Why a chair cannot be given to a patient now (null = it can). Same rule as `isAssignable`. */
@@ -111,4 +129,10 @@ export interface AssignmentResult {
   firstChair: boolean;
   /** The chair that went back to storage (return / replacement). */
   returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition } | null;
+}
+
+/** After moving a chair between patients (4c). */
+export interface TransferResult extends AssignmentResult {
+  /** The patient the chair came from (now without a chair). */
+  fromPatient: { id: string; displayName: string };
 }

@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AssignChairInput, AssignmentResult, PatientDetail, ReplaceChairInput, ReturnChairInput } from '@galgalook/shared';
+import type {
+  AssignChairInput,
+  AssignmentResult,
+  PatientDetail,
+  ReplaceChairInput,
+  ReturnChairInput,
+  TransferChairInput,
+  TransferResult,
+} from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Assign / return / replace (Phase 4) and the patient page – always the real API. */
@@ -15,7 +23,7 @@ export function usePatient(id: string | undefined) {
 }
 
 /** Every flow changes chairs, patients, places and the dashboard: refresh them all (also after a refusal – the data was out of date). */
-function useAssignmentMutation<TVars>(fn: (vars: TVars) => Promise<AssignmentResult>) {
+function useAssignmentMutation<TVars, TResult extends AssignmentResult = AssignmentResult>(fn: (vars: TVars) => Promise<TResult>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -36,3 +44,6 @@ export const useReplaceChair = () =>
   useAssignmentMutation(({ patientId, input }: { patientId: string; input: ReplaceChairInput }) =>
     authedRequest<AssignmentResult>(`/patients/${encodeURIComponent(patientId)}/replace-chair`, { method: 'POST', body: input }),
   );
+
+export const useTransferChair = () =>
+  useAssignmentMutation((input: TransferChairInput) => authedRequest<TransferResult>('/assignments/transfer', { method: 'POST', body: input }));

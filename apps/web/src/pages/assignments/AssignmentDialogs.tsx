@@ -4,11 +4,12 @@ import {
   removeNameLabelReminder,
   type AssignmentResult,
   type Condition,
+  type TransferResult,
 } from '@galgalook/shared';
 import { ArrowRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { useAssignChair, useReplaceChair, useReturnChair } from '../../api/assignments.ts';
+import { useAssignChair, useReplaceChair, useReturnChair, useTransferChair } from '../../api/assignments.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
@@ -23,7 +24,7 @@ function Summary({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-navy-50 p-3 text-lg text-navy-950">{children}</p>;
 }
 
-type Flow = 'assign' | 'return' | 'replace';
+type Flow = 'assign' | 'return' | 'replace' | 'transfer';
 
 /** How long a message with a name-label reminder stays (decided 2026-11-29). */
 const LABEL_TOAST_MS = 8000;
@@ -41,7 +42,7 @@ function useDoneToast() {
   const toast = useToast();
   const navigate = useNavigate();
   const canPrint = useCanOfferNameLabel();
-  return (flow: Flow, r: AssignmentResult) => {
+  return (flow: Flow, r: AssignmentResult | TransferResult) => {
     const name = r.patientDisplayName;
     const printLabel = () => navigate(`/labels?patients=${r.patientId}`);
     const lost = canPrint ? { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: printLabel, variant: 'link' as const } : undefined;
@@ -60,6 +61,18 @@ function useDoneToast() {
         details: removeNameLabelReminder(name, r.returned.assetCode),
         durationMs: LABEL_TOAST_MS,
       });
+    } else if (flow === 'transfer' && 'fromPatient' in r) {
+      // The chair carries the first patient's label: it comes off. The second patient's label goes on
+      // (moved from their old chair, or printed for a first chair).
+      const lines = [removeNameLabelReminder(r.fromPatient.displayName, r.assetCode!)];
+      if (r.returned) lines.push(moveNameLabelReminder(name, r.returned.assetCode, r.assetCode!));
+      else if (r.firstChair) lines.push(`ל${name} עדיין אין מדבקת שם.`);
+      else lines.push(attachNameLabelReminder(name, r.assetCode!));
+      toast.show(`הכיסא ${r.assetCode} עבר מ${r.fromPatient.displayName} ל${name}`, 'success', {
+        details: lines.join('\n'),
+        action: r.firstChair && canPrint ? { label: 'הדפסת מדבקת שם', onClick: printLabel, variant: 'button' } : lost,
+        durationMs: LABEL_TOAST_MS,
+      });
     } else if (flow === 'replace' && r.returned) {
       toast.show(`הכיסא של ${name} הוחלף ל-${r.assetCode}`, 'success', {
         details: moveNameLabelReminder(name, r.returned.assetCode, r.assetCode!),
@@ -75,15 +88,17 @@ function useDoneToast() {
  * the user picks the other, then confirms. Nothing is saved before "שיוך".
  */
 export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair; patient?: PickedPatient; onClose: () => void }) {
+  // Both given (a chair dropped on a patient on the board): straight to the confirmation.
+  const preset = Boolean(chair && patient);
   const assign = useAssignChair();
   const [pickedChair, setPickedChair] = useState<PickedChair | null>(chair ?? null);
   const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(patient ?? null);
-  const [step, setStep] = useState<'pick' | 'confirm'>('pick');
+  const [step, setStep] = useState<'pick' | 'confirm'>(preset ? 'confirm' : 'pick');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const doneToast = useDoneToast();
 
-  const title = chair ? `שיוך ${chair.assetCode} למטופל/ת` : `שיוך כיסא ל${patient?.displayName ?? ''}`;
+  const title = preset ? 'אישור שיוך' : chair ? `שיוך ${chair.assetCode} למטופל/ת` : `שיוך כיסא ל${patient?.displayName ?? ''}`;
   const ready = pickedChair && pickedPatient;
 
   const submit = async () => {
@@ -126,10 +141,16 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
             <DialogAlert message={error} />
           </ModalBody>
           <ModalFooter>
-            <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
-              <ArrowRight aria-hidden="true" className="size-5" />
-              חזרה
-            </button>
+            {preset ? (
+              <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+                ביטול
+              </button>
+            ) : (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
+                <ArrowRight aria-hidden="true" className="size-5" />
+                חזרה
+              </button>
+            )}
             <button type="button" className={buttonClass('primary')} disabled={assign.isPending} onClick={() => void submit()} data-autofocus>
               {assign.isPending ? 'משייכים…' : 'שיוך'}
             </button>
@@ -222,16 +243,19 @@ export function ReplaceDialog({
   patient,
   oldChair,
   onClose,
+  initialNewChair,
 }: {
   patient: PickedPatient;
   oldChair: { id: string; assetCode: string };
   onClose: () => void;
+  /** Given when a free chair was dropped on the patient (board): straight to the old-chair step. */
+  initialNewChair?: PickedChair;
 }) {
   const replace = useReplaceChair();
   const doneToast = useDoneToast();
   const { fields, values, showMissing } = useReturnFields(`לאיזה מחסן הכיסא הקודם (${oldChair.assetCode}) חוזר?`);
-  const [step, setStep] = useState<'pick' | 'old'>('pick');
-  const [newChair, setNewChair] = useState<PickedChair | null>(null);
+  const [step, setStep] = useState<'pick' | 'old'>(initialNewChair ? 'old' : 'pick');
+  const [newChair, setNewChair] = useState<PickedChair | null>(initialNewChair ?? null);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -286,6 +310,108 @@ export function ReplaceDialog({
             </button>
             <button type="button" className={buttonClass('primary')} disabled={replace.isPending} onClick={() => void submit()}>
               {replace.isPending ? 'מחליפים…' : 'החלפה'}
+            </button>
+          </ModalFooter>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * "העברת הכיסא למטופל/ת אחר/ת" (assignment board, 4c): an assigned chair goes from
+ * `from` to another patient. The confirmation says `from` is left without a chair;
+ * if the target already has a chair it is a replacement, with the choice for that
+ * old chair (storage room + fine / needs repair). Nothing is saved before "העברה".
+ */
+export function TransferDialog({
+  chair,
+  from,
+  to: presetTo,
+  onClose,
+}: {
+  chair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string };
+  from: { id: string; displayName: string };
+  /** Given when the chair was dropped on a patient; otherwise the user picks one. */
+  to?: PickedPatient;
+  onClose: () => void;
+}) {
+  const transfer = useTransferChair();
+  const doneToast = useDoneToast();
+  const [to, setTo] = useState<PickedPatient | null>(presetTo ?? null);
+  const [step, setStep] = useState<'pick' | 'confirm'>(presetTo ? 'confirm' : 'pick');
+  const oldChair = to?.currentChair ?? null;
+  const { fields, values, showMissing } = useReturnFields(oldChair ? `לאיזה מחסן הכיסא הקודם של ${to?.displayName} (${oldChair.assetCode}) חוזר?` : undefined);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!to) return;
+    if (oldChair && !values) return showMissing();
+    setError(null);
+    try {
+      const done = await transfer.mutateAsync({
+        wheelchairId: chair.id,
+        toPatientId: to.id,
+        storageLocationId: oldChair ? values!.storageLocationId : null,
+        condition: oldChair ? values!.condition : null,
+        note: oldChair ? values!.note : note,
+      });
+      doneToast('transfer', done);
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`העברת ${chair.assetCode} למטופל/ת אחר/ת`} size="lg">
+      {step === 'pick' ? (
+        <>
+          <ModalBody>
+            <PatientPicker selected={to} onSelect={setTo} mode="any" excludeId={from.id} />
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+              ביטול
+            </button>
+            <button type="button" className={buttonClass('primary')} disabled={!to} onClick={() => setStep('confirm')}>
+              המשך
+            </button>
+          </ModalFooter>
+        </>
+      ) : (
+        <>
+          <ModalBody className="space-y-4">
+            <Summary>
+              להעביר את <span className="ltr-nums font-bold">{chair.assetCode}</span> ({chair.modelName} ·{' '}
+              <span className="ltr-nums">{chair.seatSizeLabel}</span>) מ<strong>{from.displayName}</strong> ל<strong>{to!.displayName}</strong>?
+            </Summary>
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+              {from.displayName} יישאר/תישאר בלי כיסא.
+              {oldChair ? (
+                <>
+                  {' '}
+                  ל{to!.displayName} כבר יש כיסא (<span className="ltr-nums">{oldChair.assetCode}</span>) – זו החלפה, והכיסא הזה יחזור למחסן.
+                </>
+              ) : null}
+            </p>
+            {oldChair ? fields : <NoteField label="הערה" value={note} onChange={setNote} hint="ההערה תישמר בהיסטוריה של הכיסא ושל המטופלים." />}
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
+            {presetTo ? (
+              <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+                ביטול
+              </button>
+            ) : (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
+                <ArrowRight aria-hidden="true" className="size-5" />
+                חזרה
+              </button>
+            )}
+            <button type="button" className={buttonClass('primary')} disabled={transfer.isPending} onClick={() => void submit()} data-autofocus>
+              {transfer.isPending ? 'מעבירים…' : 'העברה'}
             </button>
           </ModalFooter>
         </>

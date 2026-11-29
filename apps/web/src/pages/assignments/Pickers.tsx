@@ -25,6 +25,8 @@ export interface PickedPatient {
   id: string;
   displayName: string;
   departmentName: string;
+  /** The chair the patient has now (only filled by the "any patient" picker and the board). */
+  currentChair?: { id: string; assetCode: string } | null;
 }
 
 function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
@@ -209,14 +211,27 @@ export function ChairPicker({
 /**
  * Patients who can get a chair: in the institution and without a chair
  * (a patient with a chair gets another one through "החלפת כיסא").
+ * mode "any" (moving a chair between patients): every patient in the institution
+ * except `excludeId`; a patient with a chair is shown with it (that is a replacement).
  */
-export function PatientPicker({ selected, onSelect }: { selected: PickedPatient | null; onSelect: (p: PickedPatient) => void }) {
+export function PatientPicker({
+  selected,
+  onSelect,
+  mode = 'withoutChair',
+  excludeId,
+}: {
+  selected: PickedPatient | null;
+  onSelect: (p: PickedPatient) => void;
+  mode?: 'withoutChair' | 'any';
+  excludeId?: string;
+}) {
   const catalogs = useCatalogs();
   const [q, setQ] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const patients = usePatients({ q: q.trim() || undefined, departmentId: departmentId || undefined, status: 'active' });
   const departmentSelectId = useId();
-  const withoutChair = (patients.data ?? []).filter((p: PatientListItem) => !p.currentChair);
+  const withoutChair = (patients.data ?? []).filter((p: PatientListItem) => (mode === 'any' ? p.id !== excludeId : !p.currentChair));
+  const listLabel = mode === 'any' ? 'מטופלים במוסד' : 'מטופלים בלי כיסא';
   const color = (id: string) => catalogs.data?.locations.find((l) => l.departmentId === id)?.color;
 
   return (
@@ -237,26 +252,43 @@ export function PatientPicker({ selected, onSelect }: { selected: PickedPatient 
           </select>
         </div>
       </div>
-      <p className="text-sm text-navy-600">מוצגים מטופלים שנמצאים במוסד ואין להם כיסא. להחלפת כיסא – מדף המטופל/ת.</p>
+      <p className="text-sm text-navy-600">
+        {mode === 'any'
+          ? 'מוצגים מטופלים שנמצאים במוסד. מי שיש לו/ה כבר כיסא – הכיסא שלו/ה יוחזר למחסן (החלפה).'
+          : 'מוצגים מטופלים שנמצאים במוסד ואין להם כיסא. להחלפת כיסא – מדף המטופל/ת.'}
+      </p>
       {patients.isPending || !patients.isFetchedAfterMount ? (
         <LoadingState label="טוען מטופלים…" />
       ) : patients.isError ? (
         <ErrorState onRetry={() => void patients.refetch()} />
       ) : withoutChair.length === 0 ? (
-        <EmptyState title="לא נמצאו מטופלים בלי כיסא" description="נסו לשנות את החיפוש או את המחלקה." />
+        <EmptyState title={mode === 'any' ? 'לא נמצאו מטופלים' : 'לא נמצאו מטופלים בלי כיסא'} description="נסו לשנות את החיפוש או את המחלקה." />
       ) : (
-        <ul role="radiogroup" aria-label="מטופלים בלי כיסא" className="space-y-1">
+        <ul role="radiogroup" aria-label={listLabel} className="space-y-1">
           {withoutChair.map((p) => (
             <Option
               key={p.id}
               selected={selected?.id === p.id}
               label={`${p.displayName} · מחלקת ${p.departmentName}`}
-              onSelect={() => onSelect({ id: p.id, displayName: p.displayName, departmentName: p.departmentName })}
+              onSelect={() =>
+                onSelect({
+                  id: p.id,
+                  displayName: p.displayName,
+                  departmentName: p.departmentName,
+                  currentChair: p.currentChair ? { id: p.currentChair.id, assetCode: p.currentChair.assetCode } : null,
+                })
+              }
             >
               <span className="block font-semibold text-navy-950">{p.displayName}</span>
               <span className="flex items-center gap-1.5 text-sm text-navy-600">
                 {color(p.departmentId) ? <PlaceDot color={color(p.departmentId)!} /> : null}
                 מחלקת {p.departmentName}
+                {mode === 'any' && p.currentChair ? (
+                  <>
+                    {' · יש כיסא: '}
+                    <span className="ltr-nums">{p.currentChair.assetCode}</span>
+                  </>
+                ) : null}
               </span>
             </Option>
           ))}

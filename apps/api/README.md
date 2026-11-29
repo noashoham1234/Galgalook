@@ -46,6 +46,7 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/assignments` | assignments.manage | `{wheelchairId, patientId, note?}` – an available chair to a patient in the institution without a chair |
 | POST | `/wheelchairs/:id/return` | assignments.manage | `{storageLocationId, condition: ready or in_repair, note?}` – ends the assignment |
 | POST | `/patients/:id/replace-chair` | assignments.manage | `{wheelchairId, storageLocationId, condition, note?}` – old chair returned + new chair assigned in one step |
+| POST | `/assignments/transfer` | assignments.manage | `{wheelchairId, toPatientId, storageLocationId?, condition?, note?}` – an assigned chair to another patient (the old chair of the target, if any, back to storage) |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |
 | GET | `/users` · `/users/audit` | users.manage | users · user-changes log |

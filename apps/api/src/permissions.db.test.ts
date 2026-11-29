@@ -20,7 +20,7 @@ let counter = 0;
 const unique = () => `${++counter}`;
 
 /** Ids from the demo data, read once. */
-const ids = {} as { flow: Record<UserRole, { assignChair: string; assignPatient: string; returnChair: string; replacePatient: string; replaceChair: string }>; freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
+const ids = {} as { flow: Record<UserRole, { assignChair: string; assignPatient: string; returnChair: string; replacePatient: string; replaceChair: string; transferChair: string; transferTo: string }>; freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -56,12 +56,15 @@ beforeAll(async () => {
   for (const role of ['physiotherapist', 'physio_manager', 'management'] as const) {
     const returning = await withChair(`החזרה ${role}`);
     const replacing = await withChair(`החלפה ${role}`);
+    const transferring = await withChair(`העברה ${role}`);
     ids.flow[role] = {
       assignChair: (await newChair()).id,
       assignPatient: (await newPatient(`שיוך ${role}`)).id,
       returnChair: returning.chair.id,
       replacePatient: replacing.patient.id,
       replaceChair: (await newChair()).id,
+      transferChair: transferring.chair.id,
+      transferTo: (await newPatient(`יעד העברה ${role}`)).id,
     };
   }
 });
@@ -144,6 +147,11 @@ const cases: Case[] = [
     run: (a, role) =>
       a.post(`/patients/${ids.flow[role].replacePatient}/replace-chair`, { wheelchairId: ids.flow[role].replaceChair, storageLocationId: ids.storage, condition: 'ready' }),
   },
+  {
+    name: 'move a chair between patients',
+    allowed: EDITORS,
+    run: (a, role) => a.post('/assignments/transfer', { wheelchairId: ids.flow[role].transferChair, toPatientId: ids.flow[role].transferTo }),
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -174,7 +182,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

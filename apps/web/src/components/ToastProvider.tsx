@@ -59,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <CodeText text={t.message} />
                 </p>
                 {t.details ? (
-                  <p>
+                  <p className="whitespace-pre-line">
                     <CodeText text={t.details} />
                   </p>
                 ) : null}

@@ -152,3 +152,37 @@ for (const [role, user] of [
     await check('department');
   });
 }
+
+test('assignment board', async ({ page }, testInfo) => {
+  const project = testInfo.project.name;
+  if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 800 });
+  const shot = (name: string, fullPage = false) => page.screenshot({ path: `${dir}/board-${project}-${name}.png`, fullPage });
+  await loginViaApi(page, ADMIN);
+  await page.goto('/assignments');
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot('page');
+  await shot('page-full', true);
+  if (project === 'desktop') {
+    // In the middle of a drag: the targets light up.
+    const source = page.locator('[data-chair-chip]').first();
+    const s = (await source.boundingBox())!;
+    await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(s.x + 40, s.y + 40, { steps: 5 });
+    const target = page.locator('[data-patient-card]').nth(2);
+    const t = (await target.boundingBox())!;
+    await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 10 });
+    await shot('dragging');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+  } else {
+    await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
+    await shot('menu');
+  }
+  await loginViaApi(page, BOARD);
+  await page.goto('/assignments');
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot('management');
+});

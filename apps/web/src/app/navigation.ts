@@ -44,7 +44,7 @@ export const navGroups: NavGroup[] = [
       { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי', desktopOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility, phase: 1, description: 'רשימת המלאי, חיפוש וסינון' },
       { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 1, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון', phoneOnly: true },
-      { to: '/assignments', label: 'לוח שיוכים', icon: SquareKanban, phase: 4, description: 'שיוך כיסאות למטופלים, החזרה והחלפה' },
+      { to: '/assignments', label: 'לוח שיוכים', icon: SquareKanban, phase: 1, description: 'שיוך כיסאות למטופלים, החזרה והחלפה' },
     ],
   },
   {

@@ -6,6 +6,7 @@ import {
   formatAssetCode,
   formatPatientName,
   type AssignmentResult,
+  type TransferResult,
   type Condition,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
@@ -281,6 +282,97 @@ export class AssignmentsService {
         storageName: storage.name,
         condition: input.condition,
       });
+    });
+  }
+
+  /**
+   * "העברת כיסא" (4c, the assignment board): an assigned chair goes from its
+   * patient (A) to another patient (B) in one step. A is left without a chair.
+   * If B already has a chair, B's old chair goes back to storage (storage room +
+   * fine / needs repair, like a return). Both or nothing.
+   */
+  async transfer(
+    actorId: string,
+    input: { wheelchairId: string; toPatientId: string; storageLocationId: string | null; condition: Condition | null; note: string | null },
+  ): Promise<TransferResult> {
+    return this.run(async (tx) => {
+      // Validate before locking (a failed query would abort the transaction).
+      const before = await AssignmentsService.chair(tx, input.wheelchairId);
+      const fromId = before.assignments[0]?.patientId;
+      if (!fromId) throw new ConflictException(ASSIGNMENT_MESSAGES.chairNotAssigned);
+      if (fromId === input.toPatientId) throw new ConflictException(ASSIGNMENT_MESSAGES.samePatient);
+      const targetBefore = await AssignmentsService.patient(tx, input.toPatientId);
+      const oldChairId = targetBefore.assignments[0]?.wheelchairId ?? null;
+
+      await AssignmentsService.lockChairs(tx, oldChairId ? [input.wheelchairId, oldChairId] : [input.wheelchairId]);
+      for (const id of [fromId, input.toPatientId].sort()) await AssignmentsService.lockPatient(tx, id);
+
+      // Re-read on the locked rows: someone may have changed them meanwhile.
+      const chair = await AssignmentsService.chair(tx, input.wheelchairId);
+      const active = chair.assignments[0];
+      if (!active || active.patientId !== fromId) throw new ConflictException(ASSIGNMENT_MESSAGES.chairTaken);
+      const from = await AssignmentsService.patient(tx, fromId);
+      const to = await AssignmentsService.patient(tx, input.toPatientId);
+      if ((to.assignments[0]?.wheelchairId ?? null) !== oldChairId) throw new ConflictException(ASSIGNMENT_MESSAGES.chairTaken);
+      AssignmentsService.assertPatientCanReceive(to);
+      if (chair.condition === 'in_repair') throw new ConflictException(ASSIGNMENT_MESSAGES.chairInRepair);
+
+      let storageName: string | null = null;
+      if (oldChairId) {
+        if (!input.storageLocationId || !input.condition) throw fieldError('storageLocationId', ASSIGNMENT_MESSAGES.oldChairFieldsMissing);
+        storageName = (await AssignmentsService.storage(tx, input.storageLocationId)).name;
+      }
+      // The target had no chair before at all → no name label yet.
+      const firstChair = (await tx.assignment.count({ where: { patientId: to.id } })) === 0;
+
+      const at = new Date();
+      // A: ends without a return (the chair does not go to storage, it goes to B).
+      await tx.assignment.update({ where: { id: active.id }, data: { endedAt: at, endedById: actorId, endNote: input.note } });
+      let oldChair: ChairState | null = null;
+      if (oldChairId) {
+        oldChair = await AssignmentsService.chair(tx, oldChairId);
+        await AssignmentsService.end(
+          tx,
+          actorId,
+          to.assignments[0]!.id,
+          oldChair,
+          to,
+          { storageLocationId: input.storageLocationId!, condition: input.condition!, note: input.note },
+          ASSIGNMENT_MOVE_REASONS.replacedOut,
+          at,
+        );
+      }
+      await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: to.id, startedAt: at, assignedById: actorId, startNote: input.note } });
+      await tx.locationEvent.create({
+        data: {
+          wheelchairId: chair.id,
+          fromLocationId: from.department.location?.id ?? null,
+          toLocationId: to.department.location!.id,
+          at,
+          reason: ASSIGNMENT_MOVE_REASONS.transferred,
+          actorId,
+        },
+      });
+      await writeAudit(tx, {
+        actorId,
+        action: 'assignment.transferred',
+        entityType: 'wheelchair',
+        entityId: chair.id,
+        before: { patientId: from.id, department: from.department.name },
+        after: {
+          patientId: to.id,
+          department: to.department.name,
+          ...(oldChair ? { oldChair: formatAssetCode(oldChair.assetNumber), oldChairStorage: storageName, oldChairCondition: input.condition } : {}),
+          note: input.note,
+        },
+      });
+      const returned = oldChair
+        ? { wheelchairId: oldChair.id, assetCode: formatAssetCode(oldChair.assetNumber), storageName: storageName!, condition: input.condition! }
+        : null;
+      return {
+        ...AssignmentsService.result(to, chair, returned, firstChair),
+        fromPatient: { id: from.id, displayName: formatPatientName(from) },
+      };
     });
   }
 }
