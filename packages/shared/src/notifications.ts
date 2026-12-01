@@ -1,19 +1,34 @@
 import { z } from 'zod';
+import { REQUEST_STATUS_LABELS, type ChairRequestStatus } from './chair-requests.ts';
 
 /**
- * In-app notifications (the bell in the top bar). First kind (2026-11-26):
- * "שכחתי סיסמה" requests, sent to every user who manages users. Phase 4 adds
- * chair-request notifications.
+ * In-app notifications (the bell in the top bar, for every user since Phase 4d):
+ * - "password_reset_request": "שכחתי סיסמה", to every user who manages users;
+ * - "chair_request_status": a chair request changed status, to its requester
+ *   (not when they changed it themselves); `subject` = who changed it;
+ * - "matching_chair": a chair of exactly the requested model + size became
+ *   available (returned fine, repair finished, new chair), to the requester and
+ *   every physio manager. Never assigned automatically.
+ * Read notifications stay in the list for NOTIFICATION_KEEP_DAYS, then they are
+ * no longer shown (never deleted).
  */
-export type NotificationKind = 'password_reset_request';
+export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair';
+
+export const NOTIFICATION_KEEP_DAYS = 30;
 
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
   createdAt: string;
   readAt: string | null;
-  /** The user the notification is about (e.g. who asked for a new password). */
+  /** The user the notification is about (who asked for a new password / who changed a request). */
   subject: { id: string; fullName: string } | null;
+  /** The chair request (request kinds). */
+  request: { id: string; patientDisplayName: string; modelName: string; seatSizeLabel: string; urgent: boolean } | null;
+  /** The status the request moved to ("chair_request_status"). */
+  requestStatus: ChairRequestStatus | null;
+  /** The chair that became available ("matching_chair"), with whether it is STILL available now. */
+  chair: { id: string; assetCode: string; locationName: string | null; stillAvailable: boolean } | null;
 }
 
 export interface NotificationsResponse {
@@ -22,10 +37,21 @@ export interface NotificationsResponse {
   unread: number;
 }
 
+const requestWords = (r: NonNullable<AppNotification['request']>) =>
+  `${r.modelName} · ${r.seatSizeLabel} עבור ${r.patientDisplayName}${r.urgent ? ' (דחוף)' : ''}`;
+
 export function notificationText(n: AppNotification): string {
   switch (n.kind) {
     case 'password_reset_request':
       return `${n.subject?.fullName ?? 'עובד/ת'} ביקש/ה איפוס סיסמה`;
+    case 'chair_request_status':
+      return n.request && n.requestStatus
+        ? `הבקשה לכיסא ${requestWords(n.request)} סומנה "${REQUEST_STATUS_LABELS[n.requestStatus]}"${n.subject ? ` על ידי ${n.subject.fullName}` : ''}`
+        : 'עדכון בבקשה לכיסא';
+    case 'matching_chair':
+      return n.request && n.chair
+        ? `כיסא מתאים התפנה: ${n.chair.assetCode}${n.chair.locationName ? ` ב${n.chair.locationName}` : ''} – לבקשה ${requestWords(n.request)}${n.chair.stillAvailable ? '' : '. הכיסא כבר לא זמין.'}`
+        : 'כיסא מתאים התפנה';
   }
 }
 

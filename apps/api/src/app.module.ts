@@ -1,6 +1,7 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { AssignmentsModule } from './assignments/assignments.module.ts';
 import { RepairsModule } from './repairs/repairs.module.ts';
+import { ChairRequestsModule } from './chair-requests/chair-requests.module.ts';
 import { AuthModule } from './auth/auth.module.ts';
 import { APP_CONFIG, type AppConfig } from './config/env.ts';
 import { HealthController } from './health/health.controller.ts';
@@ -29,7 +30,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule],
       controllers: [HealthController],
     };
   }

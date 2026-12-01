@@ -24,7 +24,7 @@ function useRepairMutation(path: (wheelchairId: string) => string) {
     mutationFn: ({ wheelchairId, input }: { wheelchairId: string; input: RepairStepInput }) =>
       authedRequest<{ repairId: string }>(path(wheelchairId), { method: 'POST', body: input }),
     onSettled: () =>
-      Promise.all(['wheelchairs', 'repairs', 'patients', 'places', 'dashboard'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+      Promise.all(['wheelchairs', 'repairs', 'patients', 'places', 'dashboard', 'chair-requests', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

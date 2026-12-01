@@ -86,26 +86,28 @@ model Location {
 
 /// The chair model ("דגם") catalog.
 model WheelchairModel {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  name        String       @unique
-  sortOrder   Int          @map("sort_order")
-  active      Boolean      @default(true)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  wheelchairs Wheelchair[]
+  id            String         @id @default(uuid(7)) @db.Uuid
+  name          String         @unique
+  sortOrder     Int            @map("sort_order")
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  wheelchairs   Wheelchair[]
+  chairRequests ChairRequest[]
 
   @@map("wheelchair_models")
 }
 
 /// Seat size ("מידה") catalog, width X depth in cm. CHECK (SQL): both positive.
 model SeatSize {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  widthCm     Int          @map("width_cm")
-  depthCm     Int          @map("depth_cm")
-  active      Boolean      @default(true)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  wheelchairs Wheelchair[]
+  id            String         @id @default(uuid(7)) @db.Uuid
+  widthCm       Int            @map("width_cm")
+  depthCm       Int            @map("depth_cm")
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  wheelchairs   Wheelchair[]
+  chairRequests ChairRequest[]
 
   @@unique([widthCm, depthCm])
   @@map("seat_sizes")
@@ -126,21 +128,22 @@ model AccessoryType {
 
 /// Minimal patient record. No medical details.
 model Patient {
-  id           String       @id @default(uuid(7)) @db.Uuid
+  id            String         @id @default(uuid(7)) @db.Uuid
   /// Identified by `id` only – the institution has no internal patient ID.
   /// Hebrew name parts are optional when the English part is entered (CHECK in SQL: each part in at least one language).
-  firstName    String?      @map("first_name")
+  firstName     String?        @map("first_name")
   /// Shown first: "שם משפחה שם פרטי".
-  lastName     String?      @map("last_name")
+  lastName      String?        @map("last_name")
   /// Optional English name for the name label (printed "LASTNAME FIRSTNAME" in capitals).
-  firstNameEn  String?      @map("first_name_en")
-  lastNameEn   String?      @map("last_name_en")
-  departmentId String       @map("department_id") @db.Uuid
-  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  active       Boolean      @default(true)
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  assignments  Assignment[]
+  firstNameEn   String?        @map("first_name_en")
+  lastNameEn    String?        @map("last_name_en")
+  departmentId  String         @map("department_id") @db.Uuid
+  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  assignments   Assignment[]
+  chairRequests ChairRequest[]
 
   @@index([departmentId])
   @@index([lastName, firstName])
@@ -182,6 +185,7 @@ model Wheelchair {
   assignments       Assignment[]
   locationEvents    LocationEvent[]
   repairs           Repair[]
+  notifications     Notification[]
 
   @@index([modelId])
   @@index([seatSizeId])
@@ -293,6 +297,8 @@ model User {
   repairsOpened         Repair[]              @relation("RepairOpenedBy")
   repairsClosed         Repair[]              @relation("RepairClosedBy")
   repairPhotos          RepairPhoto[]         @relation("RepairPhotoUploadedBy")
+  chairRequests         ChairRequest[]        @relation("ChairRequestRequestedBy")
+  chairRequestsChanged  ChairRequest[]        @relation("ChairRequestStatusChangedBy")
 
   @@map("users")
 }
@@ -380,21 +386,30 @@ model InstitutionSettings {
 /// One notification for one user. kind "password_reset_request": subject = the
 /// user who asked ("שכחתי סיסמה"); read when opened or when their password is reset.
 model Notification {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
-  user          User      @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
-  kind          String
-  subjectUserId String?   @map("subject_user_id") @db.Uuid
-  subjectUser   User?     @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  readAt        DateTime? @map("read_at") @db.Timestamptz(3)
+  id             String              @id @default(uuid(7)) @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  user           User                @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
+  kind           String
+  subjectUserId  String?             @map("subject_user_id") @db.Uuid
+  subjectUser    User?               @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt         DateTime?           @map("read_at") @db.Timestamptz(3)
   /// A password-reset request is handled (the password was reset) – hidden from every bell.
-  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(3)
-  resolvedById  String?   @map("resolved_by_id") @db.Uuid
-  resolvedBy    User?     @relation("NotificationResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+  resolvedAt     DateTime?           @map("resolved_at") @db.Timestamptz(3)
+  resolvedById   String?             @map("resolved_by_id") @db.Uuid
+  resolvedBy     User?               @relation("NotificationResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+  /// Phase 4d: the chair request the notification is about (status change / matching chair).
+  chairRequestId String?             @map("chair_request_id") @db.Uuid
+  chairRequest   ChairRequest?       @relation(fields: [chairRequestId], references: [id], onDelete: Restrict)
+  /// Phase 4d: the chair that became available ("כיסא מתאים התפנה").
+  wheelchairId   String?             @map("wheelchair_id") @db.Uuid
+  wheelchair     Wheelchair?         @relation(fields: [wheelchairId], references: [id], onDelete: Restrict)
+  /// Phase 4d: the new status of the request (kind "chair_request_status").
+  requestStatus  ChairRequestStatus? @map("request_status")
 
   @@index([userId, createdAt])
   @@index([subjectUserId, kind, createdAt])
+  @@index([wheelchairId, chairRequestId], map: "notifications_wheelchair_request_idx")
   @@map("notifications")
 }
 
@@ -448,4 +463,44 @@ model RepairPhoto {
 
   @@index([repairId])
   @@map("repair_photos")
+}
+
+// ---------- Chair requests (Phase 4d) ----------
+
+/// "פתוחה" → "הוזמן" → "התקבל", or "בוטלה" (while not received).
+enum ChairRequestStatus {
+  open
+  ordered
+  received
+  cancelled
+}
+
+/// "בקשה לכיסא": a waiting list entry for a patient (model + seat size, "דחוף" or not).
+/// Partial unique index (SQL): at most one active (open / ordered) request per patient.
+/// A physiotherapist sees only their own requests; the physio manager and management see all.
+model ChairRequest {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  patientId         String             @map("patient_id") @db.Uuid
+  patient           Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  modelId           String             @map("model_id") @db.Uuid
+  model             WheelchairModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  seatSizeId        String             @map("seat_size_id") @db.Uuid
+  seatSize          SeatSize           @relation(fields: [seatSizeId], references: [id], onDelete: Restrict)
+  urgent            Boolean            @default(false)
+  note              String?
+  status            ChairRequestStatus @default(open)
+  requestedById     String             @map("requested_by_id") @db.Uuid
+  requestedBy       User               @relation("ChairRequestRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  statusChangedAt   DateTime?          @map("status_changed_at") @db.Timestamptz(3)
+  statusChangedById String?            @map("status_changed_by_id") @db.Uuid
+  statusChangedBy   User?              @relation("ChairRequestStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: Restrict)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  notifications     Notification[]
+
+  @@index([status, urgent, createdAt])
+  @@index([requestedById])
+  @@index([patientId])
+  @@index([modelId, seatSizeId])
+  @@map("chair_requests")
 }

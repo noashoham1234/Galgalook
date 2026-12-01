@@ -1,11 +1,13 @@
 import { ASSIGNMENT_MESSAGES } from '@galgalook/shared';
-import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility, ClipboardList, ClipboardPlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCan } from '../../auth/useCan.ts';
+import { useChairRequests } from '../../api/chairRequests.ts';
+import { RequestDialog, RequestRow } from '../requests/RequestParts.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
@@ -40,6 +42,9 @@ export function PatientDetailPage() {
   const catalogs = useCatalogs();
   const canAssign = useCan('assignments.manage');
   const canEdit = useCan('patients.edit');
+  const canRequest = useCan('requests.create');
+  // The requests the user may see (a physiotherapist: their own).
+  const requests = useChairRequests({ status: 'all', patientId: id });
   const offerLabel = useCanOfferNameLabel();
   // The open dialog keeps what it was opened with (the page refreshes after saving while it shows its last step).
   const [open, setOpen] = useState<ReactNode>(null);
@@ -93,6 +98,12 @@ export function PatientDetailPage() {
               <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<PatientDialog patient={p} onClose={close} onMovedWithChair={setMoved} />)}>
                 <Pencil aria-hidden="true" className="size-5" />
                 עריכה
+              </button>
+            ) : null}
+            {canRequest && p.active ? (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<RequestDialog patient={picked} onClose={close} />)}>
+                <ClipboardPlus aria-hidden="true" className="size-5" />
+                בקשה לכיסא
               </button>
             ) : null}
             {offerLabel ? (
@@ -154,7 +165,16 @@ export function PatientDetailPage() {
           </Section>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+          {requests.data && requests.data.length > 0 ? (
+            <Section title="בקשות לכיסא" icon={<ClipboardList aria-hidden="true" className="size-5 text-teal-700" />}>
+              <ul className="-mx-4 divide-y divide-navy-100">
+                {requests.data.map((r) => (
+                  <RequestRow key={r.id} request={r} showPatient={false} />
+                ))}
+              </ul>
+            </Section>
+          ) : null}
           <Section title="היסטוריית כיסאות" icon={<History aria-hidden="true" className="size-5 text-teal-700" />}>
             {p.assignments.length === 0 ? (
               <p className="text-navy-600">למטופל/ת לא היה כיסא עד עכשיו.</p>

@@ -12,6 +12,7 @@ import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { CHAIR_MESSAGES } from '../wheelchairs/wheelchairs.service.ts';
 import { chairInclude, chairLocation, SYSTEM_ACTOR } from '../wheelchairs/wheelchair-views.ts';
+import { notifyMatchingChair } from '../notifications/notify.ts';
 import { closeRepairRecord, decodeRepairPhotos, findOpenRepair, openRepairRecord } from './repair-records.ts';
 
 type Tx = Prisma.TransactionClient;
@@ -61,6 +62,8 @@ export class RepairsService {
       const open = await findOpenRepair(tx, chair.id);
       if (!open || chair.condition !== 'in_repair') throw new ConflictException(REPAIR_MESSAGES.notInRepair);
       await closeRepairRecord(tx, { repairId: open.id, wheelchairId: chair.id, actorId, note: input.note, photos, at: new Date() });
+      // Fixed and not assigned: tell whoever waits for exactly this model + size.
+      await notifyMatchingChair(tx, chair.id);
       await writeAudit(tx, {
         actorId,
         action: 'repair.closed',

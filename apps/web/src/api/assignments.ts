@@ -28,7 +28,7 @@ function useAssignmentMutation<TVars, TResult extends AssignmentResult = Assignm
   return useMutation({
     mutationFn: fn,
     onSettled: () =>
-      Promise.all(['patients', 'wheelchairs', 'places', 'dashboard'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+      Promise.all(['patients', 'wheelchairs', 'places', 'dashboard', 'chair-requests', 'notifications', 'repairs'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

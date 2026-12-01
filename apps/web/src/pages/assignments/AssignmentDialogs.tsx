@@ -4,12 +4,14 @@ import {
   removeNameLabelReminder,
   type AssignmentResult,
   type Condition,
+  type PatientActiveRequest,
   type TransferResult,
 } from '@galgalook/shared';
 import { ArrowRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAssignChair, useReplaceChair, useReturnChair, useTransferChair } from '../../api/assignments.ts';
+import { usePatientActiveRequest } from '../../api/chairRequests.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
@@ -84,6 +86,42 @@ function useDoneToast() {
 }
 
 /**
+ * The patient has an active chair request (4d): ask to mark it "התקבל" with this
+ * chair (checked by default), and warn mildly when the chair is not the requested
+ * model + size. A suggestion only – the decision is the user's.
+ */
+function RequestQuestion({
+  request,
+  chair,
+  receive,
+  onReceive,
+}: {
+  request: PatientActiveRequest;
+  chair: { modelName: string; seatSizeLabel: string };
+  receive: boolean;
+  onReceive: (v: boolean) => void;
+}) {
+  const matches = chair.modelName === request.modelName && chair.seatSizeLabel === request.seatSizeLabel;
+  return (
+    <div className="space-y-2 rounded-lg border border-navy-200 p-3">
+      <p className="text-navy-800">
+        למטופל/ת יש בקשה פתוחה לכיסא <strong>{request.modelName}</strong> · <span className="ltr-nums">{request.seatSizeLabel}</span>
+        {request.urgent ? ' (דחוף)' : ''}.
+      </p>
+      {matches ? null : (
+        <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">
+          הדגם או המידה של הכיסא שנבחר שונים מהבקשה. אפשר להמשיך.
+        </p>
+      )}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
+        <input type="checkbox" className="size-5 accent-teal-700" checked={receive} onChange={(e) => onReceive(e.target.checked)} />
+        לסמן את הבקשה כ"התקבל"
+      </label>
+    </div>
+  );
+}
+
+/**
  * "שיוך": one side is fixed (the chair from its page, or the patient from theirs);
  * the user picks the other, then confirms. Nothing is saved before "שיוך".
  */
@@ -91,9 +129,11 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
   // Both given (a chair dropped on a patient on the board): straight to the confirmation.
   const preset = Boolean(chair && patient);
   const assign = useAssignChair();
+  const [receive, setReceive] = useState(true);
   const [pickedChair, setPickedChair] = useState<PickedChair | null>(chair ?? null);
   const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(patient ?? null);
   const [step, setStep] = useState<'pick' | 'confirm'>(preset ? 'confirm' : 'pick');
+  const activeRequest = usePatientActiveRequest(pickedPatient?.id);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const doneToast = useDoneToast();
@@ -105,7 +145,12 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
     if (!pickedChair || !pickedPatient) return;
     setError(null);
     try {
-      const done = await assign.mutateAsync({ wheelchairId: pickedChair.id, patientId: pickedPatient.id, note });
+      const done = await assign.mutateAsync({
+        wheelchairId: pickedChair.id,
+        patientId: pickedPatient.id,
+        note,
+        receiveRequestId: activeRequest.data && receive ? activeRequest.data.id : null,
+      });
       doneToast('assign', done);
       onClose();
     } catch (e) {
@@ -118,7 +163,11 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
       {step === 'pick' ? (
         <>
           <ModalBody>
-            {chair ? <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} /> : <ChairPicker selected={pickedChair} onSelect={setPickedChair} />}
+            {chair ? (
+              <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} />
+            ) : (
+              <ChairPicker selected={pickedChair} onSelect={setPickedChair} request={activeRequest.data ?? null} />
+            )}
           </ModalBody>
           <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
@@ -137,6 +186,7 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
               <span className="ltr-nums">{pickedChair!.seatSizeLabel}</span>) ל<strong>{pickedPatient!.displayName}</strong> – מחלקת{' '}
               {pickedPatient!.departmentName}?
             </Summary>
+            {activeRequest.data ? <RequestQuestion request={activeRequest.data} chair={pickedChair!} receive={receive} onReceive={setReceive} /> : null}
             <NoteField label="הערה" value={note} onChange={setNote} hint="ההערה תישמר בהיסטוריה של הכיסא ושל המטופל/ת." />
             <DialogAlert message={error} />
           </ModalBody>
@@ -252,6 +302,8 @@ export function ReplaceDialog({
   initialNewChair?: PickedChair;
 }) {
   const replace = useReplaceChair();
+  const activeRequest = usePatientActiveRequest(patient.id);
+  const [receive, setReceive] = useState(true);
   const doneToast = useDoneToast();
   const { fields, values, showMissing } = useReturnFields(`לאיזה מחסן הכיסא הקודם (${oldChair.assetCode}) חוזר?`);
   const [step, setStep] = useState<'pick' | 'old'>(initialNewChair ? 'old' : 'pick');
@@ -263,7 +315,10 @@ export function ReplaceDialog({
     if (!values) return showMissing();
     setError(null);
     try {
-      const done = await replace.mutateAsync({ patientId: patient.id, input: { ...values, wheelchairId: newChair.id } });
+      const done = await replace.mutateAsync({
+        patientId: patient.id,
+        input: { ...values, wheelchairId: newChair.id, receiveRequestId: activeRequest.data && receive ? activeRequest.data.id : null },
+      });
       doneToast('replace', done);
       onClose();
     } catch (e) {
@@ -279,7 +334,7 @@ export function ReplaceDialog({
             <p className="text-navy-800">
               1. בחירת הכיסא החדש. הכיסא הנוכחי (<span className="ltr-nums">{oldChair.assetCode}</span>) יחזור למחסן בשלב הבא.
             </p>
-            <ChairPicker selected={newChair} onSelect={setNewChair} />
+            <ChairPicker selected={newChair} onSelect={setNewChair} request={activeRequest.data ?? null} />
           </ModalBody>
           <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
@@ -297,6 +352,7 @@ export function ReplaceDialog({
               {patient.displayName} יקבל/תקבל את <span className="ltr-nums font-bold">{newChair!.assetCode}</span> ({newChair!.modelName} ·{' '}
               <span className="ltr-nums">{newChair!.seatSizeLabel}</span>).
             </Summary>
+            {activeRequest.data ? <RequestQuestion request={activeRequest.data} chair={newChair!} receive={receive} onReceive={setReceive} /> : null}
             <p className="font-medium text-navy-900">
               2. הכיסא הקודם, <span className="ltr-nums">{oldChair.assetCode}</span>:
             </p>

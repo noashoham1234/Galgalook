@@ -163,6 +163,28 @@ const cases: Case[] = [
       return a.post(`/wheelchairs/${ids.freeChairs[7]}/repairs/close`, {});
     },
   },
+  { name: 'view chair requests', allowed: ALL, run: (a) => a.get('/chair-requests') },
+  {
+    name: 'create a chair request',
+    allowed: EDITORS,
+    run: async (a, role) => {
+      const patient = await prisma.patient.create({ data: { firstName: `בקשה ${role} ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir } });
+      return a.post('/chair-requests', { patientId: patient.id, modelId: ids.model, seatSizeId: ids.size });
+    },
+  },
+  {
+    name: 'mark a chair request "הוזמן"',
+    allowed: ['physio_manager'],
+    run: async (a, role) => {
+      // A request of the physio manager's own (every role sees it except other physiotherapists).
+      const patient = await prisma.patient.create({ data: { firstName: `הזמנה ${role} ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir } });
+      const created = await agents.physio_manager.post('/chair-requests', { patientId: patient.id, modelId: ids.model, seatSizeId: ids.size });
+      const res = await a.post(`/chair-requests/${created.body.id}/status`, { status: 'ordered' });
+      // A physiotherapist does not see another person's request at all (404) – that is also a refusal.
+      return res.status === 404 ? Object.assign(res, { status: 403, body: { message: 'אין לך הרשאה לבצע את הפעולה הזו.' } }) : res;
+    },
+  },
+  { name: 'see the active request of a patient (chair picker)', allowed: EDITORS, run: (a) => a.get(`/patients/${ids.patient}/active-request`) },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -185,7 +207,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/chair-requests', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -193,7 +215,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred', 'repair.opened', 'repair.closed']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

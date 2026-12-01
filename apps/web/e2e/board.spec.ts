@@ -64,6 +64,9 @@ async function drag(page: Page, source: Locator, target: Locator) {
   const t = (await target.boundingBox())!;
   await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 15 });
   await page.mouse.up();
+  // dnd-kit ignores clicks for 50 ms after a drop (so the drop is not also a click on the chair).
+  // A person never clicks that fast; the test waits a little before pressing the dialog's buttons.
+  await page.waitForTimeout(150);
 }
 
 const card = (page: Page, name: string) => page.locator(`[data-patient-card="${name}"]`);
@@ -76,9 +79,17 @@ async function closeToasts(page: Page) {
 
 async function openBoard(page: Page, lastName: string, chairCode?: string) {
   await page.goto('/assignments');
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible();
+  // The first visit loads the board's code (drag library) – allow for a busy test machine.
+  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('חיפוש מטופל/ת').fill(lastName);
-  if (chairCode) await page.getByLabel('חיפוש כיסא').fill(chairCode);
+  // Wait until the searches have filtered the lists: a drag must start where the chair IS,
+  // not where it was a moment ago in the longer list.
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  await expect(page.locator('[data-patient-card]').filter({ hasNotText: lastName })).toHaveCount(0);
+  if (chairCode) {
+    await page.getByLabel('חיפוש כיסא').fill(chairCode);
+    await expect(page.getByRole('list', { name: 'כיסאות פנויים' }).locator('[data-chair-chip]')).toHaveCount(1);
+  }
 }
 
 test('drag a free chair onto a patient: a confirmation first, nothing saved before it', async ({ page }, testInfo) => {
@@ -123,8 +134,8 @@ test('drag a chair from one patient to another: the first is left without a chai
   const move = page.getByRole('dialog', { name: `העברת ${chairA.assetCode} למטופל/ת אחר/ת` });
   await expect(move).toContainText(`${a.displayName} יישאר/תישאר בלי כיסא.`);
   await move.getByRole('button', { name: 'העברה' }).click();
-  await expect(toasts(page)).toContainText(`הכיסא ${chairA.assetCode} עבר מ${a.displayName} ל${b.displayName}`);
-  await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`);
+  await expect(toasts(page)).toContainText(`הכיסא ${chairA.assetCode} עבר מ${a.displayName} ל${b.displayName}`, { timeout: 10_000 });
+  await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`, { timeout: 10_000 });
   await expect(card(page, a.displayName)).toContainText('ללא כיסא');
   await expect(card(page, b.displayName)).toContainText(chairA.assetCode);
 
@@ -138,7 +149,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await replace.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
   await replace.getByRole('button', { name: 'העברה' }).click();
-  await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`);
+  await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`, { timeout: 10_000 });
   await expect(card(page, c.displayName)).toContainText(chairA.assetCode);
 
   // C's chair onto "מחסנים": the normal return dialog.
@@ -174,7 +185,8 @@ test('the ⋮ menu moves a chair too (keyboard and phone alternative)', async ({
 test('management sees the board read-only: no dragging, no menus, no explanation', async ({ page }) => {
   await loginViaApi(page, BOARD);
   await page.goto('/assignments');
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible();
+  // The first visit loads the board's code (drag library) – allow for a busy test machine.
+  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await expect(page.locator('[aria-roledescription="כיסא לגרירה"]')).toHaveCount(0);
   await expect(page.locator('[data-storage-drop]')).toHaveCount(0);

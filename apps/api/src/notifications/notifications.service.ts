@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  formatAssetCode,
+  formatPatientName,
+  formatSeatSize,
+  NOTIFICATION_KEEP_DAYS,
   normalizeLoginName,
   PASSWORD_REQUEST_COOLDOWN_MINUTES,
   PERMISSIONS,
@@ -9,6 +13,7 @@ import {
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
+import { chairInclude, chairLocation, chairStatus } from '../wheelchairs/wheelchair-views.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,23 +29,41 @@ export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(userId: string): Promise<NotificationsResponse> {
+    // Read notifications stay NOTIFICATION_KEEP_DAYS, then they are no longer listed (never deleted).
+    const keepSince = new Date(Date.now() - NOTIFICATION_KEEP_DAYS * 86_400_000);
     const [rows, unread] = await Promise.all([
       this.prisma.notification.findMany({
         // A handled request (password already reset) disappears from every bell.
-        where: { userId, resolvedAt: null },
-        include: { subjectUser: { select: { id: true, fullName: true } } },
+        where: { userId, resolvedAt: null, OR: [{ readAt: null }, { readAt: { gte: keepSince } }] },
+        include: {
+          subjectUser: { select: { id: true, fullName: true } },
+          chairRequest: { include: { patient: true, model: { select: { name: true } }, seatSize: true } },
+          wheelchair: { include: chairInclude },
+        },
         orderBy: { createdAt: 'desc' },
         take: 30,
       }),
       this.prisma.notification.count({ where: { userId, readAt: null, resolvedAt: null } }),
     ]);
-    const items: AppNotification[] = rows.map((n) => ({
-      id: n.id,
-      kind: n.kind as NotificationKind,
-      createdAt: n.createdAt.toISOString(),
-      readAt: n.readAt?.toISOString() ?? null,
-      subject: n.subjectUser,
-    }));
+    const items: AppNotification[] = rows.map((n) => {
+      const r = n.chairRequest;
+      const chair = n.wheelchair;
+      return {
+        id: n.id,
+        kind: n.kind as NotificationKind,
+        createdAt: n.createdAt.toISOString(),
+        readAt: n.readAt?.toISOString() ?? null,
+        subject: n.subjectUser,
+        request: r
+          ? { id: r.id, patientDisplayName: formatPatientName(r.patient), modelName: r.model.name, seatSizeLabel: formatSeatSize(r.seatSize), urgent: r.urgent }
+          : null,
+        requestStatus: n.requestStatus,
+        // Whether the chair is STILL available now (someone may have taken it since).
+        chair: chair
+          ? { id: chair.id, assetCode: formatAssetCode(chair.assetNumber), locationName: chairLocation(chair)?.name ?? null, stillAvailable: chairStatus(chair) === 'available' }
+          : null,
+      };
+    });
     return { items, unread };
   }
 

@@ -29,6 +29,8 @@ export const assignChairSchema = z.object({
   wheelchairId: z.string().min(1, { error: 'יש לבחור כיסא' }),
   patientId: z.string().min(1, { error: 'יש לבחור מטופל/ת' }),
   note: noteField,
+  /** The patient's active request to mark 'התקבל' in the same step (the dialog asks; checked by default). */
+  receiveRequestId: z.string().nullable().optional().transform((v) => v ?? null),
 });
 export type AssignChairInput = z.input<typeof assignChairSchema>;
 
@@ -46,6 +48,8 @@ export const replaceChairSchema = z.object({
   storageLocationId: storageField,
   condition: conditionField,
   note: noteField,
+  /** The patient's active request to mark 'התקבל' in the same step (the dialog asks; checked by default). */
+  receiveRequestId: z.string().nullable().optional().transform((v) => v ?? null),
 });
 export type ReplaceChairInput = z.input<typeof replaceChairSchema>;
 

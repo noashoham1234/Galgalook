@@ -30,6 +30,7 @@ import { patientSearchWhere } from '../patients/patients.service.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
+import { notifyMatchingChair } from '../notifications/notify.ts';
 import { openRepairRecord } from '../repairs/repair-records.ts';
 import {
   assignmentInclude,
@@ -345,6 +346,8 @@ export class WheelchairsService {
       });
       // Received already in repair: in repair ⇔ an open repair (Phase 4b).
       if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at: new Date() });
+      // A new chair that is ready: tell whoever waits for exactly this model + size (decided 2026-11-26).
+      await notifyMatchingChair(tx, created.id);
       await writeAudit(tx, {
         actorId,
         action: 'wheelchair.created',

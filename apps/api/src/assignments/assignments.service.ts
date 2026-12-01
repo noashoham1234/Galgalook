@@ -13,6 +13,8 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
+import { receiveRequestOnAssign } from '../chair-requests/chair-requests.service.ts';
+import { notifyMatchingChair } from '../notifications/notify.ts';
 import { syncRepairWithCondition } from '../repairs/repair-records.ts';
 import { CHAIR_MESSAGES } from '../wheelchairs/wheelchairs.service.ts';
 
@@ -137,6 +139,8 @@ export class AssignmentsService {
     await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: values.storageLocationId, condition: values.condition } });
     // Repair records follow the answer: 'צריך תיקון' opens one, 'הכיסא תקין' closes an open one.
     await syncRepairWithCondition(tx, { wheelchairId: chair.id, condition: values.condition, actorId, note: values.note, at });
+    // Back in storage and fine: tell whoever waits for exactly this model + size.
+    await notifyMatchingChair(tx, chair.id);
     await tx.locationEvent.create({
       data: {
         wheelchairId: chair.id,
@@ -169,7 +173,7 @@ export class AssignmentsService {
   // ---------- Flows ----------
 
   /** "שיוך": an available chair to a patient in the institution who has no chair. */
-  async assign(actorId: string, input: { wheelchairId: string; patientId: string; note: string | null }): Promise<AssignmentResult> {
+  async assign(actorId: string, input: { wheelchairId: string; patientId: string; note: string | null; receiveRequestId?: string | null }): Promise<AssignmentResult> {
     return this.run(async (tx) => {
       // Validate the ids before locking (a failed query would abort the transaction).
       await AssignmentsService.chair(tx, input.wheelchairId);
@@ -187,6 +191,7 @@ export class AssignmentsService {
       const firstChair = (await tx.assignment.count({ where: { patientId: patient.id } })) === 0;
       const at = new Date();
       await AssignmentsService.start(tx, actorId, chair, patient, input.note, ASSIGNMENT_MOVE_REASONS.assigned, at);
+      await receiveRequestOnAssign(tx, input.receiveRequestId ?? null, patient.id, actorId);
       await writeAudit(tx, {
         actorId,
         action: 'assignment.created',
@@ -243,7 +248,7 @@ export class AssignmentsService {
   async replace(
     actorId: string,
     patientId: string,
-    input: ReturnValues & { wheelchairId: string },
+    input: ReturnValues & { wheelchairId: string; receiveRequestId?: string | null },
   ): Promise<AssignmentResult> {
     return this.run(async (tx) => {
       const before = await AssignmentsService.patient(tx, patientId);
@@ -266,6 +271,7 @@ export class AssignmentsService {
       const at = new Date();
       await AssignmentsService.end(tx, actorId, active.id, oldChair, patient, input, ASSIGNMENT_MOVE_REASONS.replacedOut, at);
       await AssignmentsService.start(tx, actorId, newChair, patient, input.note, ASSIGNMENT_MOVE_REASONS.replacedIn, at);
+      await receiveRequestOnAssign(tx, input.receiveRequestId ?? null, patient.id, actorId);
       await writeAudit(tx, {
         actorId,
         action: 'assignment.replaced',

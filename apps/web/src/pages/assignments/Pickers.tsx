@@ -1,4 +1,11 @@
-import { chairAssignProblem, formatSeatSize, type PatientListItem, type WheelchairQuery } from '@galgalook/shared';
+import {
+  chairAssignProblem,
+  formatSeatSize,
+  type PatientActiveRequest,
+  type PatientListItem,
+  type WheelchairListItem,
+  type WheelchairQuery,
+} from '@galgalook/shared';
 import { Check, ScanLine, Search } from 'lucide-react';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -79,11 +86,17 @@ export function ChairPicker({
   selected,
   onSelect,
   top,
+  request,
 }: {
   selected: PickedChair | null;
   onSelect: (chair: PickedChair) => void;
   /** Shown above the list (e.g. chairs that match a request – Phase 4d). */
   top?: ReactNode;
+  /**
+   * The patient's active chair request (4d): chairs of exactly its model + size
+   * are shown first, as a suggestion only (not a clinical recommendation).
+   */
+  request?: PatientActiveRequest | null;
 }) {
   const catalogs = useCatalogs();
   const phone = useIsPhone();
@@ -100,6 +113,12 @@ export function ChairPicker({
     pageSize: 100,
   };
   const chairs = useWheelchairList(query);
+  // Without a request this is the same query as above (no extra call).
+  const matching = useWheelchairList(
+    request ? { statuses: ['available'], modelId: request.modelId, seatSizeIds: [request.seatSizeId], pageSize: 100 } : query,
+  );
+  const renderChair = (c: WheelchairListItem) => <ChairOptionRow key={c.id} c={c} selected={selected?.id === c.id} onSelect={onSelect} />;
+  const matchingIds = new Set(request && matching.data ? matching.data.items.map((c) => c.id) : []);
   const modelSelectId = useId();
   const sizeSelectId = useId();
 
@@ -178,14 +197,46 @@ export function ChairPicker({
         <LoadingState label="טוען כיסאות פנויים…" />
       ) : chairs.isError ? (
         <ErrorState onRetry={() => void chairs.refetch()} />
-      ) : chairs.data.items.length === 0 ? (
-        <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
       ) : (
-        <ul role="radiogroup" aria-label="כיסאות פנויים" className="space-y-1">
-          {chairs.data.items.map((c) => (
+        <>
+          {request ? (
+            <section aria-labelledby="matching-title" data-matching className="space-y-2 rounded-xl border-2 border-teal-200 bg-teal-50/50 p-3">
+              <h3 id="matching-title" className="font-bold text-navy-950">
+                תואמים לבקשה (דגם ומידה): {request.modelName} · <span className="ltr-nums">{request.seatSizeLabel}</span>
+              </h3>
+              <p className="text-sm text-navy-700">הצעה לפי הדגם והמידה שבבקשה בלבד – לא המלצה קלינית. ההחלטה שלך.</p>
+              {!matching.isFetchedAfterMount ? (
+                <LoadingState label="מחפשים כיסאות תואמים…" />
+              ) : matchingIds.size === 0 ? (
+                <p className="font-medium text-navy-800">אין כרגע כיסא פנוי תואם.</p>
+              ) : (
+                <ul role="radiogroup" aria-label="כיסאות תואמים לבקשה" className="space-y-1">
+                  {matching.data!.items.map(renderChair)}
+                </ul>
+              )}
+            </section>
+          ) : null}
+          {chairs.data.items.filter((c) => !matchingIds.has(c.id)).length === 0 ? (
+            request ? null : <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
+          ) : (
+            <>
+              {request ? <h3 className="font-bold text-navy-950">שאר הכיסאות הפנויים</h3> : null}
+              <ul role="radiogroup" aria-label="כיסאות פנויים" className="space-y-1">
+                {chairs.data.items.filter((c) => !matchingIds.has(c.id)).map(renderChair)}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+      {scanning ? <ScanChairDialog onFound={onScanned} onClose={() => setScanning(false)} /> : null}
+    </div>
+  );
+}
+
+function ChairOptionRow({ c, selected, onSelect }: { c: WheelchairListItem; selected: boolean; onSelect: (chair: PickedChair) => void }) {
+  return (
             <Option
-              key={c.id}
-              selected={selected?.id === c.id}
+              selected={selected}
               label={`${c.assetCode} · ${c.modelName} · ${c.seatSizeLabel} · ${c.location?.name ?? ''}`}
               onSelect={() =>
                 onSelect({ id: c.id, assetCode: c.assetCode, modelName: c.modelName, seatSizeLabel: c.seatSizeLabel, locationName: c.location?.name ?? null })
@@ -200,11 +251,6 @@ export function ChairPicker({
               </span>
               <span className="block text-sm text-navy-600">{c.location?.name}</span>
             </Option>
-          ))}
-        </ul>
-      )}
-      {scanning ? <ScanChairDialog onFound={onScanned} onClose={() => setScanning(false)} /> : null}
-    </div>
   );
 }
 

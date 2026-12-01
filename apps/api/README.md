@@ -49,6 +49,9 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/assignments/transfer` | assignments.manage | `{wheelchairId, toPatientId, storageLocationId?, condition?, note?}` – an assigned chair to another patient (the old chair of the target, if any, back to storage) |
 | POST | `/wheelchairs/:id/repairs` · `/wheelchairs/:id/repairs/close` | chairs.edit | `{note?, photos?: dataUrl[]}` (JPEG/PNG, up to 4 × 1 MB, signature checked) – "העברה לתיקון" / "סיום תיקון" |
 | GET | `/repairs` · `/repair-photos/:id` | login | open repairs ("תחזוקה") · one photo as `{dataUrl}` |
+| GET · POST | `/chair-requests` (`?status=all&patientId`) | login · requests.create | the waiting list (a physiotherapist sees only their own) · new request (one active per patient) |
+| POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled}` – the requester may only cancel |
+| GET | `/patients/:id/active-request` | assignments.manage | the patient's active request (model + size) for the chair picker |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |
 | GET | `/users` · `/users/audit` | users.manage | users · user-changes log |

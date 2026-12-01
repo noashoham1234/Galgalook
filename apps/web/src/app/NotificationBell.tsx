@@ -1,6 +1,7 @@
 import { notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
-import { Bell, KeyRound } from 'lucide-react';
+import { Accessibility, Bell, ClipboardList, KeyRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ApiError } from '../api/http.ts';
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useRefreshNotifications } from '../api/notifications.ts';
 import { useResetPassword } from '../api/users.ts';
@@ -12,12 +13,15 @@ import { buttonClass } from '../components/ui.ts';
 import { formatDateTime } from '../lib/format.ts';
 
 /**
- * The bell in the top bar (2026-11-26: "שכחתי סיסמה" requests for whoever
- * manages users). A counter of unread notifications; the list opens below.
+ * The bell in the top bar – for EVERY user since Phase 4d: "שכחתי סיסמה"
+ * requests (whoever manages users), chair-request status changes (the
+ * requester) and "כיסא מתאים התפנה" (the requester + physio managers).
+ * A counter of unread notifications; the list opens below.
  */
 export function NotificationBell() {
   const canManageUsers = useCan('users.manage');
-  const notifications = useNotifications(canManageUsers);
+  const notifications = useNotifications(true);
+  const navigate = useNavigate();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const reset = useResetPassword();
@@ -50,10 +54,15 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  if (!canManageUsers) return null;
   const unread = notifications.data?.unread ?? 0;
   const items = notifications.data?.items ?? [];
 
+  /** A request / chair notification opens its page (and counts as read). */
+  const openTarget = (n: AppNotification, to: string) => {
+    if (!n.readAt) markRead.mutate(n.id);
+    setOpen(false);
+    navigate(to);
+  };
   const openReset = (n: AppNotification) => {
     if (!n.readAt) markRead.mutate(n.id);
     setOpen(false);
@@ -128,7 +137,23 @@ export function NotificationBell() {
                   <p className="text-sm text-navy-600">
                     <span className="ltr-nums">{formatDateTime(n.createdAt)}</span>
                   </p>
-                  {n.kind === 'password_reset_request' && n.subject ? (
+                  {n.kind === 'matching_chair' && n.chair ? (
+                    <button
+                      type="button"
+                      className={buttonClass(n.readAt || !n.chair.stillAvailable ? 'secondary' : 'primary', 'w-full sm:w-auto')}
+                      onClick={() => openTarget(n, `/wheelchairs/${n.chair!.id}`)}
+                    >
+                      <Accessibility aria-hidden="true" className="size-5" />
+                      לדף הכיסא
+                    </button>
+                  ) : null}
+                  {n.kind === 'chair_request_status' ? (
+                    <button type="button" className={buttonClass('secondary', 'w-full sm:w-auto')} onClick={() => openTarget(n, '/requests')}>
+                      <ClipboardList aria-hidden="true" className="size-5" />
+                      לבקשות
+                    </button>
+                  ) : null}
+                  {n.kind === 'password_reset_request' && n.subject && canManageUsers ? (
                     <button type="button" className={buttonClass(n.readAt ? 'secondary' : 'primary', 'w-full sm:w-auto')} onClick={() => openReset(n)}>
                       <KeyRound aria-hidden="true" className="size-5" />
                       איפוס סיסמה

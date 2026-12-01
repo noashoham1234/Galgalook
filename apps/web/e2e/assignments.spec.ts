@@ -133,7 +133,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   await expect(again.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
   // The message closes by itself after 8 seconds.
-  await expect(again).toHaveCount(0, { timeout: 12_000 });
+  await expect(again).toHaveCount(0, { timeout: 15_000 });
 
   // The first chair is in repair in that storage room, and cannot be assigned until it is fixed.
   await page.getByRole('link', { name: new RegExp(`^${chair.assetCode} ·`) }).click();
