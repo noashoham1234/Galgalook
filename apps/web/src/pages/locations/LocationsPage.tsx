@@ -12,9 +12,12 @@ import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
 import { PlaceColorPicker } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
+import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
+import { useMyDepartments } from '../../lib/myDepartments.ts';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { useFocusFirstError } from '../../lib/focusError.ts';
 
 type Kind = 'departments' | 'storage';
 type Editing = { kind: Kind; id?: string; name?: string; floor?: string | null; color?: string } | null;
@@ -35,12 +38,15 @@ function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Ed
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<CreatePlaceInput>({
+    shouldFocusError: false,
     resolver: zodResolver(createPlaceSchema),
     defaultValues: { name: editing.name ?? '', floor: editing.floor ?? '' },
   });
   const word = KIND_WORDS[editing.kind].one;
+
+  useFocusFirstError(submitCount);
 
   const onSubmit = handleSubmit(async (values) => {
     const input = { name: values.name, floor: values.floor ?? null, color };
@@ -169,6 +175,7 @@ export function LocationsPage() {
   const update = useUpdatePlace();
   const toast = useToast();
   const [editing, setEditing] = useState<Editing>(null);
+  const myDepartments = useMyDepartments('locations');
 
   const setActive = async (kind: Kind, id: string, name: string, active: boolean) => {
     try {
@@ -222,8 +229,13 @@ export function LocationsPage() {
         <div className="space-y-8">
           <section aria-labelledby="departments-title">
             {heading('מחלקות', <Building2 aria-hidden="true" className="size-6 text-teal-700" />, 'departments')}
+            {myDepartments.available ? (
+              <div className="mb-3">
+                <MyDepartmentsToggle state={myDepartments} />
+              </div>
+            ) : null}
             <ul className={grid}>
-              {places.data.departments.map((d) => (
+              {places.data.departments.filter((d) => !myDepartments.departmentIds || myDepartments.departmentIds.includes(d.id)).map((d) => (
                 <PlaceCard
                   key={d.id}
                   href={`/locations/department/${d.id}`}

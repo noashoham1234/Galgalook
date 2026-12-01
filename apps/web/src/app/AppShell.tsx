@@ -117,7 +117,7 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
                 }
               >
                 <Icon aria-hidden="true" className="size-6" />
-                <span className="text-center leading-tight">{item.label}</span>
+                <span className="text-center leading-tight">{item.shortLabel ?? item.label}</span>
               </NavLink>
             </li>
           );

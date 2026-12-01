@@ -6,7 +6,7 @@ import { useSavePatientNames } from '../../api/institution.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { completedPatient, LABELS, missingParts, suggest, type Completions, type NamePart, type NameValues } from '../../labels/nameCompletion.ts';
+import { completedPatient, LABELS, partsToCheck, suggest, uncheckedParts, type Completions, type NamePart, type NameValues } from '../../labels/nameCompletion.ts';
 
 function CompletionRow({
   patient,
@@ -21,7 +21,8 @@ function CompletionRow({
   const canSave = useCan('patients.edit');
   const save = useSavePatientNames();
   const toast = useToast();
-  const parts = missingParts(patient);
+  const parts = partsToCheck(patient);
+  const unchecked = new Set(uncheckedParts(patient));
   const done = completedPatient(patient, typed);
   const fromEnglish = parts.some((p) => !p.endsWith('En'));
 
@@ -57,7 +58,11 @@ function CompletionRow({
                 aria-describedby={`${id}-${part}-hint`}
               />
               <p id={`${id}-${part}-hint`} className={`text-sm ${english ? 'text-navy-600' : 'font-medium text-amber-800'}`}>
-                {english ? 'הוצע אוטומטית, אפשר לתקן' : 'הצעה מתעתיק מאנגלית – פחות מדויקת. כדאי לבדוק ולתקן.'}
+                {unchecked.has(part)
+                  ? 'הוצע אוטומטית ועוד לא נבדק – כדאי לבדוק'
+                  : english
+                    ? 'הוצע אוטומטית, אפשר לתקן'
+                    : 'הצעה מתעתיק מאנגלית – פחות מדויקת. כדאי לבדוק ולתקן.'}
               </p>
             </div>
           );
@@ -88,9 +93,9 @@ export function NameCompletions({
   completions: Completions;
   onChange: (patientId: string, part: NamePart, value: string) => void;
 }) {
-  const incomplete = patients.filter((p) => missingParts(p).length > 0);
+  const incomplete = patients.filter((p) => partsToCheck(p).length > 0);
   if (incomplete.length === 0) return null;
-  const hebrewSuggestions = incomplete.some((p) => missingParts(p).some((part) => !part.endsWith('En')));
+  const hebrewSuggestions = incomplete.some((p) => partsToCheck(p).some((part) => !part.endsWith('En')));
   return (
     <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="completions-title">
       <h2 id="completions-title" className="flex items-center gap-2 text-lg font-bold text-navy-950">
@@ -98,8 +103,8 @@ export function NameCompletions({
         השלמות שם לבדיקה לפני ההדפסה
       </h2>
       <p className="mt-1 text-navy-700">
-        ל-{incomplete.length === 1 ? 'מטופל/ת אחד/ת' : `${incomplete.length} מטופלים`} חסר שם באחת השפות. המערכת השלימה אותו בתעתיק – בדקו, תקנו
-        אם צריך, ואפשר לשמור את ההשלמה למטופל/ת.
+        ל-{incomplete.length === 1 ? 'מטופל/ת אחד/ת' : `${incomplete.length} מטופלים`} יש שם שהושלם בתעתיק ועוד לא נבדק. בדקו, תקנו אם צריך, ואפשר
+        לשמור למטופל/ת.
       </p>
       {hebrewSuggestions ? (
         <p role="note" className="mt-3 flex gap-2 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300">

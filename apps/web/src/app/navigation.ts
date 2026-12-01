@@ -9,7 +9,6 @@ import {
   Printer,
   ScanLine,
   Settings,
-  SquareKanban,
   Truck,
   UserCog,
   Users,
@@ -27,6 +26,8 @@ export interface NavItem {
   description: string;
   /** Shown only to users with this permission (server enforces it too). */
   permission?: Permission;
+  /** A shorter name for the phone bottom bar. */
+  shortLabel?: string;
   /** Only on phones (lib/device.ts) – e.g. camera scanning. */
   phoneOnly?: boolean;
   /** Only on computers (dashboard, printing, reports, orders, settings, user management); a phone opening it is sent to the chair list. */
@@ -45,14 +46,13 @@ export const navGroups: NavGroup[] = [
       { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי', desktopOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility, phase: 1, description: 'רשימת המלאי, חיפוש וסינון' },
       { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 1, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון', phoneOnly: true },
-      { to: '/assignments', label: 'לוח שיוכים', icon: SquareKanban, phase: 1, description: 'שיוך כיסאות למטופלים, החזרה והחלפה' },
     ],
   },
   {
     label: 'ניהול שוטף',
     items: [
       { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם ומחלקה' },
-      { to: '/locations', label: 'מחלקות ומיקומים', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
+      { to: '/locations', label: 'מחלקות ומיקומים', shortLabel: 'מחלקות', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 1, description: 'הכיסאות שבתיקון עכשיו' },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, phase: 1, description: 'רשימת ההמתנה לכיסאות: בקשות לפי דגם ומידה' },
       { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים', desktopOnly: true },
@@ -74,4 +74,4 @@ export const navGroups: NavGroup[] = [
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
 /** The four most-used destinations shown in the mobile bottom bar. */
-export const mobilePrimaryPaths = ['/wheelchairs', '/scan', '/patients', '/assignments'];
+export const mobilePrimaryPaths = ['/wheelchairs', '/scan', '/patients', '/locations'];

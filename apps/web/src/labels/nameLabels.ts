@@ -1,4 +1,4 @@
-import type { InstitutionSettings, NameLabelPatient } from '@galgalook/shared';
+import { contrastRatio, type InstitutionSettings, type NameLabelPatient } from '@galgalook/shared';
 import type { LabelPage, PageItem } from './types.ts';
 
 /**
@@ -34,14 +34,47 @@ const INK = '#111827';
 const BOX_OUTLINE = '#1f2933';
 const CUT = '#9aa5b4';
 
-export type NameLabelStyle = Pick<InstitutionSettings, 'logo' | 'background' | 'stripColor' | 'departmentColor'>;
+export type NameLabelStyle = Pick<InstitutionSettings, 'logo' | 'background' | 'backgroundMode' | 'backgroundColor' | 'stripColor' | 'departmentColor'>;
+
+/** Readable text on a background: at least 4.5:1 (WCAG AA for normal text). */
+const MIN_CONTRAST = 4.5;
+
+/** A color mixed with white (0 = the color, 1 = white). */
+function lighten(hex: string, amount: number): string {
+  const channel = (i: number) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount) + 255 * amount);
+  return `#${[1, 3, 5].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The printed background color and the text color on it (2026-12-01). Dark colors get white
+ * text; a middle color where neither dark nor white text reads well is shown in a softer
+ * (lighter) shade until the dark ink does. So the names and "ציוד נלווה" stay readable.
+ */
+export function labelColors(style: Pick<NameLabelStyle, 'backgroundMode' | 'backgroundColor'>): { fill: string | null; ink: string } {
+  if (style.backgroundMode !== 'color' || !style.backgroundColor) return { fill: null, ink: INK };
+  const color = style.backgroundColor.toLowerCase();
+  if (contrastRatio(color, INK) >= MIN_CONTRAST) return { fill: color, ink: INK };
+  if (contrastRatio(color, '#ffffff') >= MIN_CONTRAST) return { fill: color, ink: '#ffffff' };
+  for (let amount = 0.1; amount < 1; amount += 0.1) {
+    const soft = lighten(color, amount);
+    if (contrastRatio(soft, INK) >= MIN_CONTRAST) return { fill: soft, ink: INK };
+  }
+  return { fill: '#ffffff', ink: INK };
+}
+
+/** The text color of the names and "ציוד נלווה" on this label. */
+export const labelInk = (style: Pick<NameLabelStyle, 'backgroundMode' | 'backgroundColor'>): string => labelColors(style).ink;
 
 /** Everything of one label whose top edge is at `top` (mm). */
 export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle, top: number): PageItem[] {
   const { pageWidthMm: w, labelHeightMm: h, marginMm: m } = NAME_LABEL;
   const cx = w / 2;
   const items: PageItem[] = [];
-  if (style.background) {
+  const { fill, ink } = labelColors(style);
+  // The background (2026-12-01): none (white), a color filling the whole label under the strip, or the picture.
+  if (fill) {
+    items.push({ kind: 'rect', x: 0, y: top, w, h, fill });
+  } else if (style.backgroundMode === 'image' && style.background) {
     items.push({ kind: 'image', x: 0, y: top, w, h, href: style.background, fit: 'cover', opacity: NAME_LABEL.backgroundOpacity });
   }
   // 1. The strip with the department box.
@@ -75,7 +108,7 @@ export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle,
     maxWidth: w - 2 * m - 6,
     font: 'sans-bold',
     align: 'center',
-    color: INK,
+    color: ink,
   });
   if (patient.englishName) {
     items.push({
@@ -88,7 +121,7 @@ export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle,
       maxWidth: w - 2 * m - 6,
       font: 'serif-bold',
       align: 'center',
-      color: INK,
+      color: ink,
     });
   }
   // 4. Accessories of the patient's chair (right-aligned, clear of the logo).
@@ -104,7 +137,7 @@ export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle,
       maxWidth: w - 2 * m - logoBox.w - 6,
       font: 'sans',
       align: 'right',
-      color: INK,
+      color: ink,
     });
   }
   // 5. The logo, bottom left.

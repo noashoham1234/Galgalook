@@ -30,7 +30,7 @@ function renderShell(path = '/') {
   );
 }
 
-const manager = { id: 'u1', fullName: 'דנה הדגמה', role: 'physio_manager', mustChangePassword: false } as const;
+const manager = { id: 'u1', fullName: 'דנה הדגמה', role: 'physio_manager', mustChangePassword: false, departmentIds: [] } as const;
 
 // The server settings (GET /auth/settings): demo mode on.
 beforeEach(() => {

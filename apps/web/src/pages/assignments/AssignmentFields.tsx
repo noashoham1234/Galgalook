@@ -29,7 +29,7 @@ function ChoiceGroup<T extends string>({
 }) {
   const errorId = useId();
   return (
-    <fieldset aria-describedby={error ? errorId : undefined}>
+    <fieldset aria-describedby={error ? errorId : undefined} data-invalid={error ? 'true' : undefined}>
       <legend className="mb-2 font-medium text-navy-900">
         {legend} <span className="text-red-700" aria-hidden="true">*</span>
       </legend>
@@ -121,7 +121,7 @@ export function NoteField({ label, value, onChange, hint }: { label: string; val
 export function DialogAlert({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
+    <p role="alert" data-invalid="true" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
       {message}
     </p>
   );

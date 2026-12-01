@@ -15,7 +15,8 @@ export function PageHeader({
         <h1 className="text-2xl font-bold text-navy-950 sm:text-3xl">{title}</h1>
         {description ? <p className="mt-1 text-navy-600">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {/* items-start: every button keeps its own height (a full-width hint line may follow them). */}
+      {actions ? <div className="flex flex-wrap items-start gap-2">{actions}</div> : null}
     </div>
   );
 }

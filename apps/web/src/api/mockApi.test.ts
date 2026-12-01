@@ -138,7 +138,7 @@ describe('mock API – derived location, status and titles', () => {
   it('shows an assigned chair in repair as "בתיקון" while keeping its patient', async () => {
     const item = (await all()).find((i) => i.patient && i.condition === 'in_repair')!;
     expect(item.status).toBe('in_repair');
-    expect(chairTitle(item)).toBe(`${item.assetCode} – ${item.patient!.displayName} – בתיקון`);
+    expect(chairTitle(item)).toBe(`${item.assetCode} – ${item.patient!.displayName} – ${item.patient!.departmentName}`);
     const detail = await makeApi().getWheelchair(item.id);
     expect(detail.currentAssignment).not.toBeNull();
     expect(detail.wheelchair.storageLocationId).toBeNull();

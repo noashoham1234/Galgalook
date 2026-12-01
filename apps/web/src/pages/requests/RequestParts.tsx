@@ -3,10 +3,15 @@ import {
   canChangeRequestStatus,
   formatSeatSize,
   REQUEST_STATUS_LABELS,
+  URGENCY_DEFAULT,
+  URGENCY_MAX,
+  URGENCY_MIN,
+  urgencyLabel,
   type ChairRequestStatus,
   type ChairRequestView,
+  type PatientActiveRequest,
 } from '@galgalook/shared';
-import { Ban, CheckCircle2, ClipboardList, Truck } from 'lucide-react';
+import { Accessibility, ArrowRight, Ban, CheckCircle2, ClipboardList, Send, Truck } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useChangeRequestStatus, useCreateChairRequest } from '../../api/chairRequests.ts';
@@ -18,6 +23,7 @@ import { ActionMenu, type ActionMenuItem } from '../../components/ActionMenu.tsx
 import { ConfirmDialog, Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, inputClass } from '../../components/ui.ts';
+import { focusFirstError } from '../../lib/focusError.ts';
 import { formatDate } from '../../lib/format.ts';
 import { DialogAlert, NoteField } from '../assignments/AssignmentFields.tsx';
 import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
@@ -38,36 +44,100 @@ export function RequestStatusTag({ status }: { status: ChairRequestStatus }) {
   );
 }
 
-export function UrgentTag() {
-  return <span className="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-sm font-bold text-red-800 ring-1 ring-red-200 ring-inset">דחוף</span>;
+/** Stronger color the higher the urgency (always with the number as text). */
+function urgencyStyle(urgency: number): string {
+  if (urgency >= 10) return 'bg-red-700 text-white ring-red-800 font-bold';
+  if (urgency >= 8) return 'bg-red-100 text-red-900 ring-red-300 font-bold';
+  if (urgency >= 6) return 'bg-amber-100 text-amber-950 ring-amber-300 font-semibold';
+  if (urgency >= 4) return 'bg-amber-50 text-amber-900 ring-amber-200 font-medium';
+  return 'bg-slate-100 text-slate-700 ring-slate-300 font-medium';
+}
+
+/** "דחיפות 8" – urgency 1 (not urgent) … 10 (very urgent). */
+export function UrgencyTag({ urgency }: { urgency: number }) {
+  return (
+    <span data-urgency={urgency} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm whitespace-nowrap ring-1 ring-inset ${urgencyStyle(urgency)}`}>
+      {urgencyLabel(urgency)}
+    </span>
+  );
+}
+
+/** Urgency 1–10 as ten big radio buttons ("1 = לא דחוף", "10 = דחוף מאוד"); default 5. */
+function UrgencyPicker({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const values = Array.from({ length: URGENCY_MAX - URGENCY_MIN + 1 }, (_, i) => URGENCY_MIN + i);
+  return (
+    <fieldset>
+      <legend className="mb-1 font-medium text-navy-900">דחיפות</legend>
+      <p className="mb-2 text-sm text-navy-600">1 = לא דחוף, 10 = דחוף מאוד</p>
+      <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+        {values.map((n) => (
+          <label
+            key={n}
+            className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border-2 text-lg font-bold ${
+              value === n ? 'border-teal-700 bg-teal-700 text-white' : 'border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
+            }`}
+          >
+            <input
+              type="radio"
+              name="request-urgency"
+              className="sr-only"
+              checked={value === n}
+              onChange={() => onChange(n)}
+              aria-label={n === URGENCY_MIN ? `${n} – לא דחוף` : n === URGENCY_MAX ? `${n} – דחוף מאוד` : String(n)}
+            />
+            {n}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 /**
- * "בקשה לכיסא": patient (fixed from the patient page, or chosen), model, size,
- * "דחוף", note. The server refuses a patient who left or one with an active request.
+ * "בקשה לכיסא" in two steps (2026-12-01): 1. the patient (skipped when known – patient
+ * page, or the assign dialog); 2. model, size, urgency 1–10 and a note. Model and size
+ * may come filled in (from the filters of the chair picker). The server refuses a patient
+ * who left or one with an active request.
  */
-export function RequestDialog({ patient, onClose }: { patient?: PickedPatient; onClose: () => void }) {
+export function RequestDialog({
+  patient,
+  initialModelId = '',
+  initialSeatSizeId = '',
+  onClose,
+}: {
+  patient?: PickedPatient;
+  initialModelId?: string;
+  initialSeatSizeId?: string;
+  onClose: () => void;
+}) {
   const catalogs = useCatalogs();
   const create = useCreateChairRequest();
   const toast = useToast();
+  const [step, setStep] = useState<'patient' | 'details'>(patient ? 'details' : 'patient');
   const [picked, setPicked] = useState<PickedPatient | null>(patient ?? null);
-  const [modelId, setModelId] = useState('');
-  const [seatSizeId, setSeatSizeId] = useState('');
-  const [urgent, setUrgent] = useState(false);
+  const [pickTried, setPickTried] = useState(false);
+  const [modelId, setModelId] = useState(initialModelId);
+  const [seatSizeId, setSeatSizeId] = useState(initialSeatSizeId);
+  const [urgency, setUrgency] = useState(URGENCY_DEFAULT);
   const [note, setNote] = useState('');
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = { model: useId(), size: useId() };
 
   const submit = async () => {
-    if (!picked || !modelId || !seatSizeId) return setMissing(true);
+    if (!picked) return setStep('patient');
+    if (!modelId || !seatSizeId) {
+      setMissing(true);
+      return focusFirstError();
+    }
     setError(null);
     try {
-      await create.mutateAsync({ patientId: picked.id, modelId, seatSizeId, urgent, note });
-      toast.show(`הבקשה לכיסא עבור ${picked.displayName} נשמרה`, 'success');
+      await create.mutateAsync({ patientId: picked.id, modelId, seatSizeId, urgency, note });
+      toast.show(`הבקשה לכיסא עבור ${picked.displayName} נשלחה`, 'success');
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.');
+      focusFirstError();
     }
   };
 
@@ -88,34 +158,59 @@ export function RequestDialog({ patient, onClose }: { patient?: PickedPatient; o
     </div>
   );
 
+  const title = picked ? `בקשה לכיסא עבור ${picked.displayName}` : 'בקשה לכיסא';
   return (
-    <Modal open onClose={onClose} title={patient ? `בקשה לכיסא עבור ${patient.displayName}` : 'בקשה לכיסא'} size="lg">
-      <ModalBody className="space-y-4">
-        {patient ? null : (
-          <div className="space-y-1">
-            <PatientPicker selected={picked} onSelect={setPicked} mode="any" />
-            {missing && !picked ? <p className="text-sm font-medium text-red-700">יש לבחור מטופל/ת</p> : null}
-          </div>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {select(ids.model, 'דגם', modelId, setModelId, (catalogs.data?.models ?? []).map((m) => [m.id, m.name]), 'בחרו דגם')}
-          {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'בחרו מידה')}
-        </div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
-          <input type="checkbox" className="size-5 accent-red-700" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
-          דחוף
-        </label>
-        <NoteField label="הערה" value={note} onChange={setNote} />
-        <DialogAlert message={error} />
-      </ModalBody>
-      <ModalFooter>
-        <button type="button" className={buttonClass('secondary')} onClick={onClose}>
-          ביטול
-        </button>
-        <button type="button" className={buttonClass('primary')} disabled={create.isPending} onClick={() => void submit()}>
-          {create.isPending ? 'שומרים…' : 'שליחת הבקשה'}
-        </button>
-      </ModalFooter>
+    <Modal open onClose={onClose} title={step === 'patient' ? 'בקשה לכיסא – בחירת מטופל/ת' : title} size="lg">
+      {step === 'patient' ? (
+        <>
+          <ModalBody>
+            <PatientPicker selected={picked} onSelect={setPicked} mode="any" error={pickTried && !picked ? 'יש לבחור מטופל/ת' : null} />
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+              ביטול
+            </button>
+            <button
+              type="button"
+              className={buttonClass('primary')}
+              onClick={() => {
+                if (picked) return setStep('details');
+                setPickTried(true);
+                focusFirstError();
+              }}
+            >
+              המשך
+            </button>
+          </ModalFooter>
+        </>
+      ) : (
+        <>
+          <ModalBody className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {select(ids.model, 'דגם', modelId, setModelId, (catalogs.data?.models ?? []).map((m) => [m.id, m.name]), 'בחרו דגם')}
+              {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'בחרו מידה')}
+            </div>
+            <UrgencyPicker value={urgency} onChange={setUrgency} />
+            <NoteField label="הערה" value={note} onChange={setNote} />
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
+            {patient ? (
+              <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+                ביטול
+              </button>
+            ) : (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setStep('patient')}>
+                <ArrowRight aria-hidden="true" className="size-5" />
+                חזרה
+              </button>
+            )}
+            <button type="button" className={buttonClass('primary')} disabled={create.isPending} onClick={() => void submit()}>
+              {create.isPending ? 'שולחים…' : 'שליחת הבקשה'}
+            </button>
+          </ModalFooter>
+        </>
+      )}
     </Modal>
   );
 }
@@ -126,32 +221,61 @@ const ACTION_WORDS: Record<Exclude<ChairRequestStatus, 'open'>, { label: string;
   cancelled: { label: 'ביטול הבקשה', done: 'הבקשה בוטלה' },
 };
 
-/**
- * One request: patient, model · size, "דחוף", status, who asked and when, the
- * note, matching available chairs. Actions in ⋮ – only those the user may do:
- * the physio manager "הוזמן" / "התקבל" / ביטול, the requester only ביטול.
- */
-export function RequestRow({ request: r, showPatient = true }: { request: ChairRequestView; showPatient?: boolean }) {
+/** May the current user cancel this request? The physio manager, or the physiotherapist who asked. */
+function useCanCancel(requestedById: string): boolean {
   const manager = useCan('requests.manage');
   const canCreate = useCan('requests.create');
   const auth = useAuth();
   const me = auth.status === 'authenticated' ? auth.user.id : null;
+  return manager || (canCreate && requestedById === me);
+}
+
+/** Changing a request's status with a toast; the cancel confirmation is part of it. */
+function useStatusChange(id: string) {
   const change = useChangeRequestStatus();
   const toast = useToast();
-  const [confirmCancel, setConfirmCancel] = useState(false);
-
-  const run = async (status: Exclude<ChairRequestStatus, 'open'>) => {
+  return async (status: Exclude<ChairRequestStatus, 'open'>): Promise<boolean> => {
     try {
-      await change.mutateAsync({ id: r.id, status });
+      await change.mutateAsync({ id, status });
       toast.show(ACTION_WORDS[status].done, 'success');
+      return true;
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.', 'error');
+      return false;
     }
   };
+}
+
+function CancelConfirm({ open, what, onConfirm, onCancel }: { open: boolean; what: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <ConfirmDialog
+      open={open}
+      title="ביטול הבקשה"
+      message={`לבטל את הבקשה לכיסא ${what}?`}
+      confirmLabel="ביטול הבקשה"
+      cancelLabel="חזרה"
+      confirmVariant="danger"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
+}
+
+/**
+ * One request: patient, model · size, urgency, status, who asked and when, the note,
+ * matching available chairs. Actions in ⋮ – only those the user may do: the physio
+ * manager "הוזמן" / "התקבל" / ביטול, the requester only ביטול.
+ */
+export function RequestRow({ request: r, showPatient = true }: { request: ChairRequestView; showPatient?: boolean }) {
+  const manager = useCan('requests.manage');
+  const canCancel = useCanCancel(r.requestedBy.id);
+  const run = useStatusChange(r.id);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
   const items: ActionMenuItem[] = [];
   if (manager && canChangeRequestStatus(r.status, 'ordered')) items.push({ label: ACTION_WORDS.ordered.label, icon: Truck, onSelect: () => void run('ordered') });
   if (manager && canChangeRequestStatus(r.status, 'received')) items.push({ label: ACTION_WORDS.received.label, icon: CheckCircle2, onSelect: () => void run('received') });
-  if ((manager || (canCreate && r.requestedBy.id === me)) && canChangeRequestStatus(r.status, 'cancelled'))
+  if (canCancel && canChangeRequestStatus(r.status, 'cancelled'))
     items.push({ label: ACTION_WORDS.cancelled.label, icon: Ban, danger: true, onSelect: () => setConfirmCancel(true) });
   const active = (ACTIVE_REQUEST_STATUSES as readonly string[]).includes(r.status);
 
@@ -168,7 +292,7 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
               {r.modelName} · <span className="ltr-nums">{r.seatSizeLabel}</span>
             </span>
           )}
-          {r.urgent ? <UrgentTag /> : null}
+          <UrgencyTag urgency={r.urgency} />
           <RequestStatusTag status={r.status} />
         </p>
         {showPatient ? <p className="text-navy-700">מחלקת {r.patient.departmentName}</p> : null}
@@ -202,13 +326,9 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
         ) : null}
       </div>
       {items.length ? <ActionMenu label={`פעולות לבקשה של ${r.patient.displayName}`} items={items} /> : null}
-      <ConfirmDialog
+      <CancelConfirm
         open={confirmCancel}
-        title="ביטול הבקשה"
-        message={`לבטל את הבקשה לכיסא ${r.modelName} · ${r.seatSizeLabel} עבור ${r.patient.displayName}?`}
-        confirmLabel="ביטול הבקשה"
-        cancelLabel="חזרה"
-        confirmVariant="danger"
+        what={`${r.modelName} · ${r.seatSizeLabel} עבור ${r.patient.displayName}`}
         onConfirm={() => {
           setConfirmCancel(false);
           void run('cancelled');
@@ -216,5 +336,124 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
         onCancel={() => setConfirmCancel(false)}
       />
     </li>
+  );
+}
+
+/**
+ * "נשלחה בקשה לכיסא" (2026-12-01): shown INSTEAD of "שיוך כיסא" for a patient without a chair
+ * whose request nobody answered yet (no "הוזמן" / "התקבל" / "בוטלה", no "כיסא מתאים התפנה").
+ * Opens the request details with "שיוך בכל זאת" and "ביטול הבקשה".
+ */
+export function RequestSentTag({
+  request,
+  patientName,
+  onAssignAnyway,
+}: {
+  request: PatientActiveRequest;
+  patientName: string;
+  /** Not given = the user may not assign chairs (no "שיוך בכל זאת"). */
+  onAssignAnyway?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        data-request-sent
+        onClick={() => setOpen(true)}
+        aria-label={`נשלחה בקשה לכיסא: ${request.modelName} ${request.seatSizeLabel}, ${urgencyLabel(request.urgency)} – פרטי הבקשה`}
+        className="inline-flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border-2 border-sky-300 bg-sky-50 px-3 py-1.5 text-start text-sky-950 hover:bg-sky-100"
+      >
+        <Send aria-hidden="true" className="size-4 shrink-0" />
+        <span className="font-semibold">נשלחה בקשה לכיסא</span>
+        <span className="whitespace-nowrap">
+          {request.modelName} · <span className="ltr-nums">{request.seatSizeLabel}</span>
+        </span>
+        <UrgencyTag urgency={request.urgency} />
+      </button>
+      {open ? (
+        <RequestDetailsDialog
+          request={request}
+          patientName={patientName}
+          onClose={() => setOpen(false)}
+          onAssignAnyway={
+            onAssignAnyway
+              ? () => {
+                  setOpen(false);
+                  onAssignAnyway();
+                }
+              : undefined
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** A small "הוזמן" tag next to "שיוך כיסא" (the request was ordered). */
+export function OrderedTag() {
+  return <RequestStatusTag status="ordered" />;
+}
+
+function RequestDetailsDialog({
+  request: r,
+  patientName,
+  onClose,
+  onAssignAnyway,
+}: {
+  request: PatientActiveRequest;
+  patientName: string;
+  onClose: () => void;
+  onAssignAnyway?: () => void;
+}) {
+  const canCancel = useCanCancel(r.requestedBy.id);
+  const run = useStatusChange(r.id);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  return (
+    <Modal open onClose={onClose} title={`הבקשה לכיסא עבור ${patientName}`}>
+      <ModalBody className="space-y-3">
+        <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-navy-950">
+          {r.modelName} · <span className="ltr-nums">{r.seatSizeLabel}</span>
+          <UrgencyTag urgency={r.urgency} />
+          <RequestStatusTag status={r.status} />
+        </p>
+        <p className="text-navy-700">
+          ביקש/ה {r.requestedBy.fullName}{' '}
+          <span className="whitespace-nowrap">
+            · <span className="ltr-nums">{formatDate(r.createdAt)}</span>
+          </span>
+        </p>
+        {r.note ? <p className="text-navy-800">הערה: {r.note}</p> : null}
+        <p className="rounded-lg bg-navy-50 p-3 text-navy-800">עוד אין תגובה לבקשה. אפשר לשייך כיסא בכל זאת, או לבטל את הבקשה.</p>
+      </ModalBody>
+      <ModalFooter>
+        <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+          סגירה
+        </button>
+        {canCancel ? (
+          <button type="button" className={buttonClass('danger')} onClick={() => setConfirmCancel(true)}>
+            <Ban aria-hidden="true" className="size-5" />
+            ביטול הבקשה
+          </button>
+        ) : null}
+        {onAssignAnyway ? (
+          <button type="button" className={buttonClass('primary')} onClick={onAssignAnyway} data-autofocus>
+            <Accessibility aria-hidden="true" className="size-5" />
+            שיוך בכל זאת
+          </button>
+        ) : null}
+      </ModalFooter>
+      <CancelConfirm
+        open={confirmCancel}
+        what={`${r.modelName} · ${r.seatSizeLabel} עבור ${patientName}`}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          void run('cancelled').then((ok) => {
+            if (ok) onClose();
+          });
+        }}
+        onCancel={() => setConfirmCancel(false)}
+      />
+    </Modal>
   );
 }

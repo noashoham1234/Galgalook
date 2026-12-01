@@ -23,6 +23,8 @@ const SETTINGS_ID = 1;
 export const SETTINGS_MESSAGES = {
   badImage: 'הקובץ אינו תמונת PNG או JPG תקינה.',
   accessoryNotFound: 'הציוד לא נמצא.',
+  pictureMissing: 'יש להעלות תמונת רקע, או לבחור רקע אחר.',
+  colorMissing: 'יש לבחור צבע רקע.',
 } as const;
 
 /** The file really is what its type says (PNG / JPEG signature) – not only the name. */
@@ -40,6 +42,8 @@ function decodeImage(dataUrl: string, field: string): { bytes: Uint8Array<ArrayB
 const toDataUrl = (bytes: Uint8Array | null, mime: string | null) =>
   bytes && mime ? `data:${mime};base64,${Buffer.from(bytes).toString('base64')}` : null;
 
+const badSetting = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
+
 const nameTaken = () =>
   new ConflictException({ statusCode: 409, message: ACCESSORY_NAME_TAKEN, errors: [{ path: 'name', message: ACCESSORY_NAME_TAKEN }] });
 
@@ -54,6 +58,8 @@ export class SettingsService {
       name: row?.name ?? null,
       logo: toDataUrl(row?.logo ?? null, row?.logoMime ?? null),
       background: toDataUrl(row?.background ?? null, row?.backgroundMime ?? null),
+      backgroundMode: row?.backgroundMode ?? 'none',
+      backgroundColor: row?.backgroundColor ?? null,
       stripColor: row?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
       departmentColor: row?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
       updatedAt: row?.updatedAt.toISOString() ?? null,
@@ -69,10 +75,22 @@ export class SettingsService {
     const background = typeof values.background === 'string' ? decodeImage(values.background, 'background') : values.background;
     await this.prisma.$transaction(async (tx) => {
       const current = await tx.institutionSettings.findUnique({ where: { id: SETTINGS_ID } });
+      // The name-label background: none / color / the picture. Missing = keep; removing the
+      // picture while it is in use falls back to "ללא רקע".
+      const hasPicture = background === undefined ? Boolean(current?.background) : background !== null;
+      const backgroundColor = values.backgroundColor === undefined ? (current?.backgroundColor ?? null) : values.backgroundColor;
+      let backgroundMode = values.backgroundMode ?? current?.backgroundMode ?? 'none';
+      if (backgroundMode === 'image' && !hasPicture) {
+        if (values.backgroundMode === 'image') throw badSetting('background', SETTINGS_MESSAGES.pictureMissing);
+        backgroundMode = 'none';
+      }
+      if (backgroundMode === 'color' && !backgroundColor) throw badSetting('backgroundColor', SETTINGS_MESSAGES.colorMissing);
       const data = {
         name: values.name,
         stripColor: values.stripColor,
         departmentColor: values.departmentColor,
+        backgroundMode,
+        backgroundColor,
         updatedById: actorId,
         ...(logo === undefined ? {} : logo === null ? { logo: null, logoMime: null } : { logo: logo.bytes, logoMime: logo.mime }),
         ...(background === undefined
@@ -82,10 +100,14 @@ export class SettingsService {
             : { background: background.bytes, backgroundMime: background.mime }),
       };
       await tx.institutionSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, ...data }, update: data });
-      const snapshot = (r: { name: string | null; stripColor: string; departmentColor: string } | null) => ({
+      const snapshot = (
+        r: { name: string | null; stripColor: string; departmentColor: string; backgroundMode?: string; backgroundColor?: string | null } | null,
+      ) => ({
         name: r?.name ?? null,
         stripColor: r?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
         departmentColor: r?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
+        backgroundMode: r?.backgroundMode ?? 'none',
+        backgroundColor: r?.backgroundColor ?? null,
       });
       await writeAudit(tx, {
         actorId,
@@ -94,7 +116,7 @@ export class SettingsService {
         entityId: String(SETTINGS_ID),
         before: snapshot(current),
         after: {
-          ...snapshot(values),
+          ...snapshot({ ...values, backgroundMode, backgroundColor }),
           ...(logo === undefined ? {} : { logo: logo === null ? 'removed' : 'replaced' }),
           ...(background === undefined ? {} : { background: background === null ? 'removed' : 'replaced' }),
         },

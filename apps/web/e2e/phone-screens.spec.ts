@@ -132,7 +132,6 @@ test('phone screens – Phase 4', async ({ page }, testInfo) => {
   };
   await loginViaApi(page, ADMIN);
   for (const [name, path] of [
-    ['board', '/assignments'],
     ['maintenance', '/maintenance'],
     ['requests', '/requests'],
     ['locations', '/locations'],
@@ -141,6 +140,11 @@ test('phone screens – Phase 4', async ({ page }, testInfo) => {
     await page.locator('h1').first().waitFor();
     await shot4(name);
   }
+  // The department page with its assignment board (2026-12-01).
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'אודם', exact: true }).click();
+  await page.locator('[data-patient-card]').first().waitFor();
+  await shot4('department-board');
   await page.goto('/patients');
   await page.getByRole('link', { name: 'הדגמה מטופל/ת 03', exact: true }).click();
   await page.locator('h1').first().waitFor();

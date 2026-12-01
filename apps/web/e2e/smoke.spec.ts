@@ -128,7 +128,7 @@ test('chair titles, size and location filters', async ({ page }) => {
   await expect(async () => {
     const texts = await titles.allInnerTexts();
     expect(texts.length).toBeGreaterThan(0);
-    for (const t of texts) expect(t).toMatch(/WC-\d{6} – (פנוי|בתיקון) – מחסן מבואה/);
+    for (const t of texts) expect(t).toMatch(/WC-\d{6} – (פנוי – )?מחסן מבואה/);
   }).toPass();
 
   // Location = a department: chairs of its patients.

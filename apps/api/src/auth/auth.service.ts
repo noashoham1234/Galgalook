@@ -220,7 +220,13 @@ export class AuthService {
 
   async me(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return toAuthUser(user);
+    return toAuthUser(user, await this.departmentsOf(userId));
+  }
+
+  /** "המחלקות שלי" of the user (a list preference). */
+  private async departmentsOf(userId: string): Promise<string[]> {
+    const rows = await this.prisma.userDepartment.findMany({ where: { userId }, select: { departmentId: true } });
+    return rows.map((r) => r.departmentId);
   }
 
   /**
@@ -257,7 +263,7 @@ export class AuthService {
       });
       return saved;
     });
-    return toAuthUser(updated);
+    return toAuthUser(updated, await this.departmentsOf(userId));
   }
 
   private async issue(user: User, sessionId: string, refreshToken: string, sessionExpiresAt: Date): Promise<IssuedTokens> {
@@ -265,6 +271,6 @@ export class AuthService {
       { userId: user.id, sessionId, role: user.role as UserRole },
       this.config.jwtAccessSecret,
     );
-    return { accessToken, expiresIn: ACCESS_TOKEN_SECONDS, refreshToken, sessionExpiresAt, user: toAuthUser(user) };
+    return { accessToken, expiresIn: ACCESS_TOKEN_SECONDS, refreshToken, sessionExpiresAt, user: toAuthUser(user, await this.departmentsOf(user.id)) };
   }
 }

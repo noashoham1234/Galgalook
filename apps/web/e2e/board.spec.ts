@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
 /**
- * 4c – "לוח שיוכים": drag and drop on a computer (always with a confirmation),
- * the ⋮ menu as the keyboard / phone alternative, management read-only.
+ * 4c – the assignment board, since 2026-12-01 inside each department page (לשם here):
+ * drag and drop on a computer (always with a confirmation), the ⋮ menu as the keyboard /
+ * phone alternative, management read-only. The old address /assignments goes to the places.
  * Every test makes its own chairs and patients (desktop and phone run in parallel).
  */
 
@@ -24,7 +25,9 @@ async function api(page: Page) {
     departments: Array<{ id: string; name: string }>;
     locations: Array<{ id: string; name: string }>;
   };
+  const departmentId = catalogs.departments.find((d) => d.name === 'לשם')!.id;
   return {
+    departmentId,
     chair: () =>
       call<{ id: string; assetCode: string }>('/wheelchairs', {
         modelId: catalogs.models.find((m) => m.name === 'TIS')!.id,
@@ -77,10 +80,11 @@ async function closeToasts(page: Page) {
   for (const x of await toasts(page).getByRole('button', { name: 'סגירת הודעה' }).all()) await x.click();
 }
 
-async function openBoard(page: Page, lastName: string, chairCode?: string) {
-  await page.goto('/assignments');
+async function openBoard(page: Page, departmentId: string, lastName: string, chairCode?: string) {
+  await page.goto(`/locations/department/${departmentId}`);
   // The first visit loads the board's code (drag library) – allow for a busy test machine.
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'לשם' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 2, name: 'מטופלי המחלקה' })).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('חיפוש מטופל/ת').fill(lastName);
   // Wait until the searches have filtered the lists: a drag must start where the chair IS,
   // not where it was a moment ago in the longer list.
@@ -94,12 +98,15 @@ async function openBoard(page: Page, lastName: string, chairCode?: string) {
 
 test('drag a free chair onto a patient: a confirmation first, nothing saved before it', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'dragging is for computers');
+  // The board sits under the department title: a tall window keeps every card away from the
+  // bottom edge, where dragging scrolls the page.
+  await page.setViewportSize({ width: 1280, height: 1200 });
   const server = await api(page);
   const last = family(testInfo);
   const chair = await server.chair();
   const patient = await server.patient(last, 'חדש');
   await loginViaApi(page, PHYSIO);
-  await openBoard(page, last, chair.assetCode);
+  await openBoard(page, server.departmentId, last, chair.assetCode);
   await expect(card(page, patient.displayName)).toContainText('ללא כיסא');
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
@@ -118,6 +125,9 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
 
 test('drag a chair from one patient to another: the first is left without a chair; onto "מחסנים" = return', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'dragging is for computers');
+  // The board sits under the department title: a tall window keeps every card away from the
+  // bottom edge, where dragging scrolls the page.
+  await page.setViewportSize({ width: 1280, height: 1200 });
   const server = await api(page);
   const last = family(testInfo);
   const [chairA, chairC] = [await server.chair(), await server.chair()];
@@ -127,7 +137,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await server.assign(chairA.id, a.id);
   await server.assign(chairC.id, c.id);
   await loginViaApi(page, PHYSIO);
-  await openBoard(page, last);
+  await openBoard(page, server.departmentId, last);
 
   // A → B (B has no chair): a plain move.
   await drag(page, chip(page, chairA.assetCode), card(page, b.displayName));
@@ -170,7 +180,7 @@ test('the ⋮ menu moves a chair too (keyboard and phone alternative)', async ({
   const b = await server.patient(last, 'שני');
   await server.assign(chair.id, a.id);
   await loginViaApi(page, PHYSIO);
-  await openBoard(page, last);
+  await openBoard(page, server.departmentId, last);
   await page.getByRole('button', { name: `פעולות עבור ${a.displayName}` }).click();
   await page.getByRole('button', { name: 'העברת הכיסא למטופל/ת אחר/ת' }).click();
   const dialog = page.getByRole('dialog', { name: `העברת ${chair.assetCode} למטופל/ת אחר/ת` });
@@ -182,11 +192,20 @@ test('the ⋮ menu moves a chair too (keyboard and phone alternative)', async ({
   await expect(card(page, a.displayName)).toContainText('ללא כיסא');
 });
 
-test('management sees the board read-only: no dragging, no menus, no explanation', async ({ page }) => {
-  await loginViaApi(page, BOARD);
+test('the old board address goes to "מחלקות ומיקומים"; the board is no longer in the menu', async ({ page }) => {
+  await loginViaApi(page, PHYSIO);
   await page.goto('/assignments');
+  await expect(page).toHaveURL(/\/locations$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות ומיקומים' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'לוח שיוכים' })).toHaveCount(0);
+});
+
+test('management sees the board read-only: no dragging, no menus, no explanation', async ({ page }) => {
+  const server = await api(page);
+  await loginViaApi(page, BOARD);
+  await page.goto(`/locations/department/${server.departmentId}`);
   // The first visit loads the board's code (drag library) – allow for a busy test machine.
-  await expect(page.getByRole('heading', { level: 1, name: 'לוח שיוכים' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 2, name: 'מטופלי המחלקה' })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await expect(page.locator('[aria-roledescription="כיסא לגרירה"]')).toHaveCount(0);
   await expect(page.locator('[data-storage-drop]')).toHaveCount(0);

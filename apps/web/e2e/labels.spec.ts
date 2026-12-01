@@ -27,7 +27,7 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
   await stubPrint(page);
   await loginViaApi(page, PHYSIO);
   await openChair(page, 'WC-000008');
-  await page.getByRole('link', { name: 'הדפסת מדבקה' }).click();
+  await page.getByRole('link', { name: 'הדפסת ברקוד' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('1 מדבקה')).toBeVisible();

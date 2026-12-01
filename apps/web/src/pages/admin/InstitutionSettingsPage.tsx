@@ -1,4 +1,12 @@
-import { IMAGE_LIMITS, INSTITUTION_DEFAULTS, type InstitutionSettings, type NameLabelPatient } from '@galgalook/shared';
+import {
+  IMAGE_LIMITS,
+  INSTITUTION_DEFAULTS,
+  LABEL_BACKGROUND_LABELS,
+  LABEL_BACKGROUND_MODES,
+  type InstitutionSettings,
+  type LabelBackgroundMode,
+  type NameLabelPatient,
+} from '@galgalook/shared';
 import { ImageUp, RotateCcw, Trash2 } from 'lucide-react';
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/http.ts';
@@ -21,6 +29,8 @@ const SAMPLE: NameLabelPatient = {
   displayName: 'הדגמה מטופל/ת',
   departmentName: 'ספיר',
   englishName: 'HADGAMA PATIENT',
+  firstNameEnAuto: false,
+  lastNameEnAuto: false,
   accessories: ['כרית ויסקואלסטית'],
 };
 
@@ -127,6 +137,8 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
   const [name, setName] = useState(settings.name ?? '');
   const [logo, setLogo] = useState(settings.logo);
   const [background, setBackground] = useState(settings.background);
+  const [backgroundMode, setBackgroundMode] = useState<LabelBackgroundMode>(settings.backgroundMode);
+  const [backgroundColor, setBackgroundColor] = useState(settings.backgroundColor ?? INSTITUTION_DEFAULTS.backgroundColor);
   const [stripColor, setStripColor] = useState(settings.stripColor);
   const [departmentColor, setDepartmentColor] = useState(settings.departmentColor);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -137,9 +149,9 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
     () => ({
       widthMm: NAME_LABEL.designWidthMm,
       heightMm: NAME_LABEL.labelHeightMm,
-      items: nameLabelItems(SAMPLE, { logo, background, stripColor, departmentColor }, 0),
+      items: nameLabelItems(SAMPLE, { logo, background, backgroundMode, backgroundColor, stripColor, departmentColor }, 0),
     }),
-    [logo, background, stripColor, departmentColor],
+    [logo, background, backgroundMode, backgroundColor, stripColor, departmentColor],
   );
 
   const submit = async (event: FormEvent) => {
@@ -151,6 +163,8 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
         name,
         stripColor,
         departmentColor,
+        backgroundMode,
+        backgroundColor: backgroundMode === 'color' ? backgroundColor : (settings.backgroundColor ?? null),
         // Only changed pictures are sent (a picture can be a few MB).
         ...(logo !== settings.logo ? { logo } : {}),
         ...(background !== settings.background ? { background } : {}),
@@ -192,14 +206,36 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
           <h2 id="name-label-title" className="text-lg font-bold text-navy-950">
             מדבקת שם
           </h2>
-          <ImagePicker
-            label="תמונת רקע"
-            hint={`רשות. PNG או JPG, עד ${MB(IMAGE_LIMITS.background)}. מודפסת שקופה למחצה מאחורי המדבקה. בלי תמונה – רקע לבן.`}
-            value={background}
-            maxBytes={IMAGE_LIMITS.background}
-            onChange={setBackground}
-            error={errors.background}
-          />
+          <fieldset>
+            <legend className="mb-2 font-medium text-navy-900">רקע המדבקה</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {LABEL_BACKGROUND_MODES.map((mode) => (
+                <label
+                  key={mode}
+                  className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-2 px-3 font-medium ${
+                    backgroundMode === mode ? 'border-teal-700 bg-teal-50 text-navy-950' : 'border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
+                  }`}
+                >
+                  <input type="radio" name="label-background" className="size-5 accent-teal-700" checked={backgroundMode === mode} onChange={() => setBackgroundMode(mode)} />
+                  {LABEL_BACKGROUND_LABELS[mode]}
+                </label>
+              ))}
+            </div>
+            {errors.backgroundColor ? <p className="mt-1.5 text-sm font-medium text-red-700">{errors.backgroundColor}</p> : null}
+          </fieldset>
+          {backgroundMode === 'color' ? (
+            <ColorField label="צבע רקע" value={backgroundColor} onChange={setBackgroundColor} defaultValue={INSTITUTION_DEFAULTS.backgroundColor} />
+          ) : null}
+          {backgroundMode === 'image' ? (
+            <ImagePicker
+              label="תמונת רקע"
+              hint={`PNG או JPG, עד ${MB(IMAGE_LIMITS.background)}. מודפסת שקופה למחצה.`}
+              value={background}
+              maxBytes={IMAGE_LIMITS.background}
+              onChange={setBackground}
+              error={errors.background}
+            />
+          ) : null}
           <ColorField label="צבע הפס העליון" value={stripColor} onChange={setStripColor} defaultValue={INSTITUTION_DEFAULTS.stripColor} />
           <ColorField label="צבע שם המחלקה" value={departmentColor} onChange={setDepartmentColor} defaultValue={INSTITUTION_DEFAULTS.departmentColor} />
         </section>

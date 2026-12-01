@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { ChangePasswordPage } from '../auth/ChangePasswordPage.tsx';
 import { ForgotPasswordPage } from '../auth/ForgotPasswordPage.tsx';
 import { LoginPage } from '../auth/LoginPage.tsx';
@@ -34,7 +34,6 @@ const form = () =>
   }));
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
-const board = () => import('../pages/assignments/BoardPage.tsx').then((m) => ({ Component: m.BoardPage }));
 const maintenance = () => import('../pages/repairs/MaintenancePage.tsx').then((m) => ({ Component: m.MaintenancePage }));
 const requests = () => import('../pages/requests/RequestsPage.tsx').then((m) => ({ Component: m.RequestsPage }));
 const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
@@ -107,7 +106,8 @@ export const routes: RouteObject[] = [
       { path: 'wheelchairs/:id', lazy: detail },
       { path: 'wheelchairs/:id/edit', lazy: form },
       { path: 'admin/users', lazy: users },
-      { path: 'assignments', lazy: board },
+      // The assignment board moved into each department page (2026-12-01): old links go to the places.
+      { path: 'assignments', element: <Navigate to="/locations" replace /> },
       { path: 'maintenance', lazy: maintenance },
       { path: 'requests', lazy: requests },
       { path: 'patients', lazy: patients },

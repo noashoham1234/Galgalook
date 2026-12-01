@@ -128,10 +128,17 @@ export function smsLink(phone: string, text: string): string {
   return `sms:${phone}?&body=${encodeURIComponent(text)}`;
 }
 
+/**
+ * "המחלקות שלי" (physiotherapists, 2026-12-01): the departments their lists show by default.
+ * A display preference only – never a permission.
+ */
+export const userDepartmentsSchema = z.array(z.string().min(1)).max(50).transform((ids) => [...new Set(ids)]);
+
 export const createUserSchema = z.object({
   fullName: fullNameSchema,
   role: userRoleSchema,
   mobilePhone: mobilePhoneSchema.optional().transform((v) => v ?? null),
+  departmentIds: userDepartmentsSchema.optional().transform((v) => v ?? []),
 });
 export type CreateUserInput = z.input<typeof createUserSchema>;
 
@@ -141,8 +148,12 @@ export const updateUserSchema = z
     role: userRoleSchema.optional(),
     /** null or "" clears it. */
     mobilePhone: mobilePhoneSchema.optional(),
+    /** Replaces the whole set. */
+    departmentIds: userDepartmentsSchema.optional(),
   })
-  .refine((v) => v.fullName !== undefined || v.role !== undefined || v.mobilePhone !== undefined, { error: 'לא נשלח שינוי' });
+  .refine((v) => v.fullName !== undefined || v.role !== undefined || v.mobilePhone !== undefined || v.departmentIds !== undefined, {
+    error: 'לא נשלח שינוי',
+  });
 export type UpdateUserInput = z.input<typeof updateUserSchema>;
 
 /** One row in the user management list (never includes the password hash). */
@@ -153,6 +164,8 @@ export interface ManagedUser {
   /** "+972501234567" or null. Only in user management. */
   mobilePhone: string | null;
   role: UserRole;
+  /** "המחלקות שלי" (shown for physiotherapists). */
+  departmentIds: string[];
   active: boolean;
   /** A temporary password was set and not yet replaced. */
   mustChangePassword: boolean;

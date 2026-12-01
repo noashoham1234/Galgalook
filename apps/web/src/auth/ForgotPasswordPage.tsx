@@ -9,6 +9,7 @@ import { ApiError, rawRequest } from '../api/http.ts';
 import { Field } from '../components/Field.tsx';
 import { buttonClass, inputClass } from '../components/ui.ts';
 import { AuthPageLayout, FormAlert } from './AuthPageLayout.tsx';
+import { useFocusFirstError } from '../lib/focusError.ts';
 
 type ForgotInput = z.input<typeof forgotPasswordSchema>;
 
@@ -23,8 +24,10 @@ export function ForgotPasswordPage() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<ForgotInput>({ resolver: zodResolver(forgotPasswordSchema), defaultValues: { fullName: '' } });
+    formState: { errors, isSubmitting, submitCount },
+  } = useForm<ForgotInput>({ shouldFocusError: false, resolver: zodResolver(forgotPasswordSchema), defaultValues: { fullName: '' } });
+
+  useFocusFirstError(submitCount);
 
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);

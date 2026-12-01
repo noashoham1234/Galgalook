@@ -7,7 +7,7 @@ import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { useChairRequests } from '../../api/chairRequests.ts';
-import { RequestDialog, RequestRow } from '../requests/RequestParts.tsx';
+import { OrderedTag, RequestDialog, RequestRow, RequestSentTag } from '../requests/RequestParts.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
@@ -100,7 +100,7 @@ export function PatientDetailPage() {
                 עריכה
               </button>
             ) : null}
-            {canRequest && p.active ? (
+            {canRequest && p.active && !p.activeRequest ? (
               <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<RequestDialog patient={picked} onClose={close} />)}>
                 <ClipboardPlus aria-hidden="true" className="size-5" />
                 בקשה לכיסא
@@ -151,14 +151,24 @@ export function PatientDetailPage() {
             ) : (
               <div className="space-y-3">
                 <p className="text-navy-700">אין למטופל/ת כיסא כרגע.</p>
-                {canAssign ? (
-                  <ActionButton
-                    variant="primary"
-                    icon={<Accessibility aria-hidden="true" className="size-5" />}
-                    label="שיוך כיסא"
-                    blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
-                    onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
+                {/* A request nobody answered yet: the tag instead of "שיוך כיסא" (2026-12-01). */}
+                {p.active && p.activeRequest && !p.activeRequest.answered ? (
+                  <RequestSentTag
+                    request={p.activeRequest}
+                    patientName={p.displayName}
+                    onAssignAnyway={canAssign ? () => setOpen(<AssignDialog patient={picked} onClose={close} />) : undefined}
                   />
+                ) : canAssign ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionButton
+                      variant="primary"
+                      icon={<Accessibility aria-hidden="true" className="size-5" />}
+                      label="שיוך כיסא"
+                      blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
+                      onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
+                    />
+                    {p.activeRequest?.status === 'ordered' ? <OrderedTag /> : null}
+                  </div>
                 ) : null}
               </div>
             )}

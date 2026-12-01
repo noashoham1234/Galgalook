@@ -2,7 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   DUPLICATE_PATIENT_NAME,
   formatPatientName,
+  NO_AUTO_NAMES,
   patientFormSchema,
+  type NameAuto,
+  type NamePart,
   type PatientFormInput,
   type PatientFormValues,
   type PatientListItem,
@@ -10,7 +13,7 @@ import {
   transliterateEnglishName,
   transliterateHebrewName,
 } from '@galgalook/shared';
-import { AlertTriangle, Pencil, Plus, Printer, Search, Accessibility, X } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Printer, Accessibility, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -23,14 +26,18 @@ import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/
 import { useIsPhone } from '../../lib/device.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
+import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { AssignDialog } from '../assignments/AssignmentDialogs.tsx';
+import { OrderedTag, RequestSentTag } from '../requests/RequestParts.tsx';
+import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
+import { useMyDepartments } from '../../lib/myDepartments.ts';
+import { useFocusFirstError } from '../../lib/focusError.ts';
 
 const FORM_FIELDS = ['firstName', 'lastName', 'firstNameEn', 'lastNameEn', 'departmentId', 'active'] as const;
 
-type NamePart = 'firstName' | 'lastName' | 'firstNameEn' | 'lastNameEn';
 const OTHER_PART: Record<NamePart, NamePart> = { firstName: 'firstNameEn', lastName: 'lastNameEn', firstNameEn: 'firstName', lastNameEn: 'lastName' };
 
 const nameLabelsLink = (ids: string[]) => `/labels?patients=${ids.join(',')}`;
@@ -58,8 +65,9 @@ export function PatientDialog({
     watch,
     getValues,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<PatientFormInput, unknown, PatientFormValues>({
+    shouldFocusError: false,
     resolver: zodResolver(patientFormSchema),
     defaultValues: patient
       ? {
@@ -80,7 +88,7 @@ export function PatientDialog({
   const submit = async (values: PatientFormValues, allowDuplicateName: boolean) => {
     setFormError(null);
     try {
-      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, allowDuplicateName } });
+      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName } });
       if (moving && patient?.currentChair) {
         toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
         onMovedWithChair(saved);
@@ -96,73 +104,74 @@ export function PatientDialog({
       if (matched.length === 0) setFormError(error.message);
     }
   };
+  useFocusFirstError(submitCount);
   const onSubmit = handleSubmit((values) => submit(values, false));
   /**
-   * Automatic suggestion in both directions (decided 2026-11-26): a name part typed
-   * in one language fills the EMPTY other-language field with a transliteration,
-   * marked "הוצע אוטומטית" until the user changes it.
+   * Automatic suggestion in both directions (2026-11-26, revised 2026-12-01): a name part
+   * typed in one language fills the other-language part with a transliteration while that
+   * part is EMPTY or still an automatic suggestion – also later, when the source changes
+   * (Hebrew "נעה" → "חיי" updates the English too). A part typed by hand is never
+   * overwritten. Which parts are automatic is saved with the patient (`nameAuto`), so it
+   * also works when editing, and the name-label screen asks to check them before printing.
    */
-  const [suggested, setSuggested] = useState<Set<NamePart>>(() => new Set());
-  const mark = (part: NamePart, on: boolean) =>
-    setSuggested((cur) => {
-      const next = new Set(cur);
-      if (on) next.add(part);
-      else next.delete(part);
-      return next;
-    });
-  const suggestFrom = (part: NamePart) => {
+  const [auto, setAuto] = useState<NameAuto>(() => patient?.nameAuto ?? NO_AUTO_NAMES);
+  const fillOther = (part: NamePart, value: string, current: NameAuto): NameAuto => {
     const other = OTHER_PART[part];
-    const value = (getValues(part) ?? '').trim();
-    if (!value || (getValues(other) ?? '').trim()) return;
-    const suggestion = part.endsWith('En') ? transliterateEnglishName(value) : transliterateHebrewName(value);
-    if (!suggestion) return;
-    setValue(other, suggestion, { shouldDirty: true, shouldValidate: true });
-    mark(other, true);
+    const otherValue = (getValues(other) ?? '').trim();
+    if (otherValue && !current[other]) return current;
+    const source = value.trim();
+    const suggestion = source ? (part.endsWith('En') ? transliterateEnglishName(source) : transliterateHebrewName(source)) : '';
+    setValue(other, suggestion, { shouldDirty: true, shouldValidate: submitCount > 0 });
+    return { ...current, [other]: Boolean(suggestion) };
+  };
+  const onNameTyped = (part: NamePart, value: string) => {
+    setSameNameWarning(null);
+    // Typed by hand: not automatic any more; the other language follows if it may.
+    setAuto((current) => fillOther(part, value, { ...current, [part]: false }));
   };
   // Editing an existing patient: fill what is missing right away.
   useEffect(() => {
-    if (patient) (['lastName', 'firstName', 'lastNameEn', 'firstNameEn'] as const).forEach(suggestFrom);
+    if (!patient) return;
+    let next = auto;
+    // A part saved before these marks existed that is exactly the transliteration of the other
+    // language was a suggestion nobody changed: treat it as automatic, so it follows changes.
+    for (const part of ['lastName', 'firstName'] as const) {
+      const hebrew = (getValues(part) ?? '').trim();
+      const english = (getValues(OTHER_PART[part]) ?? '').trim();
+      if (hebrew && english && english === transliterateHebrewName(hebrew)) next = { ...next, [OTHER_PART[part]]: true };
+    }
+    for (const part of ['lastName', 'firstName', 'lastNameEn', 'firstNameEn'] as const) {
+      const value = (getValues(part) ?? '').trim();
+      if (value && !(getValues(OTHER_PART[part]) ?? '').trim()) next = fillOther(part, value, next);
+    }
+    setAuto(next);
     // Only once, when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /**
-   * The "suggested" mark sits INSIDE the field (no line is added under it), so
-   * nothing moves when it appears – e.g. while the mouse is pressing "שמירה".
-   */
-  const SUGGESTED_TAG = { english: 'הוצע אוטומטית, אפשר לתקן', hebrew: 'הוצע מאנגלית – לבדוק' } as const;
+  /** The mark is a small line UNDER the field, so the suggested text itself is always visible in it. */
+  const SUGGESTED_TAG = { english: 'הוצע אוטומטית, אפשר לתקן', hebrew: 'הוצע מאנגלית – כדאי לבדוק' } as const;
   const nameInput = (part: NamePart, extra: { autofocus?: boolean } = {}) => {
     const english = part.endsWith('En');
-    const isSuggested = suggested.has(part);
+    const isSuggested = auto[part];
     const tagId = `${part}-suggested`;
     return (p: FieldControlProps) => (
-      <div className="relative">
+      <>
         <input
           {...p}
-          {...register(part, {
-            onChange: () => {
-              setSameNameWarning(null);
-              mark(part, false);
-            },
-            onBlur: () => suggestFrom(part),
-          })}
+          {...register(part, { onChange: (e: { target: { value: string } }) => onNameTyped(part, e.target.value) })}
           aria-describedby={[p['aria-describedby'], isSuggested ? tagId : null].filter(Boolean).join(' ') || undefined}
           dir={english ? 'ltr' : 'rtl'}
-          // Room for the mark on the left side of the field (inline-start for English, inline-end for Hebrew).
-          className={`${inputClass} text-right ${isSuggested ? (english ? 'ps-48' : 'border-amber-400 pe-40') : ''}`}
+          className={`${inputClass} text-right ${isSuggested && !english ? 'border-amber-400' : ''}`}
           autoComplete="off"
           data-autofocus={extra.autofocus || undefined}
+          data-suggested={isSuggested || undefined}
         />
         {isSuggested ? (
-          <span
-            id={tagId}
-            className={`pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-xs ring-1 ${
-              english ? 'bg-teal-50 text-teal-900 ring-teal-200' : 'bg-amber-50 font-medium text-amber-900 ring-amber-300'
-            }`}
-          >
+          <p id={tagId} className={`text-xs ${english ? 'text-teal-800' : 'font-medium text-amber-800'}`}>
             {english ? SUGGESTED_TAG.english : SUGGESTED_TAG.hebrew}
-          </span>
+          </p>
         ) : null}
-      </div>
+      </>
     );
   };
   const continueAnyway = handleSubmit((values) => submit(values, true));
@@ -275,7 +284,8 @@ export function PatientsPage() {
   const catalogs = useCatalogs();
   const navigate = useNavigate();
   const [filters, setFilters] = useState<PatientQuery>({ status: 'active' });
-  const patients = usePatients(filters);
+  const departments = useMyDepartments('patients');
+  const patients = usePatients({ ...filters, departmentIds: departments.departmentIds ? [...departments.departmentIds] : undefined });
   const [editing, setEditing] = useState<PatientListItem | 'new' | null>(null);
   const [moved, setMoved] = useState<PatientListItem | null>(null);
   const canAssign = useCan('assignments.manage');
@@ -309,23 +319,19 @@ export function PatientsPage() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="flex flex-1 flex-col gap-1.5">
-          <label htmlFor="patient-search" className="font-medium text-navy-900">
-            חיפוש
-          </label>
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
-            <input
-              id="patient-search"
-              type="search"
-              className={`${inputClass} ps-10`}
-              placeholder="שם משפחה או שם פרטי"
-              value={filters.q ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value || undefined }))}
-            />
-          </div>
+      {departments.available ? (
+        <div className="mb-3">
+          <MyDepartmentsToggle state={departments} />
         </div>
+      ) : null}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <SearchField
+          id="patient-search"
+          label="חיפוש"
+          placeholder="שם משפחה או שם פרטי"
+          value={filters.q}
+          onChange={(q) => setFilters((f) => ({ ...f, q }))}
+        />
         <div className="flex flex-col gap-1.5 sm:w-52">
           <label htmlFor="patient-department" className="font-medium text-navy-900">
             מחלקה
@@ -425,9 +431,14 @@ export function PatientsPage() {
                     ) : (
                       <span className="text-navy-500">ללא כיסא</span>
                     )}
+                    {!p.currentChair && p.activeRequest?.answered && p.activeRequest.status === 'ordered' ? <OrderedTag /> : null}
                   </p>
+                  {/* A request nobody answered yet: the tag instead of "שיוך כיסא" (2026-12-01). */}
+                  {!p.currentChair && p.active && p.activeRequest && !p.activeRequest.answered ? (
+                    <RequestSentTag request={p.activeRequest} patientName={p.displayName} onAssignAnyway={canAssign ? () => setAssigning(p) : undefined} />
+                  ) : null}
                 </div>
-                {canAssign && p.active && !p.currentChair ? (
+                {canAssign && p.active && !p.currentChair && !(p.activeRequest && !p.activeRequest.answered) ? (
                   <button
                     type="button"
                     className={buttonClass('secondary')}

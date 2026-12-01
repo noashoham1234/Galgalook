@@ -1,4 +1,4 @@
-import { PHOTO_PRIVACY_NOTE, REPAIR_PHOTO_LIMITS, type RepairView } from '@galgalook/shared';
+import { daysOpen, PHOTO_PRIVACY_NOTE, REPAIR_PHOTO_LIMITS, type RepairView } from '@galgalook/shared';
 import { Camera, CheckCircle2, ImagePlus, Loader2, ShieldAlert, Wrench, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../api/http.ts';
@@ -7,11 +7,13 @@ import { useCan } from '../../auth/useCan.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass } from '../../components/ui.ts';
-import { formatDateTime } from '../../lib/format.ts';
+import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { shrinkPhoto } from '../../lib/photos.ts';
+import { repairDaysText } from './repairText.ts';
 import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
 import { DialogAlert, NoteField } from '../assignments/AssignmentFields.tsx';
+import { focusFirstError } from '../../lib/focusError.ts';
 
 /**
  * Photos for a repair step: on a phone "צילום" (straight from the camera) and
@@ -140,6 +142,7 @@ export function RepairDialog({ kind, chair, onClose }: { kind: 'open' | 'close';
       onClose();
     } catch (e) {
       setError(errorText(e));
+      focusFirstError();
     }
   };
 
@@ -168,26 +171,66 @@ export function RepairDialog({ kind, chair, onClose }: { kind: 'open' | 'close';
 }
 
 /**
- * The repair buttons of a chair: "העברה לתיקון" for a ready chair, "סיום תיקון –
- * הכיסא תקין" for a chair in repair. Only with chairs.edit (not shown otherwise).
+ * The chair page of a chair in repair (decided 2026-12-01): ONE clear box under the title –
+ * "הכיסא בתיקון", the fault, how many days, who opened it, and "סיום תיקון" inside it
+ * (chairs.edit only). The title itself no longer says "בתיקון"; only the status tag does.
+ */
+export function OpenRepairBox({
+  chair,
+  repairs,
+}: {
+  chair: { id: string; assetCode: string; condition: 'ready' | 'in_repair'; lifecycle: 'active' | 'retired' };
+  repairs: RepairView[];
+}) {
+  const canEdit = useCan('chairs.edit');
+  const [closing, setClosing] = useState(false);
+  if (chair.condition !== 'in_repair' || chair.lifecycle === 'retired') return null;
+  const repair = repairs.find((r) => !r.closedAt) ?? null;
+  return (
+    <section aria-labelledby="open-repair-title" data-open-repair className="mb-6 space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+      <h2 id="open-repair-title" className="flex items-center gap-2 text-xl font-bold text-amber-950">
+        <Wrench aria-hidden="true" className="size-6 shrink-0" />
+        הכיסא בתיקון
+      </h2>
+      {repair ? (
+        <>
+          <p className="text-lg text-navy-950">
+            <span className="font-semibold">התקלה: </span>
+            {repair.faultNote ?? 'לא נכתב תיאור.'}
+          </p>
+          <p className="text-navy-800">
+            <strong className="text-amber-900">{repairDaysText(daysOpen(repair.openedAt))}</strong> · נפתח על ידי {repair.openedBy}{' '}
+            <span className="whitespace-nowrap">
+              · <span className="ltr-nums">{formatDate(repair.openedAt)}</span>
+            </span>
+          </p>
+        </>
+      ) : null}
+      {canEdit ? (
+        <div className="pt-1">
+          <button type="button" className={buttonClass('primary')} onClick={() => setClosing(true)}>
+            <CheckCircle2 aria-hidden="true" className="size-5" />
+            סיום תיקון
+          </button>
+        </div>
+      ) : null}
+      {closing ? <RepairDialog kind="close" chair={chair} onClose={() => setClosing(false)} /> : null}
+    </section>
+  );
+}
+
+/**
+ * "העברה לתיקון" for a ready chair. Only with chairs.edit (not shown otherwise).
+ * A chair in repair has its "סיום תיקון" button inside `OpenRepairBox`.
  */
 export function ChairRepairActions({ chair }: { chair: { id: string; assetCode: string; condition: 'ready' | 'in_repair'; lifecycle: 'active' | 'retired' } }) {
   const allowed = useCan('chairs.edit');
-  const [open, setOpen] = useState<'open' | 'close' | null>(null);
-  if (!allowed || chair.lifecycle === 'retired') return null;
+  const [open, setOpen] = useState(false);
+  if (!allowed || chair.lifecycle === 'retired' || chair.condition !== 'ready') return null;
   return (
     <>
-      {chair.condition === 'ready' ? (
-        <ActionButton icon={<Wrench aria-hidden="true" className="size-5" />} label="העברה לתיקון" blocked={null} onClick={() => setOpen('open')} />
-      ) : (
-        <ActionButton
-          icon={<CheckCircle2 aria-hidden="true" className="size-5" />}
-          label="סיום תיקון – הכיסא תקין"
-          blocked={null}
-          onClick={() => setOpen('close')}
-        />
-      )}
-      {open ? <RepairDialog kind={open} chair={chair} onClose={() => setOpen(null)} /> : null}
+      <ActionButton icon={<Wrench aria-hidden="true" className="size-5" />} label="העברה לתיקון" blocked={null} onClick={() => setOpen(true)} />
+      {open ? <RepairDialog kind="open" chair={chair} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

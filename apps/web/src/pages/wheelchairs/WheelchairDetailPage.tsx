@@ -17,7 +17,7 @@ import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { ChairAssignmentActions } from '../assignments/ChairAssignmentActions.tsx';
 import { AssignmentNotes, LeftTag } from '../assignments/history.tsx';
-import { ChairRepairActions, RepairHistory } from '../repairs/RepairParts.tsx';
+import { ChairRepairActions, OpenRepairBox, RepairHistory } from '../repairs/RepairParts.tsx';
 import { ChairQrSection } from './ChairQrSection.tsx';
 import { RetireChairButton, RetiredNotice } from './RetireChair.tsx';
 
@@ -117,6 +117,7 @@ export function WheelchairDetailPage() {
           }
         />
         <RetiredNotice chair={w} />
+        <OpenRepairBox chair={w} repairs={data.repairs} />
         <div className="space-y-4">
           <Section title="מפרט" icon={null}>
             <Specs
@@ -146,9 +147,11 @@ export function WheelchairDetailPage() {
           {w.lifecycle === 'retired' || (!canAssign && !canEditChairs) ? null : (
             <Section title="פעולות" icon={null}>
               <ChairAssignmentActions detail={data} />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <ChairRepairActions chair={w} />
-              </div>
+              {w.condition === 'ready' ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <ChairRepairActions chair={w} />
+                </div>
+              ) : null}
             </Section>
           )}
         </div>
@@ -178,7 +181,7 @@ export function WheelchairDetailPage() {
             {phone ? null : (
               <GuardedLink permission="labels.print" to={`/labels?chairs=${w.id}`} className={buttonClass('secondary')}>
                 <Printer aria-hidden="true" className="size-5" />
-                הדפסת מדבקה
+                הדפסת ברקוד
               </GuardedLink>
             )}
             <ChairRepairActions chair={w} />
@@ -187,6 +190,7 @@ export function WheelchairDetailPage() {
         }
       />
       <RetiredNotice chair={w} />
+      <OpenRepairBox chair={w} repairs={data.repairs} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

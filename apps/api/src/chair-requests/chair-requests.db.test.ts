@@ -43,22 +43,72 @@ const catalog = async () => ({
 const bell = async (agent: typeof physio) => (await agent.get('/notifications')).body as NotificationsResponse;
 const ofKind = (r: NotificationsResponse, kind: AppNotification['kind']) => r.items.filter((n) => n.kind === kind);
 
-async function request(agent: typeof physio, patientId: string, urgent = false) {
+/** `urgent` = urgency 9 (counted as "דחופה"); otherwise the default 5. */
+async function request(agent: typeof physio, patientId: string, urgent: boolean | number = false) {
   const { model, size } = await catalog();
-  const res = await agent.post('/chair-requests', { patientId, modelId: model.id, seatSizeId: size.id, urgent, note: 'צריך משענת גבוהה' });
+  const urgency = typeof urgent === 'number' ? urgent : urgent ? 9 : undefined;
+  const res = await agent.post('/chair-requests', { patientId, modelId: model.id, seatSizeId: size.id, urgency, note: 'צריך משענת גבוהה' });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body as ChairRequestView;
 }
 
+/** A new ready TIS 45X45 chair in מחסן מבואה (matching the requests above). */
+async function newChair() {
+  const { model, size } = await catalog();
+  const storage = await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } });
+  const res = await physio.post('/wheelchairs', {
+    modelId: model.id, seatSizeId: size.id, condition: 'ready', storageLocationId: storage.id,
+    manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', accessoryIds: [], notes: '',
+  });
+  expect(res.status).toBe(201);
+  return res.body as { id: string };
+}
+
 describe('chair requests (waiting list)', () => {
-  it('who sees what: a physiotherapist only their own; manager and management all, urgent first then oldest', async () => {
+  it('who sees what: a physiotherapist only their own; manager and management all, most urgent first then oldest', async () => {
     const a = await request(physio, (await newPatient()).id);
     const b = await request(otherPhysio, (await newPatient()).id, true);
     const c = await request(physio, (await newPatient()).id);
     expect(((await physio.get('/chair-requests')).body as ChairRequestView[]).map((r) => r.id)).toEqual([a.id, c.id]);
     expect(((await manager.get('/chair-requests')).body as ChairRequestView[]).map((r) => r.id)).toEqual([b.id, a.id, c.id]);
     expect(((await board.get('/chair-requests')).body as ChairRequestView[]).length).toBe(3);
-    expect(a).toMatchObject({ status: 'open', modelName: 'TIS', seatSizeLabel: '45X45', urgent: false, note: 'צריך משענת גבוהה', requestedBy: { fullName: 'physio' } });
+    expect(a).toMatchObject({ status: 'open', modelName: 'TIS', seatSizeLabel: '45X45', urgency: 5, answered: false, note: 'צריך משענת גבוהה', requestedBy: { fullName: 'physio' } });
+  });
+
+  it('urgency 1–10 (default 5): sorted by urgency, then oldest; out of range refused; "דחופה" from 8', async () => {
+    const { model, size } = await catalog();
+    const low = await request(physio, (await newPatient()).id, 2);
+    const eight = await request(physio, (await newPatient()).id, 8);
+    const ten = await request(physio, (await newPatient()).id, 10);
+    const seven = await request(physio, (await newPatient()).id, 7);
+    expect(((await manager.get('/chair-requests')).body as ChairRequestView[]).map((r) => r.urgency)).toEqual([10, 8, 7, 2]);
+    expect([low.urgency, eight.urgency, ten.urgency, seven.urgency]).toEqual([2, 8, 10, 7]);
+    expect((await manager.get('/dashboard')).body).toMatchObject({ openRequests: 4, urgentRequests: 2 });
+    for (const urgency of [0, 11, 5.5]) {
+      const res = await physio.post('/chair-requests', { patientId: (await newPatient()).id, modelId: model.id, seatSizeId: size.id, urgency });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('"answered": open + no notification = not answered; a status change or a matching-chair notification = answered; shown on the patient', async () => {
+    const p1 = await newPatient();
+    const p2 = await newPatient();
+    const r1 = await request(physio, p1.id);
+    const r2 = await request(physio, p2.id);
+    const patients = async () => (await physio.get('/patients')).body as Array<{ id: string; activeRequest: { id: string; answered: boolean; status: string; urgency: number } | null }>;
+    expect((await patients()).find((p) => p.id === p1.id)!.activeRequest).toMatchObject({ id: r1.id, answered: false, status: 'open', urgency: 5 });
+    await manager.post(`/chair-requests/${r1.id}/status`, { status: 'ordered' });
+    expect((await patients()).find((p) => p.id === p1.id)!.activeRequest).toMatchObject({ answered: true, status: 'ordered' });
+    // A new matching chair → "כיסא מתאים התפנה" for r1 (the oldest of the requester) → r1 answered; r2 not yet notified.
+    await newChair();
+    const list = (await physio.get('/chair-requests')).body as ChairRequestView[];
+    expect(list.find((r) => r.id === r1.id)!.answered).toBe(true);
+    expect(list.find((r) => r.id === r2.id)!.answered).toBe(false);
+    // "המחלקות שלי" filter of the list.
+    const sapir = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
+    const ruby = await prisma.department.findUniqueOrThrow({ where: { name: 'אודם' } });
+    expect(((await physio.get(`/chair-requests?department=${sapir.id}`)).body as ChairRequestView[]).length).toBe(2);
+    expect(((await physio.get(`/chair-requests?department=${ruby.id}`)).body as ChairRequestView[]).length).toBe(0);
   });
 
   it('dashboard (4e): active requests + urgent count – a physiotherapist counts only their own', async () => {
@@ -122,7 +172,7 @@ describe('chair requests (waiting list)', () => {
     expect((await physio.post(`/wheelchairs/${chair.id}/return`, { storageLocationId: storage.id, condition: 'ready' })).status).toBe(200);
 
     const [mine] = ofKind(await bell(physio), 'matching_chair');
-    expect(mine).toMatchObject({ request: { id: r.id, urgent: true }, chair: { id: chair.id, locationName: 'מחסן מבואה', stillAvailable: true } });
+    expect(mine).toMatchObject({ request: { id: r.id, urgency: 9, patientDisplayName: expect.any(String), patientChair: null, active: true }, chair: { id: chair.id, locationName: 'מחסן מבואה', stillAvailable: true } });
     expect(ofKind(await bell(manager), 'matching_chair')).toHaveLength(1);
     expect(ofKind(await bell(otherPhysio), 'matching_chair')).toHaveLength(0);
     expect((await prisma.wheelchair.findUniqueOrThrow({ where: { id: chair.id }, include: { assignments: { where: { endedAt: null } } } })).assignments).toHaveLength(0);

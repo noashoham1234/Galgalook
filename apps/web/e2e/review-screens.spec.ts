@@ -158,7 +158,9 @@ test('assignment board', async ({ page }, testInfo) => {
   if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 800 });
   const shot = (name: string, fullPage = false) => page.screenshot({ path: `${dir}/board-${project}-${name}.png`, fullPage });
   await loginViaApi(page, ADMIN);
-  await page.goto('/assignments');
+  // The board is inside each department page (2026-12-01).
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'אודם', exact: true }).click();
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await page.waitForTimeout(400);
   await shot('page');
@@ -181,7 +183,9 @@ test('assignment board', async ({ page }, testInfo) => {
     await shot('menu');
   }
   await loginViaApi(page, BOARD);
-  await page.goto('/assignments');
+  // The board is inside each department page (2026-12-01).
+  await page.goto('/locations');
+  await page.getByRole('link', { name: 'אודם', exact: true }).click();
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await page.waitForTimeout(400);
   await shot('management');
@@ -240,7 +244,7 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('דגם').selectOption({ label: model.name });
   await dialog.getByLabel('מידה').selectOption({ label: `${size.widthCm}X${size.depthCm}` });
-  await dialog.getByLabel('דחוף').check();
+  await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('משענת ראש');
   await shot('new-request');
   await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();

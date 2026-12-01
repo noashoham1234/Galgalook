@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REQUEST_STATUS_LABELS, type ChairRequestStatus } from './chair-requests.ts';
+import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus } from './chair-requests.ts';
 
 /**
  * In-app notifications (the bell in the top bar, for every user since Phase 4d):
@@ -23,12 +23,26 @@ export interface AppNotification {
   readAt: string | null;
   /** The user the notification is about (who asked for a new password / who changed a request). */
   subject: { id: string; fullName: string } | null;
-  /** The chair request (request kinds). */
-  request: { id: string; patientDisplayName: string; modelName: string; seatSizeLabel: string; urgent: boolean } | null;
+  /** The chair request (request kinds), with its patient (for "שיוך ל…" straight from the bell). */
+  request: {
+    id: string;
+    patientId: string;
+    patientDisplayName: string;
+    patientDepartmentName: string;
+    /** The patient is still in the institution. */
+    patientActive: boolean;
+    /** The chair the patient has now, if any (assigning then means replacing it). */
+    patientChair: { id: string; assetCode: string } | null;
+    modelName: string;
+    seatSizeLabel: string;
+    urgency: number;
+    /** The request is still waiting (open / ordered). */
+    active: boolean;
+  } | null;
   /** The status the request moved to ("chair_request_status"). */
   requestStatus: ChairRequestStatus | null;
   /** The chair that became available ("matching_chair"), with whether it is STILL available now. */
-  chair: { id: string; assetCode: string; locationName: string | null; stillAvailable: boolean } | null;
+  chair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; locationName: string | null; stillAvailable: boolean } | null;
 }
 
 export interface NotificationsResponse {
@@ -38,7 +52,7 @@ export interface NotificationsResponse {
 }
 
 const requestWords = (r: NonNullable<AppNotification['request']>) =>
-  `${r.modelName} · ${r.seatSizeLabel} עבור ${r.patientDisplayName}${r.urgent ? ' (דחוף)' : ''}`;
+  `${r.modelName} · ${r.seatSizeLabel} עבור ${r.patientDisplayName}${isUrgent(r.urgency) ? ` (${urgencyLabel(r.urgency)})` : ''}`;
 
 export function notificationText(n: AppNotification): string {
   switch (n.kind) {

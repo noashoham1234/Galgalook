@@ -9,8 +9,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { buttonClass, cardClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
 import { RepairDialog } from './RepairParts.tsx';
+import { repairDaysText } from './repairText.ts';
 
-const daysText = (n: number) => (n === 0 ? 'נפתח היום' : n === 1 ? 'פתוח יום אחד' : `פתוח ${n} ימים`);
 
 /**
  * "תחזוקה" (Phase 4b, also on phones): every chair in repair now, the oldest
@@ -50,7 +50,7 @@ export function MaintenancePage() {
                     {r.patientDisplayName ? <> · משויך ל{r.patientDisplayName}</> : null}
                   </p>
                   <p className="text-sm text-navy-700">
-                    <strong className="text-amber-800">{daysText(daysOpen(r.openedAt))}</strong> · מאז{' '}
+                    <strong className="text-amber-800">{repairDaysText(daysOpen(r.openedAt))}</strong> · מאז{' '}
                     <span className="ltr-nums">{formatDate(r.openedAt)}</span> · נפתח על ידי {r.openedBy}
                     {r.photoCount ? (
                       <span className="ms-2 inline-flex items-center gap-1">

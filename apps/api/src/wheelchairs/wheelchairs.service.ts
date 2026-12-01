@@ -4,6 +4,7 @@ import {
   assignedWheelchairFormSchema,
   compareSeatSizes,
   DEFAULT_PAGE_SIZE,
+  URGENT_FROM,
   formatAssetCode,
   OPERATIONAL_STATUSES,
   isQrToken,
@@ -171,6 +172,11 @@ export class WheelchairsService {
     if (query.patientLeft) {
       // Still assigned to a patient who left the institution: to bring back to storage.
       and.push({ assignments: { some: { endedAt: null, patient: { active: false } } } });
+    }
+    if (query.myDepartmentIds?.length) {
+      // "המחלקות שלי": hide chairs of patients in OTHER departments; storage-room and retired chairs stay.
+      const mine = query.myDepartmentIds.filter(isUuid);
+      and.push({ assignments: { none: { endedAt: null, patient: { departmentId: { notIn: mine } } } } });
     }
     return { where: and.length ? { AND: and } : {}, exactNumber: codeNumber };
   }
@@ -444,7 +450,7 @@ export class WheelchairsService {
       }),
       this.prisma.wheelchairModel.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.chairRequest.count({ where: requestWhere }),
-      this.prisma.chairRequest.count({ where: { ...requestWhere, urgent: true } }),
+      this.prisma.chairRequest.count({ where: { ...requestWhere, urgency: { gte: URGENT_FROM } } }),
     ]);
     const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
     let inRepairAssigned = 0;

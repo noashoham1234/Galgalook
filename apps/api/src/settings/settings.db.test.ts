@@ -49,6 +49,8 @@ describe('institution settings ("הגדרות מוסד")', () => {
       name: null,
       logo: null,
       background: null,
+      backgroundMode: 'none',
+      backgroundColor: null,
       stripColor: INSTITUTION_DEFAULTS.stripColor,
       departmentColor: INSTITUTION_DEFAULTS.departmentColor,
       updatedAt: null,
@@ -152,6 +154,8 @@ describe('English names and name-label data', () => {
       displayName: `${patient.lastName} ${patient.firstName}`,
       departmentName: patient.department.name,
       englishName: 'HADGAMA NOA',
+      firstNameEnAuto: false,
+      lastNameEnAuto: false,
       accessories: patient.assignments[0]!.wheelchair.accessories.map((a) => a.accessoryType.name).sort((a, b) => a.localeCompare(b, 'he')),
     });
     expect(labels.body.find((l: { id: string }) => l.id === other.id).englishName).toBeNull();

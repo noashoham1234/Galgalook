@@ -1,5 +1,5 @@
 import type { WheelchairQuery } from '@galgalook/shared';
-import { ChevronLeft, Plus, QrCode, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronLeft, Plus, QrCode, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -13,6 +13,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
+import { SearchField } from '../../components/SearchField.tsx';
+import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
+import { useMyDepartments } from '../../lib/myDepartments.ts';
 import { sortOptions } from '../../i18n/he.ts';
 import { buildFilterChips } from '../../lib/activeFilters.ts';
 import {
@@ -193,7 +196,8 @@ export function WheelchairListPage() {
   const selectable = useCan('labels.print') && !phone;
 
   const catalogs = useCatalogs();
-  const list = useWheelchairList(query);
+  const myDepartments = useMyDepartments('chairs');
+  const list = useWheelchairList(myDepartments.departmentIds ? { ...query, myDepartmentIds: [...myDepartments.departmentIds] } : query);
 
   // Built from the LATEST address (not this render's copy): two quick changes in a row
   // (e.g. "ניקוי הכול" and then a location) must not bring back an old filter.
@@ -228,24 +232,20 @@ export function WheelchairListPage() {
         }
       />
 
+      {myDepartments.available ? (
+        <div className="mb-3">
+          <MyDepartmentsToggle state={myDepartments} />
+        </div>
+      ) : null}
       <section className={`${cardClass} mb-4 space-y-4 p-4`} aria-label="חיפוש וסינון">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex flex-1 flex-col gap-1.5">
-            <label htmlFor="wheelchair-search" className="font-medium text-navy-900">
-              חיפוש
-            </label>
-            <div className="relative">
-              <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
-              <input
-                id="wheelchair-search"
-                type="search"
-                className={`${inputClass} ps-10`}
-                placeholder="מספר כיסא (למשל 5), שם מטופל/ת, דגם, יצרן או מספר סידורי"
-                value={query.q ?? ''}
-                onChange={(e) => update({ q: e.target.value || undefined })}
-              />
-            </div>
-          </div>
+          <SearchField
+            id="wheelchair-search"
+            label="חיפוש"
+            placeholder="מספר כיסא (למשל 5), שם מטופל/ת, דגם, יצרן או מספר סידורי"
+            value={query.q}
+            onChange={(q) => update({ q })}
+          />
 
           <div className="flex flex-col gap-1.5 sm:w-64">
             <label htmlFor="wheelchair-sort" className="font-medium text-navy-900">

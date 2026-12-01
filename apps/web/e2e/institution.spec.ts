@@ -49,8 +49,11 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await page.getByLabel('שם המוסד').fill('בית אבות הדגמה');
   await page.getByLabel('לוגו').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: solidPng(40, 20) });
   await expect(page.getByRole('img', { name: 'לוגו – תצוגה' })).toBeVisible();
+  // The label background: none / color / picture (2026-12-01).
+  await expect(page.getByRole('radio', { name: 'ללא רקע (לבן)' })).toBeChecked();
+  await page.getByRole('radio', { name: 'תמונת רקע' }).check();
   // A file that is not PNG/JPG is refused in Hebrew.
-  await page.getByLabel('תמונת רקע').setInputFiles({ name: 'notes.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') });
+  await page.getByRole('button', { name: 'תמונת רקע' }).setInputFiles({ name: 'notes.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') });
   await expect(page.getByText('יש לבחור תמונה מסוג PNG או JPG')).toBeVisible();
   await page.getByLabel('צבע הפס העליון').fill('#336699');
 
@@ -58,6 +61,14 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await expect(preview.locator('rect[fill="#336699"]')).toHaveCount(1);
   await expect(preview.locator('image')).toHaveCount(1); // the logo
   await expect(preview.getByText('HADGAMA PATIENT')).toBeVisible();
+
+  // "צבע רקע": the preview fills the label at once; a dark color gets white text.
+  await page.getByRole('radio', { name: 'צבע רקע' }).check();
+  await page.getByLabel('צבע רקע', { exact: true }).and(page.locator('input[type="color"]')).fill('#1b3354');
+  await expect(preview.locator('rect[fill="#1b3354"]')).toHaveCount(1);
+  await expect(preview.getByText('HADGAMA PATIENT')).toHaveAttribute('fill', '#ffffff');
+  await page.getByRole('radio', { name: 'ללא רקע (לבן)' }).check();
+  await expect(preview.locator('rect[fill="#1b3354"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
@@ -116,6 +127,8 @@ test('patient form: a name typed in one language is suggested in the other, mark
   await dialog.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(dialog.getByText('יש להזין שם משפחה, בעברית או באנגלית')).toBeVisible();
+  // The cursor goes to the first field with an error.
+  await expect(dialog.getByRole('textbox', { name: 'שם משפחה', exact: true })).toBeFocused();
 
   const heLast = dialog.getByRole('textbox', { name: 'שם משפחה', exact: true });
   const heFirst = dialog.getByRole('textbox', { name: 'שם פרטי', exact: true });
@@ -123,15 +136,20 @@ test('patient form: a name typed in one language is suggested in the other, mark
   await dialog.getByLabel('שם משפחה באנגלית').fill(lastEn);
   await dialog.getByLabel('שם משפחה באנגלית').blur();
   await expect(heLast).toHaveValue(lastHe);
-  await expect(dialog.getByText('הוצע מאנגלית – לבדוק')).toBeVisible();
-  // Hebrew → English.
+  // The suggested text is IN the field; the mark is a small line under it.
+  await expect(dialog.getByText('הוצע מאנגלית – כדאי לבדוק')).toBeVisible();
+  // Hebrew → English, and it follows a change of the Hebrew while it is still automatic ("נעה" → "חיי").
   await heFirst.fill('דנה');
-  await heFirst.blur();
   await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Dana');
   await expect(dialog.getByText('הוצע אוטומטית, אפשר לתקן')).toBeVisible();
-  // Correcting a suggestion removes the mark.
-  await dialog.getByLabel('שם פרטי באנגלית').fill('Danna');
+  await heFirst.fill('נעה');
+  await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Noa');
+  // Corrected by hand: the mark goes, and a later Hebrew change does not overwrite it.
+  await dialog.getByLabel('שם פרטי באנגלית').fill('Noah');
   await expect(dialog.getByText('הוצע אוטומטית, אפשר לתקן')).toHaveCount(0);
+  await heFirst.fill('דנה');
+  await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Noah');
+  await dialog.getByLabel('שם פרטי באנגלית').fill('Danna');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(`${lastHe} דנה נוסף/ה`)).toBeVisible();
 });

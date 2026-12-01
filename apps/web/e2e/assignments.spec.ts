@@ -80,8 +80,9 @@ test('patient page: assign a chair with a note, then return it for repair with t
 
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
-  // "המשך" waits for a choice: nothing is saved before the confirmation.
-  await expect(dialog.getByRole('button', { name: 'המשך' })).toBeDisabled();
+  // "המשך" without a choice: the error is shown (and scrolled to); nothing is saved before the confirmation.
+  await dialog.getByRole('button', { name: 'המשך' }).click();
+  await expect(dialog.getByText('יש לבחור כיסא')).toBeVisible();
   await pickChair(page, chair.assetCode);
   await expect(dialog).toContainText(`לשייך את ${chair.assetCode}`);
   await dialog.getByLabel('הערה').fill('הכרית נשארה במחלקה');
@@ -137,7 +138,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
 
   // The first chair is in repair in that storage room, and cannot be assigned until it is fixed.
   await page.getByRole('link', { name: new RegExp(`^${chair.assetCode} ·`) }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – בתיקון – מחסן מבואה`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – מחסן מבואה`);
   await expect(page.getByRole('button', { name: /שיוך למטופל\/ת/ })).toBeDisabled();
 });
 
@@ -260,13 +261,16 @@ test('phone: the chair page shows only title, model and size, location and the a
   await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
 });
 
-test('place pages: a department card opens its patients and chairs per model; a storage room its chairs', async ({ page, isMobile }) => {
+test('place pages: a department card opens its assignment board and chairs per model; a storage room its chairs', async ({ page, isMobile }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/locations');
   await page.getByRole('link', { name: 'אודם', exact: true }).click();
   await expect(page).toHaveURL(/\/locations\/department\//);
   await expect(page.getByRole('heading', { level: 1, name: 'אודם' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'מטופלי המחלקה' })).toBeVisible();
+  // The department's assignment board (2026-12-01): its patients, the free chairs.
+  await expect(page.locator('[data-department-board]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toBeVisible();
   const table = page.getByRole('table', { name: 'כיסאות לפי דגם' });
   if (isMobile) {
@@ -290,5 +294,5 @@ test('place pages: a department card opens its patients and chairs per model; a 
   await page.getByRole('link', { name: 'מחסן מבואה', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'מחסן מבואה' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /WC-\d{6} – (פנוי|בתיקון) – מחסן מבואה/ }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /WC-\d{6} – (פנוי – )?מחסן מבואה/ }).first()).toBeVisible();
 });

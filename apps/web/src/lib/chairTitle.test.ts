@@ -17,18 +17,16 @@ describe('chairTitle', () => {
     expect(chairTitle({ ...base, patient, location: ward })).toBe('WC-000005 – מטופל/ת הדגמה 07 – ספיר');
   });
 
-  it('assigned and in repair: code – patient – בתיקון', () => {
-    expect(chairTitle({ ...base, condition: 'in_repair', patient, location: ward })).toBe(
-      'WC-000005 – מטופל/ת הדגמה 07 – בתיקון',
-    );
+  it('assigned and in repair: code – patient – department (the tag says "בתיקון")', () => {
+    expect(chairTitle({ ...base, condition: 'in_repair', patient, location: ward })).toBe('WC-000005 – מטופל/ת הדגמה 07 – ספיר');
   });
 
   it('unassigned and available: code – פנוי – storage room', () => {
     expect(chairTitle(base)).toBe('WC-000005 – פנוי – מחסן פיזיותרפיה');
   });
 
-  it('unassigned and in repair: code – בתיקון – storage room', () => {
-    expect(chairTitle({ ...base, condition: 'in_repair' })).toBe('WC-000005 – בתיקון – מחסן פיזיותרפיה');
+  it('unassigned and in repair: code – storage room (the tag says "בתיקון")', () => {
+    expect(chairTitle({ ...base, condition: 'in_repair' })).toBe('WC-000005 – מחסן פיזיותרפיה');
   });
 
   it('retired: code – הוצא משימוש', () => {

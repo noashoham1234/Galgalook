@@ -25,14 +25,50 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | undefined | null): v is string => !!v && UUID.test(v);
 const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
 
+/** One "כיסא מתאים התפנה" notification sent for the request = it was answered. */
+const matchingNotice = { where: { kind: 'matching_chair' }, select: { id: true }, take: 1 } satisfies Prisma.ChairRequest$notificationsArgs;
+
 const requestInclude = {
   patient: { include: { department: true } },
   model: { select: { name: true } },
   seatSize: true,
   requestedBy: { select: { id: true, fullName: true } },
   statusChangedBy: { select: { fullName: true } },
+  notifications: matchingNotice,
 } satisfies Prisma.ChairRequestInclude;
 type RequestRow = Prisma.ChairRequestGetPayload<{ include: typeof requestInclude }>;
+
+/**
+ * Answered = the manager changed its status (הוזמן / התקבל / בוטלה), or a "כיסא מתאים התפנה"
+ * notification was sent for it. Until then the patient shows "נשלחה בקשה לכיסא".
+ */
+const isAnswered = (r: { status: ChairRequestStatus; notifications: Array<{ id: string }> }) => r.status !== 'open' || r.notifications.length > 0;
+
+/** What the patients list, the patient page and the chair picker show of an active request. */
+export const activeRequestInclude = {
+  model: { select: { name: true } },
+  seatSize: true,
+  requestedBy: { select: { id: true, fullName: true } },
+  notifications: matchingNotice,
+} satisfies Prisma.ChairRequestInclude;
+type ActiveRequestRow = Prisma.ChairRequestGetPayload<{ include: typeof activeRequestInclude }>;
+export const activeRequestWhere = { status: { in: [...ACTIVE_REQUEST_STATUSES] } } satisfies Prisma.ChairRequestWhereInput;
+
+export function activeRequestView(r: ActiveRequestRow): PatientActiveRequest {
+  return {
+    id: r.id,
+    modelId: r.modelId,
+    modelName: r.model.name,
+    seatSizeId: r.seatSizeId,
+    seatSizeLabel: formatSeatSize(r.seatSize),
+    urgency: r.urgency,
+    status: r.status === 'ordered' ? 'ordered' : 'open',
+    answered: isAnswered(r),
+    note: r.note,
+    requestedBy: r.requestedBy,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
 
 /** Who sees which requests: a physiotherapist only their own; everyone else (manager, management) all. */
 const visibleTo = (auth: AuthContext): Prisma.ChairRequestWhereInput => (auth.role === 'physiotherapist' ? { requestedById: auth.userId } : {});
@@ -70,9 +106,10 @@ export class ChairRequestsService {
       modelName: r.model.name,
       seatSizeId: r.seatSizeId,
       seatSizeLabel: formatSeatSize(r.seatSize),
-      urgent: r.urgent,
+      urgency: r.urgency,
       note: r.note,
       status: r.status,
+      answered: isAnswered(r),
       requestedBy: r.requestedBy,
       createdAt: r.createdAt.toISOString(),
       statusChangedAt: r.statusChangedAt?.toISOString() ?? null,
@@ -81,34 +118,33 @@ export class ChairRequestsService {
     }));
   }
 
-  /** Urgent first, then the oldest (the manager's order; grouping by model + size is done on the screen). */
+  /** Most urgent first, then the oldest (the manager's order; grouping by model + size is done on the screen). */
   async list(auth: AuthContext, query: ChairRequestQuery): Promise<ChairRequestView[]> {
+    const departments = (query.departmentIds ?? []).filter(isUuid);
     const where: Prisma.ChairRequestWhereInput = {
       ...visibleTo(auth),
       ...(query.status === 'all' ? {} : { status: { in: [...ACTIVE_REQUEST_STATUSES] } }),
       ...(query.patientId ? { patientId: isUuid(query.patientId) ? query.patientId : '00000000-0000-0000-0000-000000000000' } : {}),
+      ...(query.departmentIds?.length ? { patient: { departmentId: { in: departments } } } : {}),
     };
     const rows = await this.prisma.chairRequest.findMany({
       where,
       include: requestInclude,
-      orderBy: [{ urgent: 'desc' }, { createdAt: 'asc' }],
+      orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
     });
     return this.view(rows);
   }
 
-  /** For the chair picker: the patient's active request (model + size only), whoever created it. */
+  /** For the chair picker: the patient's active request, whoever created it. */
   async activeForPatient(patientId: string): Promise<PatientActiveRequest | null> {
     if (!isUuid(patientId)) throw new NotFoundException(PATIENT_MESSAGES.notFound);
-    const r = await this.prisma.chairRequest.findFirst({
-      where: { patientId, status: { in: [...ACTIVE_REQUEST_STATUSES] } },
-      include: { model: { select: { name: true } }, seatSize: true },
-    });
-    return r ? { id: r.id, modelId: r.modelId, modelName: r.model.name, seatSizeId: r.seatSizeId, seatSizeLabel: formatSeatSize(r.seatSize), urgent: r.urgent } : null;
+    const r = await this.prisma.chairRequest.findFirst({ where: { patientId, ...activeRequestWhere }, include: activeRequestInclude });
+    return r ? activeRequestView(r) : null;
   }
 
   async create(
     auth: AuthContext,
-    input: { patientId: string; modelId: string; seatSizeId: string; urgent: boolean; note: string | null },
+    input: { patientId: string; modelId: string; seatSizeId: string; urgency: number; note: string | null },
   ): Promise<ChairRequestView> {
     const id = await this.prisma.$transaction(async (tx) => {
       const patient = isUuid(input.patientId) ? await tx.patient.findUnique({ where: { id: input.patientId } }) : null;
@@ -122,14 +158,14 @@ export class ChairRequestsService {
       const active = await tx.chairRequest.count({ where: { patientId: patient.id, status: { in: [...ACTIVE_REQUEST_STATUSES] } } });
       if (active > 0) throw new ConflictException(REQUEST_MESSAGES.alreadyActive);
       const created = await tx.chairRequest.create({
-        data: { patientId: patient.id, modelId: model.id, seatSizeId: size.id, urgent: input.urgent, note: input.note, requestedById: auth.userId },
+        data: { patientId: patient.id, modelId: model.id, seatSizeId: size.id, urgency: input.urgency, note: input.note, requestedById: auth.userId },
       });
       await writeAudit(tx, {
         actorId: auth.userId,
         action: 'chair_request.created',
         entityType: 'chair_request',
         entityId: created.id,
-        after: { patientId: patient.id, model: model.name, seatSize: formatSeatSize(size), urgent: input.urgent, note: input.note },
+        after: { patientId: patient.id, model: model.name, seatSize: formatSeatSize(size), urgency: input.urgency, note: input.note },
       });
       return created.id;
     });

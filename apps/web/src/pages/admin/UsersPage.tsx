@@ -1,5 +1,5 @@
 import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole, formatMobilePhone } from '@galgalook/shared';
-import { KeyRound, MonitorOff, Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, MonitorOff, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRefreshNotifications } from '../../api/notifications.ts';
@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/useAuth.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { ConfirmDialog } from '../../components/Modal.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
+import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
@@ -149,22 +150,7 @@ function UsersTab({ myId }: { myId: string }) {
   return (
     <>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="flex flex-1 flex-col gap-1.5">
-          <label htmlFor="user-search" className="font-medium text-navy-900">
-            חיפוש
-          </label>
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
-            <input
-              id="user-search"
-              type="search"
-              className={`${inputClass} ps-10`}
-              placeholder="שם מלא"
-              value={filters.q ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value || undefined }))}
-            />
-          </div>
-        </div>
+        <SearchField id="user-search" label="חיפוש" placeholder="שם מלא" value={filters.q} onChange={(q) => setFilters((f) => ({ ...f, q }))} />
         <div className="flex flex-col gap-1.5 sm:w-52">
           <label htmlFor="user-role" className="font-medium text-navy-900">
             תפקיד

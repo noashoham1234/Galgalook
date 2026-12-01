@@ -39,12 +39,12 @@ export async function notifyMatchingChair(tx: Tx, wheelchairId: string) {
   const requests = await tx.chairRequest.findMany({
     where: { status: { in: ['open', 'ordered'] }, modelId: chair.modelId, seatSizeId: chair.seatSizeId, patient: { active: true } },
     select: { id: true, requestedById: true, requestedBy: { select: { active: true } } },
-    orderBy: [{ urgent: 'desc' }, { createdAt: 'asc' }],
+    orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
   });
   if (requests.length === 0) return;
   const managers = await tx.user.findMany({ where: { active: true, role: 'physio_manager' }, select: { id: true } });
   // ONE notification per person per chair: about the first request in the order above
-  // (urgent first, then the oldest) – the requester's own, or for a manager the first of all.
+  // (most urgent first, then the oldest) – the requester's own, or for a manager the first of all.
   const data: Prisma.NotificationCreateManyInput[] = [];
   const told = new Set<string>();
   const tell = (userId: string, requestId: string) => {

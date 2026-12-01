@@ -10,7 +10,21 @@ import { z } from 'zod';
 export const INSTITUTION_DEFAULTS = {
   stripColor: '#a9b7a0',
   departmentColor: '#8b1a1a',
+  /** First suggestion when "צבע רקע" is chosen: a soft cream. */
+  backgroundColor: '#f6f1e3',
 } as const;
+
+/**
+ * The name label's background (2026-12-01): "ללא רקע (לבן)", "צבע רקע" (fills the label
+ * under the strip) or "תמונת רקע" (the uploaded picture, semi-transparent).
+ */
+export const LABEL_BACKGROUND_MODES = ['none', 'color', 'image'] as const;
+export type LabelBackgroundMode = (typeof LABEL_BACKGROUND_MODES)[number];
+export const LABEL_BACKGROUND_LABELS: Record<LabelBackgroundMode, string> = {
+  none: 'ללא רקע (לבן)',
+  color: 'צבע רקע',
+  image: 'תמונת רקע',
+};
 
 export const IMAGE_LIMITS = {
   /** Bytes of the image itself (before base64). */
@@ -26,8 +40,11 @@ export interface InstitutionSettings {
   name: string | null;
   /** "data:image/png;base64,…" or null. */
   logo: string | null;
-  /** Printed semi-transparent behind the name label; null → white. */
+  /** The uploaded picture (kept even while another background is chosen). */
   background: string | null;
+  backgroundMode: LabelBackgroundMode;
+  /** "#rrggbb" for "צבע רקע" (null until one is chosen). */
+  backgroundColor: string | null;
   stripColor: string;
   departmentColor: string;
   updatedAt: string | null;
@@ -73,6 +90,8 @@ export const updateInstitutionSchema = z.object({
   background: imageSchema(IMAGE_LIMITS.background),
   stripColor: hexColorSchema,
   departmentColor: hexColorSchema,
+  backgroundMode: z.enum(LABEL_BACKGROUND_MODES, { error: 'יש לבחור רקע' }).optional(),
+  backgroundColor: hexColorSchema.nullable().optional(),
 });
 export type UpdateInstitutionInput = z.input<typeof updateInstitutionSchema>;
 
@@ -119,6 +138,9 @@ export interface NameLabelPatient {
   departmentName: string;
   /** "LASTNAME FIRSTNAME" in capitals; null when no English name was entered. */
   englishName: string | null;
+  /** English parts suggested automatically and not checked: listed for checking before printing. */
+  firstNameEnAuto: boolean;
+  lastNameEnAuto: boolean;
   /** Accessories of the chair assigned to the patient now ("ציוד נלווה"). */
   accessories: string[];
 }

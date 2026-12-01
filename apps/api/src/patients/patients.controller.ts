@@ -11,6 +11,7 @@ import {
 } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { queryList } from '../common/query-list.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { PatientsService } from './patients.service.ts';
 import { PlacesService } from './places.service.ts';
@@ -21,10 +22,16 @@ export class PatientsController {
   constructor(private readonly patients: PatientsService) {}
 
   @Get()
-  list(@Query('q') q?: string, @Query('department') departmentId?: string, @Query('status') status?: string): Promise<PatientListItem[]> {
+  list(
+    @Query('q') q?: string,
+    @Query('department') departmentId?: string,
+    @Query('status') status?: string,
+    @Query('mine') mine?: string | string[],
+  ): Promise<PatientListItem[]> {
     return this.patients.list({
       q,
       departmentId: departmentId || undefined,
+      departmentIds: queryList(mine),
       status: status === 'inactive' || status === 'all' ? status : 'active',
     });
   }

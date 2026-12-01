@@ -1,6 +1,6 @@
 import { notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
 import { Accessibility, Bell, ClipboardList, KeyRound } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/http.ts';
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useRefreshNotifications } from '../api/notifications.ts';
@@ -8,6 +8,7 @@ import { useResetPassword } from '../api/users.ts';
 import { ConfirmDialog } from '../components/Modal.tsx';
 import { useToast } from '../components/toast-context.ts';
 import { TemporaryPasswordDialog } from '../pages/admin/UserDialogs.tsx';
+import { AssignDialog, ReplaceDialog } from '../pages/assignments/AssignmentDialogs.tsx';
 import { useCan } from '../auth/useCan.ts';
 import { buttonClass } from '../components/ui.ts';
 import { formatDateTime } from '../lib/format.ts';
@@ -20,6 +21,9 @@ import { formatDateTime } from '../lib/format.ts';
  */
 export function NotificationBell() {
   const canManageUsers = useCan('users.manage');
+  const canAssign = useCan('assignments.manage');
+  /** "שיוך ל…" from a matching-chair notification: the confirmation opens right here; nothing is saved before it. */
+  const [assigning, setAssigning] = useState<ReactNode>(null);
   const notifications = useNotifications(true);
   const navigate = useNavigate();
   const markRead = useMarkNotificationRead();
@@ -34,6 +38,7 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const panelStyle = usePanelPlace(open, buttonRef);
 
   useEffect(() => {
     if (!open) return;
@@ -62,6 +67,27 @@ export function NotificationBell() {
     if (!n.readAt) markRead.mutate(n.id);
     setOpen(false);
     navigate(to);
+  };
+  /**
+   * "שיוך ל[שם]" (2026-12-01): straight to the assign confirmation with this chair and this
+   * patient, "לסמן את הבקשה כ'התקבל'" checked. A patient who has a chair by now gets the
+   * replacement dialog (the old chair's storage room + condition are still asked).
+   */
+  const openAssign = (n: AppNotification) => {
+    const r = n.request!;
+    const c = n.chair!;
+    if (!n.readAt) markRead.mutate(n.id);
+    setOpen(false);
+    const close = () => setAssigning(null);
+    const chair = { id: c.id, assetCode: c.assetCode, modelName: c.modelName, seatSizeLabel: c.seatSizeLabel, locationName: c.locationName };
+    const patient = { id: r.patientId, displayName: r.patientDisplayName, departmentName: r.patientDepartmentName };
+    setAssigning(
+      r.patientChair ? (
+        <ReplaceDialog patient={patient} oldChair={r.patientChair} initialNewChair={chair} onClose={close} />
+      ) : (
+        <AssignDialog chair={chair} patient={patient} onClose={close} />
+      ),
+    );
   };
   const openReset = (n: AppNotification) => {
     if (!n.readAt) markRead.mutate(n.id);
@@ -113,7 +139,9 @@ export function NotificationBell() {
           // Phones: the full width under the top bar; computers: a box under the bell.
           // dir="ltr" + an RTL inner box: the scroll bar is on the right, like the page's.
           dir="ltr"
-          className="fixed inset-x-2 top-[calc(4.25rem+env(safe-area-inset-top))] z-50 max-h-[75dvh] overflow-y-auto rounded-xl border border-navy-100 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-2 sm:w-96"
+          // From `sm` the place is measured (usePanelPlace) so the box never leaves the window.
+          style={panelStyle}
+          className="fixed inset-x-2 top-[calc(4.25rem+env(safe-area-inset-top))] z-50 max-h-[75dvh] overflow-y-auto rounded-xl border border-navy-100 bg-white p-4 shadow-lg"
         >
           <div dir="rtl">
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -138,14 +166,21 @@ export function NotificationBell() {
                     <span className="ltr-nums">{formatDateTime(n.createdAt)}</span>
                   </p>
                   {n.kind === 'matching_chair' && n.chair ? (
-                    <button
-                      type="button"
-                      className={buttonClass(n.readAt || !n.chair.stillAvailable ? 'secondary' : 'primary', 'w-full sm:w-auto')}
-                      onClick={() => openTarget(n, `/wheelchairs/${n.chair!.id}`)}
-                    >
-                      <Accessibility aria-hidden="true" className="size-5" />
-                      לדף הכיסא
-                    </button>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      {n.chair.stillAvailable && n.request?.active && n.request.patientActive && canAssign ? (
+                        <button type="button" className={buttonClass('primary', 'w-full sm:w-auto')} onClick={() => openAssign(n)}>
+                          <Accessibility aria-hidden="true" className="size-5" />
+                          שיוך ל{n.request.patientDisplayName}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="min-h-11 text-sm font-medium text-teal-800 underline underline-offset-2"
+                        onClick={() => openTarget(n, `/wheelchairs/${n.chair!.id}`)}
+                      >
+                        לדף הכיסא
+                      </button>
+                    </div>
                   ) : null}
                   {n.kind === 'chair_request_status' ? (
                     <button type="button" className={buttonClass('secondary', 'w-full sm:w-auto')} onClick={() => openTarget(n, '/requests')}>
@@ -175,6 +210,38 @@ export function NotificationBell() {
         onCancel={() => setConfirming(null)}
       />
       <TemporaryPasswordDialog result={result} kind="reset" onClose={() => setResult(null)} />
+      {assigning}
     </div>
   );
+}
+
+/** The box width from `sm` (24rem), and the smallest gap to the window edge. */
+const PANEL_REM = 24;
+const EDGE_PX = 8;
+const SM_PX = 640;
+
+/**
+ * Where the bell's box goes on a computer / tablet: under the bell, as close to it as
+ * possible, but always fully inside the window (any width). Phones keep the full-width
+ * box from the CSS classes.
+ */
+function usePanelPlace(open: boolean, buttonRef: React.RefObject<HTMLButtonElement | null>): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const button = buttonRef.current;
+      if (!button || window.innerWidth < SM_PX) return setStyle(undefined);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = Math.min(PANEL_REM * rem, window.innerWidth - 2 * EDGE_PX);
+      const rect = button.getBoundingClientRect();
+      // Prefer the box's left edge under the bell's left edge (the bell is on the left in RTL), then clamp.
+      const left = Math.max(EDGE_PX, Math.min(rect.left, window.innerWidth - width - EDGE_PX));
+      setStyle({ top: rect.bottom + EDGE_PX, left, right: 'auto', width });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, buttonRef]);
+  return open ? style : undefined;
 }

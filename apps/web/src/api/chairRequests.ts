@@ -8,6 +8,7 @@ export function useChairRequests(query: ChairRequestQuery) {
   const params = new URLSearchParams();
   if (query.status === 'all') params.set('status', 'all');
   if (query.patientId) params.set('patientId', query.patientId);
+  for (const id of query.departmentIds ?? []) params.append('department', id);
   const text = params.toString();
   return useQuery({
     queryKey: ['chair-requests', query] as const,
@@ -28,7 +29,7 @@ function useRequestMutation<TVars>(fn: (vars: TVars) => Promise<ChairRequestView
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSettled: () => Promise.all(['chair-requests', 'notifications', 'dashboard'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(['chair-requests', 'notifications', 'dashboard', 'patients'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

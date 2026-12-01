@@ -25,6 +25,7 @@ import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { armrestLabels, conditionLabels, footrestLabels } from '../../i18n/he.ts';
+import { useFocusFirstError } from '../../lib/focusError.ts';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -99,10 +100,13 @@ function WheelchairForm({
     formState: { errors, isDirty, isSubmitting, submitCount },
   } = useForm<WheelchairFormInput, unknown, WheelchairFormValues>({
     // An assigned chair has no storage room; every other chair must have one.
+    shouldFocusError: false,
     resolver: zodResolver(assignment ? assignedWheelchairFormSchema : wheelchairFormSchema),
     defaultValues: initial,
   });
   const storageRooms = catalogs.locations.filter((l) => l.type === 'storage' && l.active);
+
+  useFocusFirstError(submitCount);
 
   const onSubmit = handleSubmit(async (values) => {
     try {

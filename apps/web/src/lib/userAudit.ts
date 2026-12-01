@@ -37,11 +37,12 @@ export function describeAuditEntry(entry: UserAuditEntry): string {
 }
 
 /** `username` appears only in entries from before full-name login (2026-11-26). */
-const FIELD_LABELS: Record<string, string> = { role: 'תפקיד', fullName: 'שם מלא', mobilePhone: 'טלפון נייד', username: 'שם משתמש' };
+const FIELD_LABELS: Record<string, string> = { role: 'תפקיד', fullName: 'שם מלא', mobilePhone: 'טלפון נייד', departments: 'המחלקות שלי', username: 'שם משתמש' };
 
 function valueLabel(field: string, value: unknown): string {
   if (field === 'role' && typeof value === 'string' && value in roleLabels) return roleLabels[value as UserRole];
   if (field === 'mobilePhone') return typeof value === 'string' ? formatMobilePhone(value) : 'ללא';
+  if (field === 'departments') return Array.isArray(value) && value.length ? value.join(', ') : 'ללא';
   return String(value);
 }
 

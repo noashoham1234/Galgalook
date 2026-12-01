@@ -6,12 +6,13 @@ import {
   type WheelchairListItem,
   type WheelchairQuery,
 } from '@galgalook/shared';
-import { Check, ScanLine, Search } from 'lucide-react';
+import { Check, ClipboardPlus, ScanLine } from 'lucide-react';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import type { WheelchairDetail } from '../../api/index.ts';
 import { usePatients } from '../../api/patients.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
+import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
@@ -34,21 +35,6 @@ export interface PickedPatient {
   departmentName: string;
   /** The chair the patient has now (only filled by the "any patient" picker and the board). */
   currentChair?: { id: string; assetCode: string } | null;
-}
-
-function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
-  const id = useId();
-  return (
-    <div className="flex flex-1 flex-col gap-1.5">
-      <label htmlFor={id} className="font-medium text-navy-900">
-        {label}
-      </label>
-      <div className="relative">
-        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
-        <input id={id} type="search" className={`${inputClass} ps-10`} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-      </div>
-    </div>
-  );
 }
 
 /** One option row: a big button that reads as a radio choice. */
@@ -87,9 +73,18 @@ export function ChairPicker({
   onSelect,
   top,
   request,
+  error,
+  onRequestChair,
 }: {
   selected: PickedChair | null;
   onSelect: (chair: PickedChair) => void;
+  /** "יש לבחור כיסא" after "המשך" without a choice. */
+  error?: string | null;
+  /**
+   * "אין כיסא מתאים? בקשה לכיסא" (2026-12-01): offered under the list, and as the main
+   * button when the search / filters found nothing. Gets the model + size chosen in the filters.
+   */
+  onRequestChair?: (filters: { modelId: string; seatSizeId: string }) => void;
   /** Shown above the list (e.g. chairs that match a request – Phase 4d). */
   top?: ReactNode;
   /**
@@ -100,14 +95,14 @@ export function ChairPicker({
 }) {
   const catalogs = useCatalogs();
   const phone = useIsPhone();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState<string | undefined>(undefined);
   const [modelId, setModelId] = useState('');
   const [seatSizeId, setSeatSizeId] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanProblem, setScanProblem] = useState<string | null>(null);
   const query: WheelchairQuery = {
     statuses: ['available'],
-    q: q.trim() || undefined,
+    q,
     modelId: modelId || undefined,
     seatSizeIds: seatSizeId ? [seatSizeId] : undefined,
     pageSize: 100,
@@ -162,7 +157,7 @@ export function ChairPicker({
           <p className="text-center text-sm text-navy-600">או בחירה מהרשימה:</p>
         </div>
       ) : null}
-      <SearchBox label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={q} onChange={setQ} />
+      <SearchField label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={q} onChange={setQ} />
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={modelSelectId} className="font-medium text-navy-900">
@@ -181,7 +176,7 @@ export function ChairPicker({
           <label htmlFor={sizeSelectId} className="font-medium text-navy-900">
             מידה
           </label>
-          <select id={sizeSelectId} className={`${inputClass} ltr-nums`} value={seatSizeId} onChange={(e) => setSeatSizeId(e.target.value)}>
+          <select id={sizeSelectId} className={inputClass} value={seatSizeId} onChange={(e) => setSeatSizeId(e.target.value)}>
             <option value="">כל המידות</option>
             {catalogs.data?.seatSizes.map((s) => (
               <option key={s.id} value={s.id}>
@@ -192,6 +187,11 @@ export function ChairPicker({
         </div>
       </div>
       {top}
+      {error ? (
+        <p role="alert" data-invalid="true" tabIndex={-1} className="font-medium text-red-700">
+          {error}
+        </p>
+      ) : null}
       {/* Never offer a list from memory: wait for a fresh one when the picker opens (a chair may have just been taken). */}
       {chairs.isPending || !chairs.isFetchedAfterMount ? (
         <LoadingState label="טוען כיסאות פנויים…" />
@@ -216,7 +216,16 @@ export function ChairPicker({
               )}
             </section>
           ) : null}
-          {chairs.data.items.filter((c) => !matchingIds.has(c.id)).length === 0 ? (
+          {chairs.data.items.length === 0 && onRequestChair ? (
+            // Nothing found: the request is the way forward, shown big instead of an empty list.
+            <div data-no-chairs className="space-y-3 rounded-xl border-2 border-dashed border-navy-200 p-4 text-center">
+              <p className="text-lg font-semibold text-navy-950">לא נמצאו כיסאות פנויים מתאימים.</p>
+              <button type="button" className={buttonClass('primary')} onClick={() => onRequestChair({ modelId, seatSizeId })}>
+                <ClipboardPlus aria-hidden="true" className="size-5" />
+                בקשה לכיסא
+              </button>
+            </div>
+          ) : chairs.data.items.filter((c) => !matchingIds.has(c.id)).length === 0 ? (
             request ? null : <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
           ) : (
             <>
@@ -226,6 +235,15 @@ export function ChairPicker({
               </ul>
             </>
           )}
+          {onRequestChair && chairs.data.items.length > 0 ? (
+            <button
+              type="button"
+              className="min-h-11 font-medium text-teal-800 underline underline-offset-2"
+              onClick={() => onRequestChair({ modelId, seatSizeId })}
+            >
+              אין כיסא מתאים? בקשה לכיסא
+            </button>
+          ) : null}
         </>
       )}
       {scanning ? <ScanChairDialog onFound={onScanned} onClose={() => setScanning(false)} /> : null}
@@ -265,16 +283,19 @@ export function PatientPicker({
   onSelect,
   mode = 'withoutChair',
   excludeId,
+  error,
 }: {
   selected: PickedPatient | null;
   onSelect: (p: PickedPatient) => void;
+  /** "יש לבחור מטופל/ת" after "המשך" without a choice. */
+  error?: string | null;
   mode?: 'withoutChair' | 'any';
   excludeId?: string;
 }) {
   const catalogs = useCatalogs();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState<string | undefined>(undefined);
   const [departmentId, setDepartmentId] = useState('');
-  const patients = usePatients({ q: q.trim() || undefined, departmentId: departmentId || undefined, status: 'active' });
+  const patients = usePatients({ q, departmentId: departmentId || undefined, status: 'active' });
   const departmentSelectId = useId();
   const withoutChair = (patients.data ?? []).filter((p: PatientListItem) => (mode === 'any' ? p.id !== excludeId : !p.currentChair));
   const listLabel = mode === 'any' ? 'מטופלים במוסד' : 'מטופלים בלי כיסא';
@@ -283,7 +304,7 @@ export function PatientPicker({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <SearchBox label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
+        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
         <div className="flex flex-col gap-1.5 sm:w-44">
           <label htmlFor={departmentSelectId} className="font-medium text-navy-900">
             מחלקה
@@ -303,6 +324,11 @@ export function PatientPicker({
           ? 'מוצגים מטופלים שנמצאים במוסד. מי שיש לו/ה כבר כיסא – הכיסא שלו/ה יוחזר למחסן (החלפה).'
           : 'מוצגים מטופלים שנמצאים במוסד ואין להם כיסא. להחלפת כיסא – מדף המטופל/ת.'}
       </p>
+      {error ? (
+        <p role="alert" data-invalid="true" tabIndex={-1} className="font-medium text-red-700">
+          {error}
+        </p>
+      ) : null}
       {patients.isPending || !patients.isFetchedAfterMount ? (
         <LoadingState label="טוען מטופלים…" />
       ) : patients.isError ? (

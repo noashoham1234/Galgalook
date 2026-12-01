@@ -38,6 +38,7 @@ describe('user schemas', () => {
       fullName: 'יוסי כהן',
       role: 'management',
       mobilePhone: null,
+      departmentIds: [],
     });
     expect(createUserSchema.parse({ fullName: 'יוסי', role: 'management', mobilePhone: '052-765 4321' }).mobilePhone).toBe('+972527654321');
     expect(createUserSchema.safeParse({ fullName: 'יוסי', role: 'admin' }).success).toBe(false);

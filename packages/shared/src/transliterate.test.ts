@@ -10,10 +10,24 @@ describe('Hebrew → English name suggestion', () => {
     expect(transliterateHebrewName('הדגמה')).toBe('Hadgama');
   });
 
+  it('knows many common Israeli first and last names (2026-12-01)', () => {
+    expect(transliterateHebrewName('נעה חדשה')).toBe('Noa Hadasha');
+    expect(transliterateHebrewName('גרינברג')).toBe('Greenberg');
+    expect(transliterateHebrewName('גולדשטיין')).toBe('Goldstein');
+    expect(transliterateHebrewName('יונתן אבוטבול')).toBe('Yonatan Abutbul');
+    expect(transliterateHebrewName('שירה וקנין')).toBe('Shira Vaknin');
+    expect(transliterateHebrewName('ולדימיר רבינוביץ')).toBe('Vladimir Rabinovitz');
+  });
+
+  it('a name starting with ח / ה and a consonant gets an A after it', () => {
+    expect(transliterateHebrewName('חלמיש')).toMatch(/^Hal/);
+    expect(transliterateHebrewName('הרמתי')).toMatch(/^Har/);
+  });
+
   it('spells other names by letter rules (a suggestion to correct)', () => {
-    expect(transliterateHebrewName('גרינברג')).toBe('Grinberg');
+    expect(transliterateHebrewName('גרינבלט')).toBe('Grinbelt');
     expect(transliterateHebrewName('שלומוביץ')).toBe('Shlomovitz');
-    expect(transliterateHebrewName('גולדשטיין')).toBe('Goldshteyn');
+    expect(transliterateHebrewName('וינשטיין')).toBe('Vinshteyn');
     expect(transliterateHebrewName('אוחנה')).toBe('Ohana');
     expect(transliterateHebrewName('דן')).toBe('Dan');
     expect(transliterateHebrewName("ג'ורג'")).toMatch(/^J/);

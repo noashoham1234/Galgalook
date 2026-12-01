@@ -2,6 +2,7 @@ import {
   attachNameLabelReminder,
   moveNameLabelReminder,
   removeNameLabelReminder,
+  urgencyLabel,
   type AssignmentResult,
   type Condition,
   type PatientActiveRequest,
@@ -12,13 +13,16 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAssignChair, useReplaceChair, useReturnChair, useTransferChair } from '../../api/assignments.ts';
 import { usePatientActiveRequest } from '../../api/chairRequests.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass } from '../../components/ui.ts';
 import { ConditionChoice, DialogAlert, NoteField, StorageChoice } from './AssignmentFields.tsx';
+import { RequestDialog } from '../requests/RequestParts.tsx';
 import { useCanOfferNameLabel } from './useCanOfferNameLabel.ts';
 import { ChairPicker, PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
+import { focusFirstError } from '../../lib/focusError.ts';
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
 
@@ -105,8 +109,8 @@ function RequestQuestion({
   return (
     <div className="space-y-2 rounded-lg border border-navy-200 p-3">
       <p className="text-navy-800">
-        למטופל/ת יש בקשה פתוחה לכיסא <strong>{request.modelName}</strong> · <span className="ltr-nums">{request.seatSizeLabel}</span>
-        {request.urgent ? ' (דחוף)' : ''}.
+        למטופל/ת יש בקשה פתוחה לכיסא <strong>{request.modelName}</strong> · <span className="ltr-nums">{request.seatSizeLabel}</span> (
+        {urgencyLabel(request.urgency)}).
       </p>
       {matches ? null : (
         <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">
@@ -133,7 +137,11 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
   const [pickedChair, setPickedChair] = useState<PickedChair | null>(chair ?? null);
   const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(patient ?? null);
   const [step, setStep] = useState<'pick' | 'confirm'>(preset ? 'confirm' : 'pick');
+  const [pickTried, setPickTried] = useState(false);
   const activeRequest = usePatientActiveRequest(pickedPatient?.id);
+  const canRequest = useCan('requests.create');
+  /** "אין כיסא מתאים? בקשה לכיסא": the assign dialog gives way to the request form (model + size from the filters). */
+  const [requesting, setRequesting] = useState<{ modelId: string; seatSizeId: string } | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const doneToast = useDoneToast();
@@ -155,8 +163,13 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
       onClose();
     } catch (e) {
       setError(errorText(e));
+      focusFirstError();
     }
   };
+
+  if (requesting && pickedPatient) {
+    return <RequestDialog patient={pickedPatient} initialModelId={requesting.modelId} initialSeatSizeId={requesting.seatSizeId} onClose={onClose} />;
+  }
 
   return (
     <Modal open onClose={onClose} title={title} size="lg">
@@ -164,16 +177,31 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
         <>
           <ModalBody>
             {chair ? (
-              <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} />
+              <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} error={pickTried && !pickedPatient ? 'יש לבחור מטופל/ת' : null} />
             ) : (
-              <ChairPicker selected={pickedChair} onSelect={setPickedChair} request={activeRequest.data ?? null} />
+              <ChairPicker
+                selected={pickedChair}
+                onSelect={setPickedChair}
+                request={activeRequest.data ?? null}
+                error={pickTried && !pickedChair ? 'יש לבחור כיסא' : null}
+                // Only for a known patient without a request yet (a second one would be refused).
+                onRequestChair={canRequest && pickedPatient && activeRequest.isSuccess && !activeRequest.data ? setRequesting : undefined}
+              />
             )}
           </ModalBody>
           <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
-            <button type="button" className={buttonClass('primary')} disabled={!ready} onClick={() => setStep('confirm')}>
+            <button
+              type="button"
+              className={buttonClass('primary')}
+              onClick={() => {
+                if (ready) return setStep('confirm');
+                setPickTried(true);
+                focusFirstError();
+              }}
+            >
               המשך
             </button>
           </ModalFooter>
@@ -230,7 +258,11 @@ function useReturnFields(storageLegend?: string) {
     </>
   );
   const values = storageId && condition ? { storageLocationId: storageId, condition, note } : null;
-  return { fields, values, showMissing: () => setMissing(true) };
+  return { fields, values, showMissing: () => {
+      setMissing(true);
+      focusFirstError();
+    },
+  };
 }
 
 /** "החזרה למחסן": ends the assignment. Then the reminder to remove the name label. */
@@ -257,6 +289,7 @@ export function ReturnDialog({
       onClose();
     } catch (e) {
       setError(errorText(e));
+      focusFirstError();
     }
   };
 
@@ -308,6 +341,7 @@ export function ReplaceDialog({
   const { fields, values, showMissing } = useReturnFields(`לאיזה מחסן הכיסא הקודם (${oldChair.assetCode}) חוזר?`);
   const [step, setStep] = useState<'pick' | 'old'>(initialNewChair ? 'old' : 'pick');
   const [newChair, setNewChair] = useState<PickedChair | null>(initialNewChair ?? null);
+  const [pickTried, setPickTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -323,6 +357,7 @@ export function ReplaceDialog({
       onClose();
     } catch (e) {
       setError(errorText(e));
+      focusFirstError();
     }
   };
 
@@ -334,13 +369,26 @@ export function ReplaceDialog({
             <p className="text-navy-800">
               1. בחירת הכיסא החדש. הכיסא הנוכחי (<span className="ltr-nums">{oldChair.assetCode}</span>) יחזור למחסן בשלב הבא.
             </p>
-            <ChairPicker selected={newChair} onSelect={setNewChair} request={activeRequest.data ?? null} />
+            <ChairPicker
+              selected={newChair}
+              onSelect={setNewChair}
+              request={activeRequest.data ?? null}
+              error={pickTried && !newChair ? 'יש לבחור כיסא חדש' : null}
+            />
           </ModalBody>
           <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
-            <button type="button" className={buttonClass('primary')} disabled={!newChair} onClick={() => setStep('old')}>
+            <button
+              type="button"
+              className={buttonClass('primary')}
+              onClick={() => {
+                if (newChair) return setStep('old');
+                setPickTried(true);
+                focusFirstError();
+              }}
+            >
               המשך
             </button>
           </ModalFooter>
@@ -396,6 +444,7 @@ export function TransferDialog({
   const doneToast = useDoneToast();
   const [to, setTo] = useState<PickedPatient | null>(presetTo ?? null);
   const [step, setStep] = useState<'pick' | 'confirm'>(presetTo ? 'confirm' : 'pick');
+  const [pickTried, setPickTried] = useState(false);
   const oldChair = to?.currentChair ?? null;
   const { fields, values, showMissing } = useReturnFields(oldChair ? `לאיזה מחסן הכיסא הקודם של ${to?.displayName} (${oldChair.assetCode}) חוזר?` : undefined);
   const [note, setNote] = useState('');
@@ -417,6 +466,7 @@ export function TransferDialog({
       onClose();
     } catch (e) {
       setError(errorText(e));
+      focusFirstError();
     }
   };
 
@@ -425,13 +475,21 @@ export function TransferDialog({
       {step === 'pick' ? (
         <>
           <ModalBody>
-            <PatientPicker selected={to} onSelect={setTo} mode="any" excludeId={from.id} />
+            <PatientPicker selected={to} onSelect={setTo} mode="any" excludeId={from.id} error={pickTried && !to ? 'יש לבחור מטופל/ת' : null} />
           </ModalBody>
           <ModalFooter>
             <button type="button" className={buttonClass('secondary')} onClick={onClose}>
               ביטול
             </button>
-            <button type="button" className={buttonClass('primary')} disabled={!to} onClick={() => setStep('confirm')}>
+            <button
+              type="button"
+              className={buttonClass('primary')}
+              onClick={() => {
+                if (to) return setStep('confirm');
+                setPickTried(true);
+                focusFirstError();
+              }}
+            >
               המשך
             </button>
           </ModalFooter>

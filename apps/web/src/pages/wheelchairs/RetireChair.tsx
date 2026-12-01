@@ -8,6 +8,8 @@ import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
+import { focusFirstError } from '../../lib/focusError.ts';
+import { BlockedHint } from '../assignments/ChairAssignmentActions.tsx';
 
 /**
  * "הוצאה משימוש" – physio manager only, for a chair that is not assigned.
@@ -20,19 +22,15 @@ export function RetireChairButton({ chair, assigned }: { chair: Wheelchair; assi
   const blocked = assigned ? RETIRE_ASSIGNED_MESSAGE : null;
 
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <>
       <button type="button" className={buttonClass('secondary')} disabled={Boolean(blocked)} onClick={() => setOpen(true)}>
         <Archive aria-hidden="true" className="size-5" />
         הוצאה משימוש
         {blocked ? <span className="sr-only"> – {blocked}</span> : null}
       </button>
-      {blocked ? (
-        <span aria-hidden="true" className="max-w-64 text-xs text-navy-600">
-          {blocked}
-        </span>
-      ) : null}
+      {blocked ? <BlockedHint text={blocked} /> : null}
       {open ? <RetireDialog chair={chair} onClose={() => setOpen(false)} /> : null}
-    </span>
+    </>
   );
 }
 
@@ -46,7 +44,7 @@ function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => vo
   const submit = async () => {
     if (reason.trim().length < 2) {
       setError('יש לכתוב את סיבת ההוצאה משימוש');
-      return;
+      return focusFirstError();
     }
     try {
       await retire.mutateAsync(reason.trim());
@@ -54,6 +52,7 @@ function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => vo
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
+      focusFirstError();
     }
   };
 

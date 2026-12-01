@@ -1,7 +1,8 @@
 // @vitest-environment node
 import type { NameLabelPatient } from '@galgalook/shared';
 import { describe, expect, it } from 'vitest';
-import { layoutNameLabels, NAME_LABEL, nameLabelFrame } from './nameLabels.ts';
+import { contrastRatio } from '@galgalook/shared';
+import { labelColors, labelInk, layoutNameLabels, NAME_LABEL, nameLabelFrame, type NameLabelStyle } from './nameLabels.ts';
 import type { PageItem } from './types.ts';
 
 /** Fictional patients only. */
@@ -14,10 +15,19 @@ const patient = (n: number, over: Partial<NameLabelPatient> = {}): NameLabelPati
   displayName: `הדגמה מטופל/ת ${n}`,
   departmentName: 'ספיר',
   englishName: `HADGAMA PATIENT ${n}`,
+  firstNameEnAuto: false,
+  lastNameEnAuto: false,
   accessories: ['כרית ויסקואלסטית'],
   ...over,
 });
-const style = { logo: 'data:image/png;base64,AAAA', background: null, stripColor: '#a9b7a0', departmentColor: '#8b1a1a' };
+const style = {
+  logo: 'data:image/png;base64,AAAA',
+  background: null,
+  backgroundMode: 'none',
+  backgroundColor: null,
+  stripColor: '#a9b7a0',
+  departmentColor: '#8b1a1a',
+} satisfies NameLabelStyle;
 const texts = (items: PageItem[]) => items.filter((i): i is Extract<PageItem, { kind: 'text' }> => i.kind === 'text');
 const lines = (items: PageItem[]) => items.filter((i): i is Extract<PageItem, { kind: 'line' }> => i.kind === 'line');
 
@@ -67,13 +77,38 @@ describe('patient name labels', () => {
   });
 
   it('a background picture is printed semi-transparent, exactly over the label', () => {
-    const [page] = layoutNameLabels([patient(1)], { ...style, background: 'data:image/jpeg;base64,BBBB' });
+    const [page] = layoutNameLabels([patient(1)], { ...style, backgroundMode: 'image', background: 'data:image/jpeg;base64,BBBB' });
     const f = nameLabelFrame(0);
     const bg = page!.items[0]!;
     expect(bg).toMatchObject({ kind: 'image', fit: 'cover' });
     const b = bg as { x: number; y: number; w: number; h: number; opacity: number };
     expect([b.x, b.y, b.w, b.h]).toEqual([f.x, f.y, f.w, expect.closeTo(f.h)]);
     expect(b.opacity).toBeLessThanOrEqual(0.3);
+  });
+
+  it('a kept picture is not printed while another background is chosen', () => {
+    const [page] = layoutNameLabels([patient(1)], { ...style, backgroundMode: 'none', background: 'data:image/jpeg;base64,BBBB' });
+    expect(page!.items.some((i) => i.kind === 'image' && i.fit === 'cover')).toBe(false);
+  });
+
+  it('"צבע רקע" fills the label under the strip, and the text stays readable on any color', () => {
+    const f = nameLabelFrame(0);
+    for (const color of ['#f6f1e3', '#ffe08a', '#1b3354', '#000000', '#8b1a1a', '#2f855a', '#808080']) {
+      const colored = { ...style, backgroundMode: 'color' as const, backgroundColor: color };
+      const [page] = layoutNameLabels([patient(1)], colored);
+      const bg = page!.items[0] as { kind: string; fill: string; x: number; y: number; w: number; h: number };
+      // The color itself, or a softer shade of it when neither dark nor white text would read well.
+      expect(bg).toMatchObject({ kind: 'rect', fill: labelColors(colored).fill });
+      expect([bg.x, bg.y, bg.w]).toEqual([f.x, f.y, f.w]);
+      // The names and "ציוד נלווה" use one ink with at least 4.5:1 contrast on this color.
+      const ink = labelInk(colored);
+      expect(contrastRatio(bg.fill, ink)).toBeGreaterThanOrEqual(4.5);
+      for (const t of texts(page!.items).filter((t) => !t.text.startsWith('מחלקת'))) expect(t.color).toBe(ink);
+    }
+    expect(labelInk({ backgroundMode: 'color', backgroundColor: '#1b3354' })).toBe('#ffffff');
+    expect(labelInk({ backgroundMode: 'color', backgroundColor: '#f6f1e3' })).not.toBe('#ffffff');
+    expect(labelColors({ backgroundMode: 'color', backgroundColor: '#f6f1e3' }).fill).toBe('#f6f1e3');
+    expect(labelColors({ backgroundMode: 'color', backgroundColor: '#808080' }).fill).not.toBe('#808080');
   });
 
   it('every text stays inside its label, away from the edges; long text may shrink to fit', () => {

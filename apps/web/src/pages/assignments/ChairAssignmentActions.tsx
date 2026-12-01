@@ -20,18 +20,26 @@ export function ActionButton({
   variant?: 'primary' | 'secondary';
 }) {
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <>
       <button type="button" className={buttonClass(variant)} disabled={Boolean(blocked)} onClick={onClick}>
         {icon}
         {label}
         {blocked ? <span className="sr-only"> – {blocked}</span> : null}
       </button>
-      {blocked ? (
-        <span aria-hidden="true" className="max-w-64 text-xs text-navy-600">
-          {blocked}
-        </span>
-      ) : null}
-    </span>
+      {blocked ? <BlockedHint text={blocked} /> : null}
+    </>
+  );
+}
+
+/**
+ * Why a button is greyed out. In a row of buttons (flex-wrap) it takes its own full-width
+ * line under them, so the buttons keep one height and the text never leaves the screen.
+ */
+export function BlockedHint({ text }: { text: string }) {
+  return (
+    <p aria-hidden="true" className="basis-full text-sm text-navy-600">
+      {text}
+    </p>
   );
 }
 

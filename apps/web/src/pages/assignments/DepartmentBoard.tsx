@@ -13,7 +13,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type PatientListItem, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, GripVertical, PackageOpen, Search, Shuffle, Warehouse } from 'lucide-react';
+import { Accessibility, ArrowLeftRight, GripVertical, PackageOpen, Shuffle, Warehouse } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -21,16 +21,16 @@ import { usePatients } from '../../api/patients.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { ActionMenu, type ActionMenuItem } from '../../components/ActionMenu.tsx';
 import { ScrollArea } from '../../components/Modal.tsx';
-import { PageHeader } from '../../components/PageHeader.tsx';
-import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { useToast } from '../../components/toast-context.ts';
+import { SearchField } from '../../components/SearchField.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { AssignDialog, ReplaceDialog, ReturnDialog, TransferDialog } from './AssignmentDialogs.tsx';
 import { LeftTag } from './history.tsx';
 import type { PickedPatient } from './Pickers.tsx';
+import { OrderedTag, RequestSentTag } from '../requests/RequestParts.tsx';
 
 /** A chair on the board: free (in a storage room) or with a patient (`from`). */
 interface BoardChair {
@@ -96,16 +96,17 @@ function ChairText({ chair }: { chair: BoardChair }) {
 
 function PatientCard({
   patient,
-  color,
   dragEnabled,
   dragging,
   actions,
+  onAssign,
 }: {
   patient: PatientListItem;
-  color: string | undefined;
   dragEnabled: boolean;
   dragging: boolean;
   actions: ReactNode;
+  /** "שיוך בכל זאת" from the request tag (users who may assign). */
+  onAssign?: () => void;
 }) {
   const label = `${patient.displayName}${patient.currentChair ? ` (יש כיסא ${patient.currentChair.assetCode})` : ''}`;
   // A patient who left cannot receive a chair: not a drop target.
@@ -122,6 +123,7 @@ function PatientCard({
       }
     : null;
   const target = dragging && dragEnabled && patient.active;
+  const request = patient.activeRequest;
   return (
     <li
       ref={setNodeRef}
@@ -135,16 +137,15 @@ function PatientCard({
               {patient.displayName}
             </Link>
             {patient.active ? null : <LeftTag />}
-          </p>
-          <p className="flex items-center gap-1.5 text-sm text-navy-600">
-            {color ? <PlaceDot color={color} /> : null}
-            מחלקת {patient.departmentName}
+            {!chair && request?.status === 'ordered' ? <OrderedTag /> : null}
           </p>
         </div>
         {actions}
       </div>
       {chair ? (
         <ChairChip chair={chair} draggable={dragEnabled} />
+      ) : request && !request.answered && !target ? (
+        <RequestSentTag request={request} patientName={patient.displayName} onAssignAnyway={onAssign} />
       ) : (
         <p className={`rounded-lg border border-dashed px-3 py-2 text-center text-sm ${target ? 'border-teal-400 text-teal-800' : 'border-navy-200 text-navy-500'}`}>
           {target ? 'שחררו כאן כדי לשייך' : 'ללא כיסא'}
@@ -172,39 +173,38 @@ function StorageDropZone({ dragging }: { dragging: boolean }) {
 }
 
 /**
- * "לוח שיוכים" (4c). Computer: drag a chair onto a patient (assign / move between
- * patients / replacement) or onto "מחסנים" (return); a dialog always asks first,
- * nothing is saved by the drop itself. Every action is also in the ⋮ menu of a
- * patient (keyboard and phone). Users without assignments.manage see the board
- * read-only, with no dragging and no menu.
+ * The assignment board of ONE department (since 2026-12-01 inside the department page;
+ * before it was the separate "לוח שיוכים" screen). Computer: drag a chair onto a patient
+ * (assign / move between patients / replacement) or onto "מחסנים" (return); a dialog always
+ * asks first, nothing is saved by the drop itself. Every action is also in the ⋮ menu of a
+ * patient (keyboard and phone). Users without assignments.manage see it read-only, with no
+ * dragging and no menu.
  */
-export function BoardPage() {
+export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const canManage = useCan('assignments.manage');
   const phone = useIsPhone();
   const dragEnabled = canManage && !phone;
   const catalogs = useCatalogs();
   const toast = useToast();
-  const [patientQ, setPatientQ] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [chairQ, setChairQ] = useState('');
+  const [patientQ, setPatientQ] = useState<string | undefined>(undefined);
+  const [chairQ, setChairQ] = useState<string | undefined>(undefined);
   const [modelId, setModelId] = useState('');
   const [seatSizeId, setSeatSizeId] = useState('');
   const [open, setOpen] = useState<ReactNode>(null);
   const [dragging, setDragging] = useState<BoardChair | null>(null);
-  const ids = { patientQ: useId(), department: useId(), chairQ: useId(), model: useId(), size: useId() };
+  const ids = { model: useId(), size: useId() };
   const close = () => setOpen(null);
 
-  // Patients in the institution, plus those who left while they still have a chair (to bring it back).
-  const patients = usePatients({ q: patientQ.trim() || undefined, departmentId: departmentId || undefined, status: 'all' });
+  // The department's patients in the institution, plus those who left while they still have a chair (to bring it back).
+  const patients = usePatients({ q: patientQ, departmentId, status: 'all' });
   const shownPatients = (patients.data ?? []).filter((p) => p.active || p.currentChair);
   const chairs = useWheelchairList({
     statuses: ['available'],
-    q: chairQ.trim() || undefined,
+    q: chairQ,
     modelId: modelId || undefined,
     seatSizeIds: seatSizeId ? [seatSizeId] : undefined,
     pageSize: 100,
   });
-  const colorOf = (departmentId: string) => catalogs.data?.locations.find((l) => l.departmentId === departmentId)?.color;
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
 
@@ -285,37 +285,29 @@ export function BoardPage() {
       </select>
     </div>
   );
-  const search = (id: string, label: string, placeholder: string, value: string, onChange: (v: string) => void) => (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="font-medium text-navy-900">
-        {label}
-      </label>
-      <div className="relative">
-        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-navy-400" />
-        <input id={id} type="search" className={`${inputClass} ps-10`} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-      </div>
-    </div>
-  );
-
   const patientsSection = (
     <section aria-labelledby="board-patients" className="space-y-3">
       <h2 id="board-patients" className="text-xl font-bold text-navy-950">
-        מטופלים
+        מטופלי המחלקה
       </h2>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {search(ids.patientQ, 'חיפוש מטופל/ת', 'שם משפחה או שם פרטי', patientQ, setPatientQ)}
-        {select(ids.department, 'מחלקה', departmentId, setDepartmentId, (catalogs.data?.departments ?? []).map((d) => [d.id, d.name]), 'כל המחלקות')}
-      </div>
+      <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex flex-col gap-1.5 sm:max-w-sm" />
       {patients.isPending ? (
         <LoadingState label="טוען מטופלים…" />
       ) : patients.isError ? (
         <ErrorState onRetry={() => void patients.refetch()} />
       ) : shownPatients.length === 0 ? (
-        <EmptyState title="לא נמצאו מטופלים" description="נסו לשנות את החיפוש או את המחלקה." />
+        <EmptyState title={patientQ ? 'לא נמצאו מטופלים' : 'אין מטופלים במחלקה'} description={patientQ ? 'נסו לשנות את החיפוש.' : undefined} />
       ) : (
         <ul aria-label="מטופלים" className="grid gap-3 sm:grid-cols-2">
           {shownPatients.map((p) => (
-            <PatientCard key={p.id} patient={p} color={colorOf(p.departmentId)} dragEnabled={dragEnabled} dragging={Boolean(dragging)} actions={actionsFor(p)} />
+            <PatientCard
+              key={p.id}
+              patient={p}
+              dragEnabled={dragEnabled}
+              dragging={Boolean(dragging)}
+              actions={actionsFor(p)}
+              onAssign={canManage && p.active ? () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) : undefined}
+            />
           ))}
         </ul>
       )}
@@ -328,7 +320,7 @@ export function BoardPage() {
         כיסאות פנויים
       </h2>
       {dragEnabled ? <StorageDropZone dragging={Boolean(dragging?.from)} /> : null}
-      {search(ids.chairQ, 'חיפוש כיסא', 'קוד כיסא או דגם', chairQ, setChairQ)}
+      <SearchField label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={chairQ} onChange={setChairQ} className="flex flex-col gap-1.5" />
       <div className="grid grid-cols-2 gap-2">
         {select(ids.model, 'דגם', modelId, setModelId, (catalogs.data?.models ?? []).map((m) => [m.id, m.name]), 'כל הדגמים')}
         {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'כל המידות')}
@@ -355,17 +347,10 @@ export function BoardPage() {
   );
 
   return (
-    <>
-      <PageHeader
-        title="לוח שיוכים"
-        description={
-          dragEnabled
-            ? 'גוררים כיסא אל מטופל/ת כדי לשייך או להעביר, או אל "מחסנים" כדי להחזיר. לפני כל שמירה נפתח חלון אישור. כל הפעולות זמינות גם בתפריט הפעולות (⋮) של כל מטופל/ת.'
-            : canManage
-              ? 'לכל מטופל/ת יש תפריט פעולות (⋮): שיוך, החזרה, החלפה והעברה.'
-              : 'המטופלים והכיסאות שלהם, והכיסאות הפנויים.'
-        }
-      />
+    <div data-department-board>
+      {dragEnabled ? (
+        <p className="mb-4 text-navy-700">גוררים כיסא אל מטופל/ת כדי לשייך או להעביר, או אל "מחסנים" כדי להחזיר. לפני כל שמירה נפתח חלון אישור.</p>
+      ) : null}
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -396,6 +381,6 @@ export function BoardPage() {
         </DragOverlay>
       </DndContext>
       {open}
-    </>
+    </div>
   );
 }

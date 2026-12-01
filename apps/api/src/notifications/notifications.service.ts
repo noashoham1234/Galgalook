@@ -37,7 +37,13 @@ export class NotificationsService {
         where: { userId, resolvedAt: null, OR: [{ readAt: null }, { readAt: { gte: keepSince } }] },
         include: {
           subjectUser: { select: { id: true, fullName: true } },
-          chairRequest: { include: { patient: true, model: { select: { name: true } }, seatSize: true } },
+          chairRequest: {
+            include: {
+              patient: { include: { department: true, assignments: { where: { endedAt: null }, include: { wheelchair: { select: { id: true, assetNumber: true } } } } } },
+              model: { select: { name: true } },
+              seatSize: true,
+            },
+          },
           wheelchair: { include: chairInclude },
         },
         orderBy: { createdAt: 'desc' },
@@ -55,12 +61,32 @@ export class NotificationsService {
         readAt: n.readAt?.toISOString() ?? null,
         subject: n.subjectUser,
         request: r
-          ? { id: r.id, patientDisplayName: formatPatientName(r.patient), modelName: r.model.name, seatSizeLabel: formatSeatSize(r.seatSize), urgent: r.urgent }
+          ? {
+              id: r.id,
+              patientId: r.patient.id,
+              patientDisplayName: formatPatientName(r.patient),
+              patientDepartmentName: r.patient.department.name,
+              patientActive: r.patient.active,
+              patientChair: r.patient.assignments[0]
+                ? { id: r.patient.assignments[0].wheelchair.id, assetCode: formatAssetCode(r.patient.assignments[0].wheelchair.assetNumber) }
+                : null,
+              modelName: r.model.name,
+              seatSizeLabel: formatSeatSize(r.seatSize),
+              urgency: r.urgency,
+              active: r.status === 'open' || r.status === 'ordered',
+            }
           : null,
         requestStatus: n.requestStatus,
         // Whether the chair is STILL available now (someone may have taken it since).
         chair: chair
-          ? { id: chair.id, assetCode: formatAssetCode(chair.assetNumber), locationName: chairLocation(chair)?.name ?? null, stillAvailable: chairStatus(chair) === 'available' }
+          ? {
+              id: chair.id,
+              assetCode: formatAssetCode(chair.assetNumber),
+              modelName: chair.model.name,
+              seatSizeLabel: formatSeatSize(chair.seatSize),
+              locationName: chairLocation(chair)?.name ?? null,
+              stillAvailable: chairStatus(chair) === 'available',
+            }
           : null,
       };
     });

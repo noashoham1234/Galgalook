@@ -75,7 +75,7 @@ test('no printing on a phone: no selection in the lists, no print button on the 
   await expect(page.getByText('בחר הכול בעמוד')).toHaveCount(0);
   await page.getByRole('link', { name: /WC-000001/ }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000001');
-  await expect(page.getByRole('link', { name: 'הדפסת מדבקה' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
   await page.goto('/patients');
   await expect(page.getByRole('button', { name: /^עריכת / }).first()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /בחירת/ })).toHaveCount(0);

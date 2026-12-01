@@ -13,6 +13,7 @@ import { AuthPageLayout, FormAlert } from './AuthPageLayout.tsx';
 import { PasswordInput } from './PasswordInput.tsx';
 import { changePassword, logout } from './session.ts';
 import { useAuth } from './useAuth.ts';
+import { useFocusFirstError } from '../lib/focusError.ts';
 
 const FIELDS = ['currentPassword', 'newPassword', 'confirmPassword'] as const;
 
@@ -26,15 +27,18 @@ export function ChangePasswordPage() {
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<ChangePasswordInput>({
+    shouldFocusError: false,
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
   });
+  useFocusFirstError(submitCount);
 
   if (auth.status === 'loading') return <LoadingState label="בודקים חיבור…" />;
   if (auth.status === 'anonymous') return <Navigate to="/login?next=/change-password" replace />;
   const forced = auth.user.mustChangePassword;
+
 
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);

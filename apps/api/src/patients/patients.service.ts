@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  cleanNameAuto,
   deriveWheelchairStatus,
   DUPLICATE_PATIENT_NAME,
   duplicatePatientNameMessage,
@@ -18,6 +19,7 @@ import {
   type PatientQuery,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
+import { activeRequestInclude, activeRequestView, activeRequestWhere } from '../chair-requests/chair-requests.service.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
@@ -44,6 +46,7 @@ const patientInclude = {
       wheelchair: { select: { id: true, assetNumber: true, lifecycle: true, condition: true, model: { select: { name: true } }, seatSize: true } },
     },
   },
+  chairRequests: { where: activeRequestWhere, include: activeRequestInclude, take: 1 },
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
@@ -68,6 +71,8 @@ function toListItem(p: PatientRow): PatientListItem {
           status: deriveWheelchairStatus({ lifecycle: chair.lifecycle, condition: chair.condition, hasActiveAssignment: true }),
         }
       : null,
+    nameAuto: { firstName: p.firstNameAuto, lastName: p.lastNameAuto, firstNameEn: p.firstNameEnAuto, lastNameEn: p.lastNameEnAuto },
+    activeRequest: p.chairRequests[0] ? activeRequestView(p.chairRequests[0]) : null,
   };
 }
 
@@ -89,15 +94,34 @@ type Snapshot = {
   lastNameEn: string | null;
   departmentId: string;
   active: boolean;
+  /** "Suggested automatically, not checked" per part (cleaned: only for a part with a value). */
+  firstNameAuto: boolean;
+  lastNameAuto: boolean;
+  firstNameEnAuto: boolean;
+  lastNameEnAuto: boolean;
 };
-const snapshot = (v: Snapshot): Snapshot => ({
-  firstName: v.firstName,
-  lastName: v.lastName,
-  firstNameEn: v.firstNameEn,
-  lastNameEn: v.lastNameEn,
-  departmentId: v.departmentId,
-  active: v.active,
-});
+const snapshot = (v: Omit<Snapshot, 'firstNameAuto' | 'lastNameAuto' | 'firstNameEnAuto' | 'lastNameEnAuto'> & {
+  nameAuto?: PatientFormValues['nameAuto'];
+  firstNameAuto?: boolean;
+  lastNameAuto?: boolean;
+  firstNameEnAuto?: boolean;
+  lastNameEnAuto?: boolean;
+}): Snapshot => {
+  const names = { firstName: v.firstName, lastName: v.lastName, firstNameEn: v.firstNameEn, lastNameEn: v.lastNameEn };
+  const auto = cleanNameAuto(
+    names,
+    v.nameAuto ?? { firstName: !!v.firstNameAuto, lastName: !!v.lastNameAuto, firstNameEn: !!v.firstNameEnAuto, lastNameEn: !!v.lastNameEnAuto },
+  );
+  return {
+    ...names,
+    departmentId: v.departmentId,
+    active: v.active,
+    firstNameAuto: auto.firstName,
+    lastNameAuto: auto.lastName,
+    firstNameEnAuto: auto.firstNameEn,
+    lastNameEnAuto: auto.lastNameEn,
+  };
+};
 
 @Injectable()
 export class PatientsService {
@@ -109,6 +133,8 @@ export class PatientsService {
       where: {
         ...(query.q?.trim() ? patientSearchWhere(query.q) : {}),
         ...(query.departmentId ? { departmentId: isUuid(query.departmentId) ? query.departmentId : NO_MATCH } : {}),
+        // "המחלקות שלי" (together with a single department, both apply).
+        ...(query.departmentIds?.length ? { AND: [{ departmentId: { in: query.departmentIds.filter(isUuid) } }] } : {}),
         ...(status === 'all' ? {} : { active: status === 'active' }),
       },
       include: patientInclude,
@@ -212,6 +238,8 @@ export class PatientsService {
       displayName: formatPatientName(p),
       departmentName: p.department.name,
       englishName: formatEnglishName(p),
+      firstNameEnAuto: p.firstNameEnAuto,
+      lastNameEnAuto: p.lastNameEnAuto,
       accessories: (p.assignments[0]?.wheelchair.accessories ?? [])
         .map((a) => a.accessoryType.name)
         .sort((a, b) => a.localeCompare(b, 'he')),
@@ -220,13 +248,22 @@ export class PatientsService {
 
   /**
    * Completes a patient's name in the other language (from the name-label print
-   * screen): only the fields sent change; the name rule still holds.
+   * screen): only the fields sent change; the name rule still holds. A part sent was
+   * checked by a person, so it is no longer an automatic suggestion.
    */
   async updateNames(actorId: string, id: string, input: PatientNamesInput): Promise<PatientListItem> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.findOrThrow(tx, id);
       const before = snapshot(current);
-      const after: Snapshot = { ...before, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
+      const sent = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+      const after: Snapshot = snapshot({
+        ...before,
+        ...sent,
+        firstNameAuto: before.firstNameAuto && !('firstName' in sent),
+        lastNameAuto: before.lastNameAuto && !('lastName' in sent),
+        firstNameEnAuto: before.firstNameEnAuto && !('firstNameEn' in sent),
+        lastNameEnAuto: before.lastNameEnAuto && !('lastNameEn' in sent),
+      });
       if (!after.firstName && !after.firstNameEn) throw fieldError('firstName', NAME_PART_REQUIRED.firstName);
       if (!after.lastName && !after.lastNameEn) throw fieldError('lastName', NAME_PART_REQUIRED.lastName);
       const changed = (Object.keys(after) as Array<keyof Snapshot>).filter((k) => before[k] !== after[k]);

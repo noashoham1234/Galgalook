@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { focusFirstError } from '../../lib/focusError.ts';
 
 /** Add (no row) or rename (row) an accessory. */
 function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: () => void }) {
@@ -24,7 +25,10 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = accessoryNameSchema.safeParse(name);
-    if (!parsed.success) return setError(parsed.error.issues[0]!.message);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]!.message);
+      return focusFirstError();
+    }
     try {
       if (row) await update.mutateAsync({ id: row.id, input: { name: parsed.data } });
       else await add.mutateAsync(parsed.data);
@@ -32,6 +36,7 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.');
+      focusFirstError();
     }
   };
 

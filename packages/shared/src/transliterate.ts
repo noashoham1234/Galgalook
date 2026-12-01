@@ -2,8 +2,9 @@
  * Hebrew → English name transliteration – a SUGGESTION only (user decision
  * 2026-11-25): the patient form fills the English fields with it and the user
  * corrects them before saving. Hebrew is written without vowels, so exact
- * results are impossible in general: common names come from a small
- * dictionary, other names from letter rules.
+ * results are impossible in general: common names come from a dictionary of
+ * common Israeli first and last names with their usual spelling (about 400),
+ * other names from letter rules – still a suggestion to check.
  */
 
 /** Common Israeli first and last names (fictional use; spellings as usually written in Latin letters). */
@@ -25,6 +26,48 @@ const KNOWN: Record<string, string> = {
   גולן: 'Golan', ברק: 'Barak', שהם: 'Shoham', אלון: 'Alon', גרוס: 'Gross', רוזן: 'Rosen', וייס: 'Weiss', שטרן: 'Stern',
   קליין: 'Klein', ששון: 'Sasson', עמר: 'Amar', אדרי: 'Edri', טל: 'Tal', שמש: 'Shemesh', ויצמן: 'Weizman',
   הדגמה: 'Hadgama', בן: 'Ben', בת: 'Bat',
+  // More first names (2026-12-01)
+  אביב: 'Aviv', אביגיל: 'Avigail', אביטל: 'Avital', אבי: 'Avi', אבנר: 'Avner', אגם: 'Agam', אדם: 'Adam', אהובה: 'Ahuva',
+  אודליה: 'Odelia', אופיר: 'Ofir', אור: 'Or', אורה: 'Ora', אורלי: 'Orly', אושרת: 'Osheret', אסנת: 'Osnat', איתי: 'Itai',
+  איתן: 'Eitan', אליעזר: 'Eliezer', אלישבע: 'Elisheva', אלנה: 'Elena', אמנון: 'Amnon', אנה: 'Anna', אסף: 'Asaf', אפרים: 'Efraim',
+  אריאל: 'Ariel', ארנון: 'Arnon', בלה: 'Bella', בני: 'Benny', ברוריה: 'Bruria', גבריאל: 'Gabriel', גיל: 'Gil', גלית: 'Galit',
+  גלינה: 'Galina', גרשון: 'Gershon', דוריס: 'Doris', דורית: 'Dorit', דינה: 'Dina', הדסה: 'Hadassah', הילה: 'Hila', הלנה: 'Helena',
+  ורד: 'Vered', זלמן: 'Zalman', זכריה: 'Zecharya', חגית: 'Hagit', חנוך: 'Hanoch', חנן: 'Hanan', טליה: 'Talia', יאיר: 'Yair',
+  יגאל: 'Yigal', יהושע: 'Yehoshua', יואב: 'Yoav', יוחנן: 'Yohanan', יונה: 'Yona', יונתן: 'Yonatan', יורם: 'Yoram',
+  יחזקאל: 'Yehezkel', יפה: 'Yafa', ירדנה: 'Yardena', ישעיהו: 'Yeshayahu', כרמלה: 'Carmela', לבנה: 'Levana', לילי: 'Lily',
+  מאיה: 'Maya', מירה: 'Mira', מנשה: 'Menashe', מרדכי: 'Mordechai', מרגלית: 'Margalit', נאוה: 'Nava', נגה: 'Noga', נורית: 'Nurit',
+  ניסים: 'Nissim', נעמי: 'Naomi', נפתלי: 'Naftali', סוניה: 'Sonia', סילביה: 'Silvia', עדי: 'Adi', עוזי: 'Uzi', עומר: 'Omer',
+  עופרה: 'Ofra', עזריאל: 'Azriel', עליזה: 'Aliza', עמי: 'Ami', ענת: 'Anat', פזית: 'Pazit', פנחס: 'Pinchas', צביה: 'Tzvia',
+  צילה: 'Tzila', קרן: 'Keren', ראובן: 'Reuven', רוזה: 'Roza', רון: 'Ron', רונן: 'Ronen', רז: 'Raz', רחמים: 'Rachamim',
+  רינת: 'Rinat', רעיה: 'Raaya', שאול: 'Shaul', שגית: 'Sagit', שי: 'Shai', שירה: 'Shira', שירלי: 'Shirley', שלומית: 'Shlomit',
+  שמחה: 'Simcha', שני: 'Shani', שקד: 'Shaked', שרון: 'Sharon', תהילה: 'Tehila', תקווה: 'Tikva', אילן: 'Ilan', אליס: 'Alice',
+  אנטולי: 'Anatoly', בוריס: 'Boris', ולדימיר: 'Vladimir', יבגני: 'Evgeny', לודמילה: 'Ludmila', מריה: 'Maria', נטליה: 'Natalia',
+  סבטלנה: 'Svetlana', טטיאנה: 'Tatiana', יוליה: 'Yulia', אולגה: 'Olga', מרק: 'Mark', יוכבד: 'Yocheved',
+  פרידה: 'Frida', בתשבע: 'Batsheva', ליאור: 'Lior', ליאת: 'Liat', לימור: 'Limor', מורן: 'Moran',
+  נטע: 'Neta', נדב: 'Nadav', עידו: 'Ido', עמית: 'Amit', רועי: 'Roi', תומר: 'Tomer', אלעד: 'Elad', גדי: 'Gadi', דודו: 'Dudu',
+  זיו: 'Ziv', ויקטור: 'Victor', סול: 'Sol',
+  אלברט: 'Albert', ריטה: 'Rita',
+  // More last names (2026-12-01)
+  אבוטבול: 'Abutbul', אבוקסיס: 'Abukasis', אורן: 'Oren', אטיאס: 'Attias', אילוז: 'Illouz', אלבז: 'Elbaz', אלמוג: 'Almog',
+  אסולין: 'Asulin', אשכנזי: 'Ashkenazi', בוזגלו: 'Buzaglo', ברגר: 'Berger', ברמן: 'Berman', גולדברג: 'Goldberg',
+  גולדשטיין: 'Goldstein', גורדון: 'Gordon', גרינברג: 'Greenberg', הלוי: 'Halevi', הורוביץ: 'Horowitz', וקנין: 'Vaknin',
+  זילברמן: 'Silberman', חזן: 'Hazan', טייב: 'Tayeb', טננבאום: 'Tenenbaum', יעקובי: 'Yaakobi', יפרח: 'Yifrah', כהנא: 'Kahana',
+  לוין: 'Levin', ליבוביץ: 'Leibovitz', ליפשיץ: 'Lifshitz', לנדאו: 'Landau', מגן: 'Magen', מימון: 'Maimon', מלמד: 'Melamed',
+  מרקוביץ: 'Markovitz', נגר: 'Nagar', נחמיאס: 'Nahmias', סבג: 'Sabag', סויסה: 'Suissa', סלומון: 'Salomon', עטיה: 'Attia',
+  עמרם: 'Amram', פולק: 'Pollak', פרלמן: 'Perlman', פישר: 'Fisher', צור: 'Tzur', קורן: 'Koren', קפלן: 'Kaplan', קרמר: 'Kramer',
+  רבינוביץ: 'Rabinovitz', רוזנברג: 'Rosenberg', רוט: 'Roth', שוורץ: 'Schwartz', שושן: 'Shoshan', שטרית: 'Shitrit', שלו: 'Shalev',
+  שמואלי: 'Shmueli', שרעבי: 'Sharabi', אדלר: 'Adler', אהרוני: 'Aharoni', אלמליח: 'Elmaleh', אפשטיין: 'Epstein', בכר: 'Bachar',
+  ברגמן: 'Bergman', גל: 'Gal', דיין: 'Dayan', הררי: 'Harari', זכאי: 'Zakai', חביב: 'Haviv', טולדנו: 'Toledano', כרמי: 'Carmi',
+  לביא: 'Lavi', מור: 'Mor', נוי: 'Noy', סגל: 'Segal', עובדיה: 'Ovadia', פינטו: 'Pinto', צדוק: 'Tzadok', קדוש: 'Kadosh',
+  ראובני: 'Reuveni', שאשא: 'Shasha', שמעוני: 'Shimoni', תמיר: 'Tamir', חדשה: 'Hadasha', אלקיים: 'Elkayam',
+  בוסקילה: 'Buskila', זוהר: 'Zohar', חסון: 'Hasson', יונס: 'Yunes', כלפון: 'Kalfon', לוגסי: 'Lugasi',
+  מויאל: 'Moyal', סעדון: 'Saadon', עזרן: 'Ezran', קוהן: 'Cohen', רביבו: 'Revivo',
+  שגב: 'Segev', שפירו: 'Shapiro', תורגמן: 'Turgeman', אברמוביץ: 'Abramovitz',
+  ויסמן: 'Weissman', זלצמן: 'Saltzman', לנגר: 'Langer', שטיין: 'Stein', הופמן: 'Hoffman', וולף: 'Wolf', בלום: 'Blum',
+  רייך: 'Reich', קוגן: 'Kogan', גינזבורג: 'Ginzburg', סולומון: 'Solomon', ברנשטיין: 'Bernstein', רובין: 'Rubin',
+  אברבנאל: 'Abarbanel', אלוני: 'Aloni', ברזילי: 'Barzilay', גולדמן: 'Goldman', דגן: 'Dagan', הרצוג: 'Herzog', לוינסון: 'Levinson',
+  מנור: 'Manor', נבון: 'Navon', עוזיאל: 'Uziel', פלד: 'Peled', צמח: 'Tzemach', רגב: 'Regev', שחר: 'Shahar', שרביט: 'Sharvit',
+  אלפסי: 'Alfasi', דנינו: 'Danino',
 };
 
 const FINAL: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
@@ -140,6 +183,10 @@ function byRules(word: string): string {
     });
     return out.join('');
   }
+  // A name that starts with ח / ה / ע and a consonant almost always has an "A" after it
+  // ("חדשה" → Hadsha, "הררי" → Harari) – never a cluster like "HD".
+  const gutturalStart = (raw[0] === 'ח' || raw[0] === 'ה') && sounds[0]?.text === 'H' && sounds[1]?.kind === 'C';
+  if (gutturalStart) sounds.splice(1, 0, { text: 'A', kind: 'V' });
   // Consonant clusters: an "E" before the last two consonants at the end
   // ("גרינברג" → Grinberg, "גולדשטיין" → Goldshteyn) and inside a long cluster
   // at the start ("טננבאום" → Tennbom); "GR", "PR", "SHL"… stay together.

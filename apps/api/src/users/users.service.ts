@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   alreadyResetMessage,
   DUPLICATE_USER_NAME_MESSAGE,
@@ -22,6 +22,7 @@ export const USER_MESSAGES = {
   selfDeactivate: 'אי אפשר להשבית את עצמך.',
   selfReset: 'כדי לשנות את הסיסמה שלך, השתמשו ב"החלפת סיסמה".',
   lastManager: 'חייב להישאר לפחות מנהל/ת פיזיותרפיה פעיל/ה אחד/ת.',
+  departmentUnknown: 'יש לבחור מחלקות פעילות מהרשימה.',
 } as const;
 
 /** Actions shown in the user-changes log ("יומן שינויים"). */
@@ -41,6 +42,8 @@ export const USER_AUDIT_ACTIONS = [
 
 type Tx = Prisma.TransactionClient;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface UserListQuery {
   q?: string;
   role?: UserRole;
@@ -50,12 +53,13 @@ export interface UserListQuery {
 const conflict = (message: string, path?: string) =>
   new ConflictException({ statusCode: 409, message, errors: path ? [{ path, message }] : [] });
 
-export function toManagedUser(user: User, now = new Date()): ManagedUser {
+export function toManagedUser(user: User & { departments?: Array<{ departmentId: string }> }, now = new Date()): ManagedUser {
   return {
     id: user.id,
     fullName: user.fullName,
     mobilePhone: user.mobilePhone,
     role: user.role as UserRole,
+    departmentIds: (user.departments ?? []).map((d) => d.departmentId),
     active: user.active,
     mustChangePassword: user.mustChangePassword,
     locked: !!user.lockedUntil && user.lockedUntil > now,
@@ -88,6 +92,31 @@ export class UsersService {
     });
   }
 
+  /** The list view with "המחלקות שלי" (read after the change). */
+  private async managed(user: User): Promise<ManagedUser> {
+    const departments = await this.prisma.userDepartment.findMany({ where: { userId: user.id }, select: { departmentId: true } });
+    return toManagedUser({ ...user, departments });
+  }
+
+  /**
+   * Replaces "המחלקות שלי" of a user (only active departments; unknown ids are refused).
+   * Returns the names before / after for the audit log, or null when nothing changed.
+   */
+  private async setDepartments(tx: Tx, userId: string, ids: string[]): Promise<{ before: string[]; after: string[] } | null> {
+    const wanted = [...new Set(ids)];
+    const found = wanted.length
+      ? await tx.department.findMany({ where: { id: { in: wanted.filter((id) => UUID.test(id)) }, active: true }, select: { id: true } })
+      : [];
+    if (found.length !== wanted.length) throw new BadRequestException({ statusCode: 400, message: USER_MESSAGES.departmentUnknown, errors: [{ path: 'departmentIds', message: USER_MESSAGES.departmentUnknown }] });
+    const current = await tx.userDepartment.findMany({ where: { userId }, include: { department: { select: { name: true } } } });
+    const currentIds = new Set(current.map((c) => c.departmentId));
+    if (currentIds.size === wanted.length && wanted.every((id) => currentIds.has(id))) return null;
+    await tx.userDepartment.deleteMany({ where: { userId, departmentId: { notIn: wanted } } });
+    await tx.userDepartment.createMany({ data: wanted.filter((id) => !currentIds.has(id)).map((departmentId) => ({ userId, departmentId })) });
+    const names = await tx.department.findMany({ where: { id: { in: wanted } }, select: { name: true }, orderBy: { sortOrder: 'asc' } });
+    return { before: current.map((c) => c.department.name).sort((a, b) => a.localeCompare(b, 'he')), after: names.map((n) => n.name) };
+  }
+
   private async findOrThrow(tx: Tx, id: string): Promise<User> {
     const user = await tx.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException(USER_MESSAGES.notFound);
@@ -118,6 +147,7 @@ export class UsersService {
           : {}),
       },
       orderBy: [{ active: 'desc' }, { fullName: 'asc' }],
+      include: { departments: { select: { departmentId: true } } },
     });
     const now = new Date();
     return users.map((u) => toManagedUser(u, now));
@@ -131,7 +161,7 @@ export class UsersService {
 
   async create(
     actorId: string,
-    input: { fullName: string; role: UserRole; mobilePhone: string | null },
+    input: { fullName: string; role: UserRole; mobilePhone: string | null; departmentIds?: string[] },
   ): Promise<TemporaryPasswordResponse> {
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
@@ -155,15 +185,19 @@ export class UsersService {
         targetUserId: created.id,
         after: { fullName: created.fullName, role: created.role, ...(created.mobilePhone ? { mobilePhone: created.mobilePhone } : {}) },
       });
+      const departments = await this.setDepartments(tx, created.id, input.departmentIds ?? []);
+      if (departments) {
+        await writeAudit(tx, { actorId, action: 'user.updated', entityType: 'user', entityId: created.id, targetUserId: created.id, before: { departments: [] }, after: { departments: departments.after } });
+      }
       return created;
     });
-    return { user: toManagedUser(user), temporaryPassword };
+    return { user: await this.managed(user), temporaryPassword };
   }
 
   async update(
     actorId: string,
     id: string,
-    input: { fullName?: string; role?: UserRole; mobilePhone?: string | null },
+    input: { fullName?: string; role?: UserRole; mobilePhone?: string | null; departmentIds?: string[] },
   ): Promise<ManagedUser> {
     const user = await this.serialized(async (tx) => {
       const current = await this.findOrThrow(tx, id);
@@ -172,8 +206,8 @@ export class UsersService {
       if (roleChanges) await this.assertNotLastManager(tx, current);
 
       const data: Prisma.UserUpdateInput = {};
-      const before: Record<string, string | null> = {};
-      const after: Record<string, string | null> = {};
+      const before: Record<string, string | string[] | null> = {};
+      const after: Record<string, string | string[] | null> = {};
       if (input.fullName !== undefined && input.fullName !== current.fullName) {
         await this.assertNameFree(tx, input.fullName, id);
         data.fullName = input.fullName;
@@ -191,13 +225,18 @@ export class UsersService {
         before.role = current.role;
         after.role = input.role!;
       }
-      if (Object.keys(data).length === 0) return current;
+      const departments = input.departmentIds !== undefined ? await this.setDepartments(tx, id, input.departmentIds) : null;
+      if (departments) {
+        before.departments = departments.before;
+        after.departments = departments.after;
+      }
+      if (Object.keys(before).length === 0) return current;
 
-      const saved = await tx.user.update({ where: { id }, data });
+      const saved = Object.keys(data).length ? await tx.user.update({ where: { id }, data }) : current;
       await writeAudit(tx, { actorId, action: 'user.updated', entityType: 'user', entityId: id, targetUserId: id, before, after });
       return saved;
     });
-    return toManagedUser(user);
+    return this.managed(user);
   }
 
   /** Deactivates (never deletes) and logs the user out everywhere. */
@@ -220,7 +259,7 @@ export class UsersService {
       });
       return saved;
     });
-    return toManagedUser(user);
+    return this.managed(user);
   }
 
   async reactivate(actorId: string, id: string): Promise<ManagedUser> {
@@ -239,7 +278,7 @@ export class UsersService {
       });
       return saved;
     });
-    return toManagedUser(user);
+    return this.managed(user);
   }
 
   /** New temporary password (shown once), must be changed at next login; ends all sessions; unlocks. */
@@ -300,7 +339,7 @@ export class UsersService {
       });
       return saved;
     });
-    return { user: toManagedUser(user), temporaryPassword };
+    return { user: await this.managed(user), temporaryPassword };
   }
 
   /** "ניתוק מכל המכשירים" for another user. */

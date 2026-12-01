@@ -47,16 +47,31 @@ enum ArmrestType {
 // ---------- Places ----------
 
 model Department {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  name      String    @unique
-  sortOrder Int       @map("sort_order")
-  active    Boolean   @default(true)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id        String           @id @default(uuid(7)) @db.Uuid
+  name      String           @unique
+  sortOrder Int              @map("sort_order")
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   location  Location?
   patients  Patient[]
+  users     UserDepartment[]
 
   @@map("departments")
+}
+
+/// "המחלקות שלי" of a physiotherapist: a display preference only (what their lists show
+/// first), never a permission – they may still work in every department.
+model UserDepartment {
+  userId       String     @map("user_id") @db.Uuid
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  departmentId String     @map("department_id") @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, departmentId])
+  @@index([departmentId])
+  @@map("user_departments")
 }
 
 /// A department location (exactly one per department) or a storage room.
@@ -128,22 +143,28 @@ model AccessoryType {
 
 /// Minimal patient record. No medical details.
 model Patient {
-  id            String         @id @default(uuid(7)) @db.Uuid
+  id              String         @id @default(uuid(7)) @db.Uuid
   /// Identified by `id` only – the institution has no internal patient ID.
   /// Hebrew name parts are optional when the English part is entered (CHECK in SQL: each part in at least one language).
-  firstName     String?        @map("first_name")
+  firstName       String?        @map("first_name")
   /// Shown first: "שם משפחה שם פרטי".
-  lastName      String?        @map("last_name")
+  lastName        String?        @map("last_name")
   /// Optional English name for the name label (printed "LASTNAME FIRSTNAME" in capitals).
-  firstNameEn   String?        @map("first_name_en")
-  lastNameEn    String?        @map("last_name_en")
-  departmentId  String         @map("department_id") @db.Uuid
-  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  active        Boolean        @default(true)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  assignments   Assignment[]
-  chairRequests ChairRequest[]
+  firstNameEn     String?        @map("first_name_en")
+  lastNameEn      String?        @map("last_name_en")
+  departmentId    String         @map("department_id") @db.Uuid
+  department      Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  active          Boolean        @default(true)
+  /// Per name part: true = suggested automatically (transliteration) and not yet checked by a person.
+  /// A later change of the other language updates it; the name-label completions list it before printing.
+  firstNameAuto   Boolean        @default(false) @map("first_name_auto")
+  lastNameAuto    Boolean        @default(false) @map("last_name_auto")
+  firstNameEnAuto Boolean        @default(false) @map("first_name_en_auto")
+  lastNameEnAuto  Boolean        @default(false) @map("last_name_en_auto")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  assignments     Assignment[]
+  chairRequests   ChairRequest[]
 
   @@index([departmentId])
   @@index([lastName, firstName])
@@ -299,6 +320,7 @@ model User {
   repairPhotos          RepairPhoto[]         @relation("RepairPhotoUploadedBy")
   chairRequests         ChairRequest[]        @relation("ChairRequestRequestedBy")
   chairRequestsChanged  ChairRequest[]        @relation("ChairRequestStatusChangedBy")
+  departments           UserDepartment[]
 
   @@map("users")
 }
@@ -364,19 +386,28 @@ model AuditLog {
 
 /// "הגדרות מוסד": exactly one row (id = 1, CHECK in SQL). Images are kept in the
 /// database (small PNG/JPG; logo ≤ 1 MB, background ≤ 3 MB) and sent as data URLs.
+enum LabelBackgroundMode {
+  none
+  color
+  image
+}
+
 model InstitutionSettings {
-  id              Int      @id @default(1)
+  id              Int                 @id @default(1)
   name            String?
   logo            Bytes?
-  logoMime        String?  @map("logo_mime")
+  logoMime        String?             @map("logo_mime")
   background      Bytes?
-  backgroundMime  String?  @map("background_mime")
+  backgroundMime  String?             @map("background_mime")
+  /// Name-label background: none (white), a color (backgroundColor) or the picture.
+  backgroundMode  LabelBackgroundMode @default(none) @map("background_mode")
+  backgroundColor String?             @map("background_color")
   /// Name label: the strip and the department name ("#rrggbb").
-  stripColor      String   @map("strip_color")
-  departmentColor String   @map("department_color")
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById     String?  @map("updated_by_id") @db.Uuid
-  updatedBy       User?    @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  stripColor      String              @map("strip_color")
+  departmentColor String              @map("department_color")
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById     String?             @map("updated_by_id") @db.Uuid
+  updatedBy       User?               @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("institution_settings")
 }
@@ -486,7 +517,8 @@ model ChairRequest {
   model             WheelchairModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
   seatSizeId        String             @map("seat_size_id") @db.Uuid
   seatSize          SeatSize           @relation(fields: [seatSizeId], references: [id], onDelete: Restrict)
-  urgent            Boolean            @default(false)
+  /// 1 = not urgent … 10 = very urgent (default 5). "דחופה" = 8 or more (URGENT_FROM). CHECK in SQL: 1..10.
+  urgency           Int                @default(5) @db.SmallInt
   note              String?
   status            ChairRequestStatus @default(open)
   requestedById     String             @map("requested_by_id") @db.Uuid
@@ -498,7 +530,7 @@ model ChairRequest {
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   notifications     Notification[]
 
-  @@index([status, urgent, createdAt])
+  @@index([status, urgency, createdAt])
   @@index([requestedById])
   @@index([patientId])
   @@index([modelId, seatSizeId])

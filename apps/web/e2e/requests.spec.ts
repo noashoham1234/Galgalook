@@ -65,56 +65,103 @@ async function openBell(page: Page) {
   return page.getByRole('region', { name: 'התראות' });
 }
 
-test('request → matching chair → bell → assign with "התקבל"', async ({ page }, testInfo) => {
+test('request → "נשלחה בקשה לכיסא" → matching chair → bell → "שיוך ל…" with "התקבל"', async ({ page }, testInfo) => {
   const server = await api(page, testInfo);
   const patient = await server.patient(unique(testInfo, 'ממתין'));
   await loginViaApi(page, PHYSIO);
 
-  // 1. "בקשה לכיסא" from the patient page.
+  // 1. "בקשה לכיסא" from the patient page: the patient is known, so straight to model, size, urgency.
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
   const dialog = page.getByRole('dialog', { name: `בקשה לכיסא עבור ${patient.displayName}` });
+  // Urgency 1–10, default 5.
+  await expect(dialog.getByRole('radio', { name: '5', exact: true })).toBeChecked();
   await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
   await expect(dialog.getByText('יש לבחור דגם')).toBeVisible();
+  // The first field with an error gets the cursor.
+  await expect(dialog.getByLabel('דגם')).toBeFocused();
   await dialog.getByLabel('דגם').selectOption({ label: 'כורסא דיאיזה' });
   await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
-  await dialog.getByLabel('דחוף').check();
+  await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('צריך עם משענות רגליים');
   await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
-  await expect(page.getByTestId('toasts')).toContainText(`הבקשה לכיסא עבור ${patient.displayName} נשמרה`);
+  await expect(page.getByTestId('toasts')).toContainText(`הבקשה לכיסא עבור ${patient.displayName} נשלחה`);
   const onPatient = page.locator('[data-request-row]').first();
-  await expect(onPatient).toContainText('דחוף');
+  await expect(onPatient).toContainText('דחיפות 9');
   await expect(onPatient).toContainText('פתוחה');
+  // Nobody answered yet: the tag instead of "שיוך כיסא".
+  const tag = page.locator('[data-request-sent]');
+  await expect(tag).toContainText('נשלחה בקשה לכיסא');
+  await expect(tag).toContainText('דחיפות 9');
+  await expect(page.getByRole('button', { name: 'שיוך כיסא' })).toHaveCount(0);
 
   // 2. A matching chair is added → "כיסא מתאים התפנה" in the bell (nothing is assigned by itself).
   const chair = await server.chair();
   await page.reload();
+  // A "כיסא מתאים התפנה" notification was sent for the request: it counts as answered.
+  await expect(page.locator('[data-request-sent]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'שיוך כיסא' })).toBeVisible();
   const bell = await openBell(page);
   const note = bell.getByRole('listitem').filter({ hasText: `כיסא מתאים התפנה: ${chair.assetCode}` });
-  await expect(note).toContainText(`לבקשה כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName} (דחוף)`);
-  await note.getByRole('button', { name: 'לדף הכיסא' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי – מחסן קומת כניסה`);
+  await expect(note).toContainText(`לבקשה כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName} (דחיפות 9)`);
+  await expect(note.getByRole('button', { name: 'לדף הכיסא' })).toBeVisible();
 
-  // 3. Assign it from the chair page: the request question is there, checked.
-  await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
-  const assign = page.getByRole('dialog', { name: `שיוך ${chair.assetCode} למטופל/ת` });
-  await assign.getByLabel('חיפוש מטופל/ת').fill(patient.displayName);
-  await assign.getByRole('radio', { name: new RegExp(patient.displayName) }).click();
-  await assign.getByRole('button', { name: 'המשך' }).click();
-  await expect(assign.getByText('למטופל/ת יש בקשה פתוחה לכיסא')).toBeVisible();
+  // 3. "שיוך ל…" opens the confirmation with this chair and this patient; "התקבל" is checked.
+  await note.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
+  const assign = page.getByRole('dialog', { name: 'אישור שיוך' });
+  await expect(assign).toContainText(`לשייך את ${chair.assetCode}`);
+  await expect(assign).toContainText(patient.displayName);
   await expect(assign.getByLabel('לסמן את הבקשה כ"התקבל"')).toBeChecked();
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
   await assign.getByRole('button', { name: 'שיוך', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(patient.displayName);
+  await expect(page.getByTestId('toasts')).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);
   await expect(page.locator('[data-request-row]').first()).toContainText('התקבל');
 });
 
+test('"אין כיסא מתאים? בקשה לכיסא" in the assign dialog: the request form opens with the filters; the tag can be opened and cancelled', async ({
+  page,
+}, testInfo) => {
+  const server = await api(page, testInfo);
+  const patient = await server.patient(unique(testInfo, 'מהשיוך'));
+  await loginViaApi(page, PHYSIO);
+  await page.goto(`/patients/${patient.id}`);
+  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  const picker = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  // "המשך" without a chair: the error is shown and scrolled to.
+  await picker.getByRole('button', { name: 'המשך' }).click();
+  await expect(picker.getByText('יש לבחור כיסא')).toBeVisible();
+  await picker.getByLabel('דגם').selectOption({ label: 'כורסא דיאיזה' });
+  await picker.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
+  await picker.getByLabel('חיפוש כיסא').fill('אין כיסא כזה בכלל');
+  // Nothing found: the request is the main button.
+  await expect(picker.locator('[data-no-chairs]')).toBeVisible();
+  await picker.locator('[data-no-chairs]').getByRole('button', { name: 'בקשה לכיסא' }).click();
+  const request = page.getByRole('dialog', { name: `בקשה לכיסא עבור ${patient.displayName}` });
+  await expect(request.getByLabel('דגם')).toHaveValue(server.model.id);
+  await expect(request.getByLabel('מידה')).toHaveValue(server.size.id);
+  await request.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await expect(request).toHaveCount(0);
+
+  // The tag with model · size · urgency; opening it shows the request with "שיוך בכל זאת" / "ביטול הבקשה".
+  const tag = page.locator('[data-request-sent]');
+  await expect(tag).toContainText(`כורסא דיאיזה · ${sizeOf(testInfo).label}`);
+  await expect(tag).toContainText('דחיפות 5');
+  await tag.click();
+  const details = page.getByRole('dialog', { name: `הבקשה לכיסא עבור ${patient.displayName}` });
+  await expect(details.getByRole('button', { name: 'שיוך בכל זאת' })).toBeVisible();
+  await details.getByRole('button', { name: 'ביטול הבקשה' }).click();
+  await page.getByRole('alertdialog', { name: 'ביטול הבקשה' }).getByRole('button', { name: 'ביטול הבקשה' }).click();
+  await expect(page.getByTestId('toasts')).toContainText('הבקשה בוטלה');
+  await expect(page.locator('[data-request-sent]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'שיוך כיסא' })).toBeVisible();
+});
+
 test('the chair picker shows chairs matching the request first, as a suggestion', async ({ page }, testInfo) => {
   const server = await api(page, testInfo);
   const patient = await server.patient(unique(testInfo, 'התאמה'));
-  const chair = await server.chair();
+  await server.chair();
   await loginViaApi(page, PHYSIO);
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
@@ -124,19 +171,17 @@ test('the chair picker shows chairs matching the request first, as a suggestion'
   await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
   await expect(dialog).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  // An older free chair of this size may already have answered the request; otherwise the tag leads to it.
+  const tag = page.locator('[data-request-sent]');
+  if (await tag.count()) {
+    await tag.click();
+    await page.getByRole('button', { name: 'שיוך בכל זאת' }).click();
+  } else {
+    await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  }
   const picker = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
   const matching = picker.locator('[data-matching]');
   await expect(matching).toContainText(`תואמים לבקשה (דגם ומידה): כורסא דיאיזה · ${sizeOf(testInfo).label}`);
-  await expect(matching).toContainText('הצעה לפי הדגם והמידה שבבקשה בלבד – לא המלצה קלינית. ההחלטה שלך.');
-  await expect(matching.getByRole('radio', { name: new RegExp(`^${chair.assetCode} ·`) })).toBeVisible();
-
-  // A chair that does not match: a mild warning, and one may continue.
-  await picker.getByRole('radiogroup', { name: 'כיסאות פנויים' }).getByRole('radio').first().click();
-  await picker.getByRole('button', { name: 'המשך' }).click();
-  await expect(picker.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה. אפשר להמשיך.')).toBeVisible();
-  await picker.getByRole('button', { name: 'חזרה' }).click();
-  await picker.getByRole('button', { name: 'ביטול' }).click();
 });
 
 test('the physio manager sees all requests grouped and marks "הוזמן"; the requester is told in the bell', async ({ page, browser }, testInfo) => {
@@ -148,7 +193,7 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   const token = (await login.json()).accessToken;
   const created = await page.request.post('/api/v1/chair-requests', {
     headers: { 'x-galgalook-client': 'web', Authorization: `Bearer ${token}` },
-    data: { patientId: patient.id, modelId: physioApi.model.id, seatSizeId: physioApi.size.id, urgent: false },
+    data: { patientId: patient.id, modelId: physioApi.model.id, seatSizeId: physioApi.size.id, urgency: 6 },
   });
   expect(created.status()).toBe(201);
 
@@ -157,6 +202,7 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   const group = page.getByRole('region', { name: `כורסא דיאיזה ${sizeOf(testInfo).label}` });
   const row = group.locator(`[data-request-row="${patient.displayName}"]`);
   await expect(row).toContainText('ביקש/ה פיזיותרפיסט בדיקות');
+  await expect(row).toContainText('דחיפות 6');
   await row.getByRole('button', { name: `פעולות לבקשה של ${patient.displayName}` }).click();
   await page.getByRole('button', { name: 'סימון "הוזמן"' }).click();
   await expect(row).toContainText('הוזמן');

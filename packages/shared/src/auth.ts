@@ -93,6 +93,8 @@ export interface AuthUser {
   role: UserRole;
   /** true after an administrator set a temporary password. */
   mustChangePassword: boolean;
+  /** "המחלקות שלי" – what the lists show by default (a preference, not a permission). Empty = all. */
+  departmentIds: readonly string[];
 }
 
 export interface AuthTokenResponse {

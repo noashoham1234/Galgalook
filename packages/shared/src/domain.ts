@@ -191,6 +191,11 @@ export interface WheelchairQuery {
   locationId?: string;
   /** Only chairs still assigned to a patient who left the institution ("עזב/ה את המוסד"). */
   patientLeft?: boolean;
+  /**
+   * "המחלקות שלי" (2026-12-01): hide chairs that are in OTHER departments (assigned to
+   * patients there). Chairs in storage rooms and retired chairs stay – they belong to no department.
+   */
+  myDepartmentIds?: string[];
   sortBy?: WheelchairSortField;
   sortDir?: 'asc' | 'desc';
   page?: number;

@@ -16,6 +16,7 @@ import {
 import { Check, Copy, MessageSquareText } from 'lucide-react';
 import { useState, type SelectHTMLAttributes } from 'react';
 import { useForm, type FieldValues, type Path, type UseFormRegisterReturn, type UseFormSetError } from 'react-hook-form';
+import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCreateUser, useUpdateUser } from '../../api/users.ts';
 import { Field } from '../../components/Field.tsx';
@@ -25,6 +26,7 @@ import { useToast } from '../../components/toast-context.ts';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { roleDescriptions, roleLabels } from '../../i18n/he.ts';
+import { useFocusFirstError } from '../../lib/focusError.ts';
 
 /** Puts the server's field errors on the form fields; returns a general message if none matched. */
 function applyServerErrors<T extends FieldValues>(error: unknown, fields: Array<Path<T>>, setError: UseFormSetError<T>): string | null {
@@ -42,6 +44,30 @@ function PhoneField({ error, register }: { error?: string; register: UseFormRegi
     <Field label="טלפון נייד" hint="רשות. משמש רק לשליחת סיסמה זמנית בוואטסאפ או ב-SMS. רק מנהלי משתמשים רואים אותו." error={error}>
       {(p) => <input {...p} {...register} type="tel" inputMode="tel" dir="ltr" className={`${inputClass} text-right`} autoComplete="off" placeholder="050-1234567" />}
     </Field>
+  );
+}
+
+/**
+ * "המחלקות שלי" (physiotherapists, 2026-12-01): the departments their lists show by
+ * default. A display preference only – they may still work in every department.
+ */
+function DepartmentsField({ value, onChange }: { value: readonly string[]; onChange: (ids: string[]) => void }) {
+  const catalogs = useCatalogs();
+  const departments = (catalogs.data?.departments ?? []).filter((d) => d.active);
+  const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((v) => v !== id));
+  return (
+    <fieldset>
+      <legend className="font-medium text-navy-900">המחלקות שלי</legend>
+      <p className="mb-2 text-sm text-navy-600">מה שהרשימות יציגו לו/ה קודם. אפשר עדיין לעבוד בכל המחלקות.</p>
+      <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+        {departments.map((d) => (
+          <label key={d.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 hover:bg-navy-50">
+            <input type="checkbox" className="size-5 accent-teal-700" checked={value.includes(d.id)} onChange={(e) => toggle(d.id, e.target.checked)} />
+            {d.name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -72,14 +98,17 @@ export function AddUserDialog({
     register,
     handleSubmit,
     setError,
+    setValue,
     watch,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<CreateUserInput>({
+    shouldFocusError: false,
     resolver: zodResolver(createUserSchema),
-    defaultValues: { fullName: '', role: 'physiotherapist', mobilePhone: '' },
+    defaultValues: { fullName: '', role: 'physiotherapist', mobilePhone: '', departmentIds: [] },
   });
   const role = watch('role');
+  const departmentIds = watch('departmentIds') ?? [];
 
   const close = () => {
     reset();
@@ -87,10 +116,12 @@ export function AddUserDialog({
     onClose();
   };
 
+  useFocusFirstError(submitCount);
+
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      const result = await create.mutateAsync(values);
+      const result = await create.mutateAsync({ ...values, departmentIds: values.role === 'physiotherapist' ? values.departmentIds : [] });
       reset();
       onCreated(result);
     } catch (error) {
@@ -114,6 +145,7 @@ export function AddUserDialog({
         <Field label="תפקיד" required hint={roleDescriptions[role]} error={errors.role?.message}>
           {(p) => <RoleSelect {...p} {...register('role')} />}
         </Field>
+        {role === 'physiotherapist' ? <DepartmentsField value={departmentIds} onChange={(ids) => setValue('departmentIds', ids)} /> : null}
         <p className="text-sm text-navy-600">המערכת תיצור סיסמה זמנית ותציג אותה פעם אחת. בכניסה הראשונה תתבקש סיסמה חדשה.</p>
         </ModalBody>
         <ModalFooter>
@@ -141,13 +173,23 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
     register,
     handleSubmit,
     setError,
+    setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<UpdateUserInput>({
+    shouldFocusError: false,
     resolver: zodResolver(updateUserSchema),
-    defaultValues: { fullName: user.fullName, role: user.role, mobilePhone: user.mobilePhone ? formatMobilePhone(user.mobilePhone) : '' },
+    defaultValues: {
+      fullName: user.fullName,
+      role: user.role,
+      mobilePhone: user.mobilePhone ? formatMobilePhone(user.mobilePhone) : '',
+      departmentIds: user.departmentIds,
+    },
   });
   const role = watch('role') ?? user.role;
+  const departmentIds = watch('departmentIds') ?? [];
+
+  useFocusFirstError(submitCount);
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
@@ -180,6 +222,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
         >
           {(p) => <RoleSelect {...p} {...register('role')} disabled={isSelf} />}
         </Field>
+        {role === 'physiotherapist' ? <DepartmentsField value={departmentIds} onChange={(ids) => setValue('departmentIds', ids)} /> : null}
         </ModalBody>
         <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>

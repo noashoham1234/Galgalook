@@ -2,12 +2,12 @@ import { placeTextColor, type ModelCount } from '@galgalook/shared';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useWheelchairList } from '../../api/hooks.ts';
-import { usePatients, usePlaces } from '../../api/patients.ts';
+import { usePlaces } from '../../api/patients.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { cardClass } from '../../components/ui.ts';
-import { LeftTag } from '../assignments/history.tsx';
+import { DepartmentBoard } from '../assignments/DepartmentBoard.tsx';
 import { PlaceModelChart } from './PlaceModelChart.tsx';
 
 interface PlaceHeader {
@@ -36,54 +36,6 @@ function ColoredTitle({ place, kindWord, facts }: { place: PlaceHeader; kindWord
 
 const chairsLabel = (n: number) => (n === 1 ? 'כיסא אחד' : `${n} כיסאות`);
 const patientsLabel = (n: number) => (n === 1 ? 'מטופל/ת אחד/ת' : `${n} מטופלים`);
-
-/** A department: its patients (and each one's chair). Patients who left are listed while they still have a chair. */
-function DepartmentPatients({ departmentId }: { departmentId: string }) {
-  const patients = usePatients({ departmentId, status: 'all' });
-  const rows = (patients.data ?? []).filter((p) => p.active || p.currentChair);
-  return (
-    <section className={cardClass} aria-labelledby="place-patients">
-      <h2 id="place-patients" className="border-b border-navy-100 px-4 py-3 text-lg font-bold text-navy-950">
-        מטופלי המחלקה
-      </h2>
-      {patients.isPending ? (
-        <LoadingState label="טוען מטופלים…" />
-      ) : patients.isError ? (
-        <ErrorState onRetry={() => void patients.refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState title="אין מטופלים במחלקה" />
-      ) : (
-        <ul className="divide-y divide-navy-100">
-          {rows.map((p) => (
-            <li key={p.id}>
-              <Link to={`/patients/${p.id}`} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-navy-50">
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
-                    {p.displayName}
-                    {p.active ? null : <LeftTag />}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2 text-navy-700">
-                    {p.currentChair ? (
-                      <>
-                        <span>
-                          {p.currentChair.modelName} · <span className="ltr-nums">{p.currentChair.seatSizeLabel}</span>
-                        </span>
-                        {p.currentChair.status === 'in_repair' ? <StatusBadge status="in_repair" /> : null}
-                      </>
-                    ) : (
-                      <span className="text-navy-500">ללא כיסא</span>
-                    )}
-                  </span>
-                </span>
-                <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 /** A storage room: the chairs kept there (unassigned, also in repair). */
 function StorageChairs({ locationId }: { locationId: string }) {
@@ -125,8 +77,8 @@ function StorageChairs({ locationId }: { locationId: string }) {
 
 /**
  * The page of a department or a storage room (from a card on "מחלקות ומיקומים"):
- * the colored title, chairs per model (chart / table), and the department's
- * patients or the storage room's chairs. Works on phones too.
+ * the colored title; a department: its assignment board (patients, free chairs,
+ * "מחסנים") and chairs per model; a storage room: its chairs and chairs per model. Phones too.
  */
 export function PlacePage() {
   const { kind, id } = useParams();
@@ -147,8 +99,8 @@ export function PlacePage() {
       <>
         {back}
         <ColoredTitle place={d} kindWord="מחלקה" facts={`${patientsLabel(d.activePatients)} · ${chairsLabel(d.chairs)}`} />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <DepartmentPatients departmentId={d.id} />
+        <DepartmentBoard departmentId={d.id} />
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <PlaceModelChart byModel={d.byModel} description="הכיסאות של מטופלי המחלקה (גם בתיקון), לפי דגם." />
         </div>
       </>

@@ -7,6 +7,7 @@ import {
 } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { queryList } from '../common/query-list.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { ChairRequestsService } from './chair-requests.service.ts';
 
@@ -20,8 +21,13 @@ export class ChairRequestsController {
   constructor(private readonly requests: ChairRequestsService) {}
 
   @Get('chair-requests')
-  list(@CurrentAuth() auth: AuthContext, @Query('status') status?: string, @Query('patientId') patientId?: string): Promise<ChairRequestView[]> {
-    return this.requests.list(auth, { status: status === 'all' ? 'all' : 'active', patientId });
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @Query('status') status?: string,
+    @Query('patientId') patientId?: string,
+    @Query('department') department?: string | string[],
+  ): Promise<ChairRequestView[]> {
+    return this.requests.list(auth, { status: status === 'all' ? 'all' : 'active', patientId, departmentIds: queryList(department) });
   }
 
   @RequirePermission('requests.create')

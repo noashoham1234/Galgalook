@@ -14,9 +14,13 @@ import { authedRequest } from '../auth/session.ts';
 const patientsKey = ['patients'] as const;
 const placesKey = ['places'] as const;
 
-function query(params: Record<string, string | undefined>): string {
+function query(params: Record<string, string | readonly string[] | undefined>): string {
   const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === 'string') {
+      if (value) search.set(key, value);
+    } else for (const v of value ?? []) search.append(key, v);
+  }
   const text = search.toString();
   return text ? `?${text}` : '';
 }
@@ -26,7 +30,7 @@ export function usePatients(filters: PatientQuery) {
     queryKey: [...patientsKey, filters],
     queryFn: () =>
       authedRequest<PatientListItem[]>(
-        `/patients${query({ q: filters.q, department: filters.departmentId, status: filters.status })}`,
+        `/patients${query({ q: filters.q, department: filters.departmentId, status: filters.status, mine: filters.departmentIds })}`,
       ),
   });
 }

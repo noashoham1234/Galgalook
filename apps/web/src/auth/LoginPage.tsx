@@ -15,6 +15,7 @@ import { rememberMeHint } from './rememberMeHint.ts';
 import { safeNextPath } from './safeNextPath.ts';
 import { login } from './session.ts';
 import { useAuth } from './useAuth.ts';
+import { useFocusFirstError } from '../lib/focusError.ts';
 
 export function LoginPage() {
   const auth = useAuth();
@@ -29,14 +30,17 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<LoginInput>({
+    shouldFocusError: false,
     resolver: zodResolver(loginSchema),
     defaultValues: { fullName: '', password: '', rememberMe: false },
   });
+  useFocusFirstError(submitCount);
 
   if (auth.status === 'loading') return <LoadingState label="בודקים חיבור…" />;
   if (auth.status === 'authenticated') return <Navigate to={next} replace />;
+
 
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);
