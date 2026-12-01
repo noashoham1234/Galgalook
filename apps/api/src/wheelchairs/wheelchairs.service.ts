@@ -24,6 +24,7 @@ import {
   type WheelchairListItem,
   type WheelchairQuery,
   type WheelchairStatus,
+  type UserRole,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import { patientSearchWhere } from '../patients/patients.service.ts';
@@ -429,8 +430,10 @@ export class WheelchairsService {
 
   // ---------- Dashboard ----------
 
-  async dashboard(): Promise<DashboardSummary> {
-    const [chairs, locations, events, models] = await Promise.all([
+  async dashboard(viewer: { userId: string; role: UserRole }): Promise<DashboardSummary> {
+    // Chair requests: a physiotherapist counts only their own (as in the list).
+    const requestWhere = { status: { in: ['open' as const, 'ordered' as const] }, ...(viewer.role === 'physiotherapist' ? { requestedById: viewer.userId } : {}) };
+    const [chairs, locations, events, models, openRequests, urgentRequests] = await Promise.all([
       this.prisma.wheelchair.findMany({ include: chairInclude }),
       this.prisma.location.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.locationEvent.findMany({
@@ -440,6 +443,8 @@ export class WheelchairsService {
         take: 6,
       }),
       this.prisma.wheelchairModel.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.chairRequest.count({ where: requestWhere }),
+      this.prisma.chairRequest.count({ where: { ...requestWhere, urgent: true } }),
     ]);
     const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
     let inRepairAssigned = 0;
@@ -472,6 +477,8 @@ export class WheelchairsService {
       byDepartment: countsFor('department'),
       byStorage: countsFor('storage'),
       recentMoves: events.map(toEventView),
+      openRequests,
+      urgentRequests,
     };
   }
 }

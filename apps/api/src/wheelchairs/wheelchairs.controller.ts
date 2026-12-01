@@ -101,7 +101,7 @@ export class InventoryController {
   }
 
   @Get('dashboard')
-  dashboard(): Promise<DashboardSummary> {
-    return this.chairs.dashboard();
+  dashboard(@CurrentAuth() auth: AuthContext): Promise<DashboardSummary> {
+    return this.chairs.dashboard(auth);
   }
 }

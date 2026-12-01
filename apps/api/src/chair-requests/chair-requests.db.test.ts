@@ -61,6 +61,17 @@ describe('chair requests (waiting list)', () => {
     expect(a).toMatchObject({ status: 'open', modelName: 'TIS', seatSizeLabel: '45X45', urgent: false, note: 'צריך משענת גבוהה', requestedBy: { fullName: 'physio' } });
   });
 
+  it('dashboard (4e): active requests + urgent count – a physiotherapist counts only their own', async () => {
+    await request(physio, (await newPatient()).id, true);
+    await request(otherPhysio, (await newPatient()).id);
+    const cancelled = await request(otherPhysio, (await newPatient()).id, true);
+    await otherPhysio.post(`/chair-requests/${cancelled.id}/status`, { status: 'cancelled' });
+    expect((await manager.get('/dashboard')).body).toMatchObject({ openRequests: 2, urgentRequests: 1 });
+    expect((await board.get('/dashboard')).body).toMatchObject({ openRequests: 2, urgentRequests: 1 });
+    expect((await physio.get('/dashboard')).body).toMatchObject({ openRequests: 1, urgentRequests: 1 });
+    expect((await otherPhysio.get('/dashboard')).body).toMatchObject({ openRequests: 1, urgentRequests: 0 });
+  });
+
   it('refuses: a patient who left, a second active request, management', async () => {
     const left = await newPatient(false);
     const { model, size } = await catalog();

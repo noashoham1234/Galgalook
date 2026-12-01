@@ -325,6 +325,7 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - Acceptance: partial receipts and duplicate imports do not create duplicate chairs.
 
 ### Phase 6 — Analytics, audits, hardening
+- (Phase 4e, done) The dashboard already shows "בקשות פתוחות לכיסאות" with the urgent count (a physiotherapist: their own) and "תנועות אחרונות".
 - Accurate dashboard, stocktake sessions, reports (incl. open chair requests per model and size), exports, tests, accessibility review and deployment documentation.
 - Later, after deployment with HTTPS: push notifications to phones for chair requests.
 - Acceptance: report totals reconcile with stored records and are scoped to user permissions.

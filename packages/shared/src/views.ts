@@ -138,4 +138,10 @@ export interface DashboardSummary {
   /** Per storage room: unassigned, non-retired chairs kept there (including those in repair). */
   byStorage: LocationCount[];
   recentMoves: LocationEventView[];
+  /**
+   * Active chair requests (open + ordered) the viewer may see – a physiotherapist
+   * only their own (Phase 4e) – and how many of them are urgent.
+   */
+  openRequests: number;
+  urgentRequests: number;
 }

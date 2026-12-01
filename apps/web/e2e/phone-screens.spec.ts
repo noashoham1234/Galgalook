@@ -122,3 +122,38 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.goto('/wheelchairs?q=אין-כזה-כיסא');
   await shot(page, 'chairs-empty');
 });
+
+test('phone screens – Phase 4', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone view only');
+  let k = 0;
+  const shot4 = async (name: string, fullPage = true) => {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${dir}/p4-${String(++k).padStart(2, '0')}-${name}.png`, fullPage });
+  };
+  await loginViaApi(page, ADMIN);
+  for (const [name, path] of [
+    ['board', '/assignments'],
+    ['maintenance', '/maintenance'],
+    ['requests', '/requests'],
+    ['locations', '/locations'],
+  ] as const) {
+    await page.goto(path);
+    await page.locator('h1').first().waitFor();
+    await shot4(name);
+  }
+  await page.goto('/patients');
+  await page.getByRole('link', { name: 'הדגמה מטופל/ת 03', exact: true }).click();
+  await page.locator('h1').first().waitFor();
+  await shot4('patient-page');
+  await page.getByRole('button', { name: 'החזרה למחסן' }).click();
+  await shot4('return-dialog', false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
+  await shot4('request-dialog', false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'עוד' }).click();
+  await shot4('side-menu', false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^התראות/ }).click();
+  await shot4('bell', false);
+});

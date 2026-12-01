@@ -214,3 +214,74 @@ test('repairs', async ({ page }, testInfo) => {
   await page.locator('[data-repair-row]').first().getByRole('button', { name: 'סיום תיקון' }).click();
   await shot('close-dialog');
 });
+
+test('chair requests, the bell and the dashboard card', async ({ page }, testInfo) => {
+  const project = testInfo.project.name;
+  if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 800 });
+  const shot = (name: string, fullPage = false) => page.screenshot({ path: `${dir}/requests-${project}-${name}.png`, fullPage });
+  const login = await page.request.post('/api/v1/auth/login', {
+    headers: { 'x-galgalook-client': 'web' },
+    data: { fullName: PHYSIO.fullName, password: PHYSIO.password },
+  });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  const catalogs = await (await page.request.get('/api/v1/catalogs', { headers })).json();
+  const model = catalogs.models.find((m: { name: string }) => m.name === 'כיסא ממונע');
+  const size = catalogs.seatSizes.find((s: { widthCm: number; depthCm: number }) => (project === 'phone' ? s.widthCm === 51 : s.widthCm === 45 && s.depthCm === 45));
+  const patient = await (
+    await page.request.post('/api/v1/patients', {
+      headers,
+      data: { firstName: `צילום ${project}`, lastName: 'בקשות', departmentId: catalogs.departments[3].id, active: true, allowDuplicateName: true },
+    })
+  ).json();
+
+  await loginViaApi(page, PHYSIO);
+  await page.goto(`/patients/${patient.id}`);
+  await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('דגם').selectOption({ label: model.name });
+  await dialog.getByLabel('מידה').selectOption({ label: `${size.widthCm}X${size.depthCm}` });
+  await dialog.getByLabel('דחוף').check();
+  await dialog.getByLabel(/הערה/).fill('משענת ראש');
+  await shot('new-request');
+  await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await expect(dialog).toHaveCount(0);
+  await shot('patient-page', true);
+
+  // A matching chair arrives → the bell.
+  await page.request.post('/api/v1/wheelchairs', {
+    headers,
+    data: {
+      modelId: model.id, seatSizeId: size.id, condition: 'ready',
+      storageLocationId: catalogs.locations.find((l: { type: string }) => l.type === 'storage').id,
+      manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', accessoryIds: [], notes: '',
+    },
+  });
+  await page.goto('/requests');
+  await expect(page.locator('[data-request-row]').first()).toBeVisible();
+  await shot('requests-physio', true);
+  await page.getByRole('button', { name: /^התראות/ }).click();
+  await expect(page.getByRole('region', { name: 'התראות' }).getByRole('listitem').first()).toBeVisible();
+  await shot('bell');
+  await page.keyboard.press('Escape');
+
+  // The chair picker with the matching chairs first.
+  await page.goto(`/patients/${patient.id}`);
+  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
+  await expect(page.getByRole('dialog').locator('[data-matching]')).toBeVisible();
+  await shot('picker-matching');
+  await page.keyboard.press('Escape');
+
+  // The manager: all requests grouped, the actions, the dashboard card.
+  await loginViaApi(page, ADMIN);
+  await page.goto('/requests');
+  await expect(page.locator('[data-request-row]').first()).toBeVisible();
+  await shot('requests-manager', true);
+  await page.getByRole('button', { name: /^פעולות לבקשה של/ }).first().click();
+  await shot('request-actions');
+  await page.keyboard.press('Escape');
+  if (project === 'desktop') {
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'הזמנות ובקשות' })).toBeVisible();
+    await shot('dashboard', true);
+  }
+});

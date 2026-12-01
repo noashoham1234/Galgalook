@@ -1,3 +1,4 @@
+import { useCan } from '../auth/useCan.ts';
 import { OPERATIONAL_STATUSES, WHEELCHAIR_STATUSES, type WheelchairStatus } from '@galgalook/shared';
 import { ArrowLeftRight, Plus, Warehouse } from 'lucide-react';
 import { Link } from 'react-router';
@@ -79,6 +80,8 @@ function StorageCounts({ data }: { data: LocationCount[] }) {
 
 export function DashboardPage() {
   const { data, isPending, isError, refetch } = useDashboard();
+  const canManageRequests = useCan('requests.manage');
+  const canCreateRequests = useCan('requests.create');
 
   return (
     <>
@@ -174,13 +177,17 @@ export function DashboardPage() {
           <StorageCounts data={data.byStorage} />
 
           <section aria-label="הזמנות ובקשות" className="grid gap-3 sm:grid-cols-2">
+            {/* The waiting list (4d): active requests the viewer may see; a physiotherapist – their own. */}
+            <StatCard
+              label={canManageRequests || !canCreateRequests ? 'בקשות פתוחות לכיסאות' : 'הבקשות הפתוחות שלך'}
+              hint={data.urgentRequests > 0 ? (data.urgentRequests === 1 ? 'מתוכן אחת דחופה' : `מתוכן ${data.urgentRequests} דחופות`) : 'אין בקשות דחופות'}
+              value={data.openRequests}
+              accent={data.urgentRequests > 0 ? 'border-s-red-500' : 'border-s-sky-400'}
+              to="/requests"
+            />
             <div className={`${cardClass} border-dashed px-4 py-4`}>
               <p className="text-sm font-medium text-navy-600">הזמנות פתוחות</p>
               <p className="mt-1 text-navy-500">יוצג החל משלב 5 (הזמנות וקליטה)</p>
-            </div>
-            <div className={`${cardClass} border-dashed px-4 py-4`}>
-              <p className="text-sm font-medium text-navy-600">בקשות שלא נענו</p>
-              <p className="mt-1 text-navy-500">יוצג החל משלב 5 (מעקב ביקוש)</p>
             </div>
           </section>
         </div>

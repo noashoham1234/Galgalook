@@ -173,11 +173,20 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
         </p>
         {showPatient ? <p className="text-navy-700">מחלקת {r.patient.departmentName}</p> : null}
         <p className="text-sm text-navy-600">
-          ביקש/ה {r.requestedBy.fullName} · <span className="ltr-nums">{formatDate(r.createdAt)}</span>
+          {/* Each part keeps its "·" and date together, so a line never ends with a dangling dot. */}
+          <span>ביקש/ה {r.requestedBy.fullName}</span>{' '}
+          <span className="whitespace-nowrap">
+            · <span className="ltr-nums">{formatDate(r.createdAt)}</span>
+          </span>
           {r.statusChangedAt && r.statusChangedBy ? (
             <>
-              {' · '}
-              {REQUEST_STATUS_LABELS[r.status]} על ידי {r.statusChangedBy} · <span className="ltr-nums">{formatDate(r.statusChangedAt)}</span>
+              {' '}
+              <span>
+                · {REQUEST_STATUS_LABELS[r.status]} על ידי {r.statusChangedBy}
+              </span>{' '}
+              <span className="whitespace-nowrap">
+                · <span className="ltr-nums">{formatDate(r.statusChangedAt)}</span>
+              </span>
             </>
           ) : null}
         </p>

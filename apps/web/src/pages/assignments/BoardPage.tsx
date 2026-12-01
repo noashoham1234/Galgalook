@@ -369,6 +369,9 @@ export function BoardPage() {
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
+        // Scroll only when the pointer is really at the edge (8% of the window, not 20%): dropping on a
+        // card near the bottom must not move the card away from under the pointer.
+        autoScroll={{ threshold: { x: 0.08, y: 0.08 } }}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragging(null)}

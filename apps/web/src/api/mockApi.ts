@@ -344,6 +344,8 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         byDepartment: countsFor('department'),
         byStorage: countsFor('storage'),
         recentMoves,
+        openRequests: 0,
+        urgentRequests: 0,
       });
     },
 
