@@ -4,7 +4,7 @@ import { countActiveFilters, parseWheelchairQuery, toSearchParams } from './whee
 describe('wheelchair query <-> URL', () => {
   it('round-trips a full query', () => {
     const query = {
-      q: 'WC-0001',
+      q: 'WC-1',
       statuses: ['available' as const, 'assigned' as const],
       modelId: 'model-tis',
       seatSizeIds: ['size-45x40', 'size-55x40'],

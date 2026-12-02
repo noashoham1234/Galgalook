@@ -26,12 +26,12 @@ async function stubPrint(page: Page) {
 test('print one chair label: preview, "הדפסה" opens the print window with exactly the label pages', async ({ page }) => {
   await stubPrint(page);
   await loginViaApi(page, PHYSIO);
-  await openChair(page, 'WC-000008');
+  await openChair(page, 'WC-8');
   await page.getByRole('link', { name: 'הדפסת ברקוד' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('1 מדבקה')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toContainText('WC-000008');
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toContainText('WC-8');
   await expect(page.getByRole('heading', { name: 'תצוגה מקדימה' })).toBeVisible();
   await expect(page.getByTestId('label-page-preview')).toBeVisible();
   await expect(page.getByText('גודל אמיתי (100%)')).toBeVisible();
@@ -61,18 +61,18 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
 test('several chairs from the list; X takes a chair out and the preview updates at once', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
-  for (const code of ['WC-000001', 'WC-000002', 'WC-000004']) {
-    await page.getByRole('checkbox', { name: `בחירת ${code}` }).filter({ visible: true }).check();
+  for (const code of ['WC-1', 'WC-2', 'WC-4']) {
+    await page.getByRole('checkbox', { name: `בחירת ${code}`, exact: true }).filter({ visible: true }).check();
   }
-  await page.getByRole('button', { name: 'הדפסת מדבקות QR' }).click();
+  await page.getByRole('button', { name: 'הדפסת ברקודים' }).click();
   const chips = page.getByRole('list', { name: 'הכיסאות שיודפסו' }).getByRole('listitem');
   await expect(chips).toHaveCount(3);
   await expect(page.getByText(/^3 מדבקות ·/)).toBeVisible();
 
-  await page.getByRole('button', { name: 'הסרת WC-000002 מההדפסה' }).click();
+  await page.getByRole('button', { name: 'הסרת WC-2 מההדפסה' }).click();
   await expect(chips).toHaveCount(2);
   await expect(page.getByText(/^2 מדבקות ·/)).toBeVisible();
-  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-000002');
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-2');
   await expect(page.getByTestId('label-page-preview')).toBeVisible();
   // Same after a refresh (the choice is in the address).
   await page.reload();
@@ -89,7 +89,7 @@ test('without chairs the print screen explains how to choose them', async ({ pag
 
 test('management cannot print labels (no button, page refused)', async ({ page }) => {
   await loginViaApi(page, BOARD);
-  await openChair(page, 'WC-000008');
+  await openChair(page, 'WC-8');
   await expect(page.getByRole('button', { name: /הדפסת מדבקה/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /הדפסת מדבקה/ })).toHaveCount(0);
   // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).

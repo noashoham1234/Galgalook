@@ -41,7 +41,7 @@ export interface GalgaLookApi {
   getDashboard(): Promise<DashboardSummary>;
   /** A scanned label token → the chair id. Unknown token → NotFoundError (QR_NOT_FOUND_MESSAGE). */
   findWheelchairByQrToken(token: string): Promise<QrLookupResult>;
-  /** "החלפת קוד QR" (physio manager only): a new token; the old label stops working. */
+  /** "החלפת ברקוד" (physio manager only): a new token; the old label stops working. */
   rotateWheelchairQr(id: string): Promise<QrRotateResult>;
   /** Chair codes + tokens for QR labels, in chair-code order (needs labels.print). Unknown ids are skipped. */
   getQrLabels(ids: string[]): Promise<QrLabelChair[]>;

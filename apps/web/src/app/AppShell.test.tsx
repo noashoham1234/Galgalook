@@ -75,22 +75,46 @@ describe('AppShell', () => {
     expect(button).toHaveFocus();
   });
 
-  it('shows menu items by role: physiotherapists see no reports or user management', () => {
+  it('menu order (2026-12-02) and items by role; no screens of future phases', () => {
+    const names = (nav: HTMLElement) => within(nav).getAllByRole('link').map((a) => a.textContent);
     setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physiotherapist' } });
     const { unmount } = renderShell();
     let nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
-    expect(within(nav).queryByRole('link', { name: /דוחות/ })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole('link', { name: /ניהול משתמשים/ })).not.toBeInTheDocument();
+    // A physiotherapist: no requests screen, no settings, no user management.
+    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'סריקת ברקוד', 'הדפסת מדבקות', 'כיסאות גלגלים', 'מטופלים', 'תחזוקה', 'ציוד נלווה']);
     unmount();
 
     for (const role of ['physio_manager', 'management'] as const) {
       setAuthStateForTests({ status: 'authenticated', user: { ...manager, role } });
       const view = renderShell();
       nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
-      expect(within(nav).getByRole('link', { name: /דוחות/ })).toBeInTheDocument();
-      expect(within(nav).getByRole('link', { name: /ניהול משתמשים/ })).toHaveAttribute('href', '/admin/users');
+      expect(names(nav)).toEqual([
+        'לוח בקרה',
+        'מחלקות',
+        'סריקת ברקוד',
+        ...(role === 'physio_manager' ? ['הדפסת מדבקות'] : []),
+        'כיסאות גלגלים',
+        'מטופלים',
+        'תחזוקה',
+        'בקשות לכיסאות',
+        'ציוד נלווה',
+        'ניהול משתמשים',
+        'הגדרות מוסד',
+      ]);
+      expect(within(nav).queryByRole('link', { name: /דוחות|ספירת מלאי|הזמנות/ })).not.toBeInTheDocument();
       view.unmount();
     }
+  });
+
+  it('the end of the menu: name, role, החלפת סיסמה, יציאה מכל המכשירים, יציאה', () => {
+    setAuthStateForTests({ status: 'authenticated', user: manager });
+    renderShell();
+    const account = screen.getByRole('region', { name: 'החשבון שלי' });
+    expect(within(account).getAllByRole('link').concat(within(account).getAllByRole('button')).map((e) => e.textContent)).toEqual([
+      'החלפת סיסמה',
+      'יציאה מכל המכשירים',
+      'יציאה',
+    ]);
   });
 
   it('renders the main navigation with Hebrew labels and marks the current page', () => {
@@ -101,10 +125,12 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('link', { name: /לוח בקרה/ })).not.toHaveAttribute('aria-current');
   });
 
-  it('opens and closes the mobile "more" menu with the keyboard', async () => {
+  it('phone bottom bar: מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט; the menu opens and closes with the keyboard', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(screen.getByRole('button', { name: 'עוד' }));
+    const bar = screen.getByRole('navigation', { name: 'ניווט מהיר' });
+    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים', 'תפריט']);
+    await user.click(within(bar).getByRole('button', { name: 'תפריט' }));
     expect(screen.getByRole('dialog', { name: 'תפריט' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'תפריט' })).not.toBeInTheDocument();

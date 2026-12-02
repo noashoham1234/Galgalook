@@ -16,13 +16,6 @@ function Logo({ className = '' }: { className?: string }) {
   return <img src="/icons/favicon.svg" alt="" aria-hidden="true" className={`size-9 rounded-lg ${className}`} />;
 }
 
-function PhaseTag({ phase }: { phase: number }) {
-  if (phase <= 1) return null;
-  return (
-    <span className="ms-auto rounded bg-white/10 px-1.5 py-0.5 text-xs text-navy-100">שלב {phase}</span>
-  );
-}
-
 function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const Icon = item.icon;
   return (
@@ -38,7 +31,6 @@ function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       <span>{item.label}</span>
-      <PhaseTag phase={item.phase} />
     </NavLink>
   );
 }
@@ -48,7 +40,7 @@ function useVisibleNavGroups() {
   const auth = useAuth();
   const role = auth.status === 'authenticated' ? auth.user.role : null;
   const phone = useIsPhone();
-  const fits = (item: NavItem) => (phone ? !item.desktopOnly : !item.phoneOnly);
+  const fits = (item: NavItem) => !(phone && item.desktopOnly);
   return navGroups
     .map((group) => ({ ...group, items: group.items.filter((item) => fits(item) && (!item.permission || can(role, item.permission))) }))
     .filter((group) => group.items.length > 0);
@@ -65,11 +57,11 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
           <p className="text-sm text-navy-200">ניהול כיסאות גלגלים</p>
         </div>
       </div>
-      <nav aria-label="ניווט ראשי" className="flex-1 space-y-6 px-3 pb-6">
-        {groups.map((group) => (
-          <div key={group.label}>
-            <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-navy-300">{group.label}</p>
-            <ul className="space-y-1">
+      <nav aria-label="ניווט ראשי" className="flex-1 px-3 pb-6">
+        {/* No visible group titles (2026-12-02): the manager screens follow after a line. */}
+        {groups.map((group, index) => (
+          <div key={group.label} className={index > 0 ? 'mt-4 border-t border-white/10 pt-4' : ''}>
+            <ul aria-label={group.label} className="space-y-1">
               {group.items.map((item) => (
                 <li key={item.to}>
                   <SideNavLink item={item} onNavigate={onNavigate} />
@@ -91,18 +83,8 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       aria-label="ניווט מהיר"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <ul className="grid grid-cols-5">
-        {/* "עוד" first: on the right, where the menu opens (RTL). */}
-        <li>
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
-          >
-            <Menu aria-hidden="true" className="size-6" />
-            <span>עוד</span>
-          </button>
-        </li>
+      {/* Right to left (2026-12-02): מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט. */}
+      <ul className="grid grid-cols-4">
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -122,6 +104,17 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             </li>
           );
         })}
+        <li>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-haspopup="dialog"
+            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
+          >
+            <Menu aria-hidden="true" className="size-6" />
+            <span>תפריט</span>
+          </button>
+        </li>
       </ul>
     </nav>
   );
@@ -132,6 +125,7 @@ export function AppShell() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const location = useLocation();
   const navigation = useNavigation();
+  const phone = useIsPhone();
 
   return (
     <div className="min-h-dvh lg:flex">
@@ -153,7 +147,7 @@ export function AppShell() {
           <div role="progressbar" aria-label="טוען עמוד" className="fixed inset-x-0 top-0 z-50 h-1 animate-pulse bg-teal-500" />
         ) : null}
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100 bg-white px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-8">
-          {/* Phones/tablets: the logo + name opens the full side menu (same as "עוד"). */}
+          {/* Phones/tablets: the logo + name opens the full side menu (same as "תפריט"). */}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -169,7 +163,8 @@ export function AppShell() {
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-3">
             <DemoBadge />
             <NotificationBell />
-            <HeaderUserMenu />
+            {/* Computers only (2026-12-02): on a phone the account items are at the end of the menu. */}
+            {phone ? null : <HeaderUserMenu />}
           </div>
         </header>
 

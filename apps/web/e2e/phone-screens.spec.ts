@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, loginViaApi } from './fixtures.ts';
+import { ADMIN, loginViaApi, phoneMenuButton } from './fixtures.ts';
 
 /**
  * A screenshot tour of every screen in phone view (pages, dialogs, menus), for
@@ -39,14 +39,11 @@ test('phone screens', async ({ page }, testInfo) => {
   await shot(page, 'chairs-advanced-filters');
 
   // Menus.
-  await page.getByRole('button', { name: 'עוד' }).click();
+  await phoneMenuButton(page).click();
   await shot(page, 'side-menu', false);
   const menu = page.getByRole('dialog', { name: 'תפריט' });
   await menu.locator('[dir="ltr"]').first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await shot(page, 'side-menu-bottom', false);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /תפריט החשבון/ }).click();
-  await shot(page, 'user-menu', false);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^התראות/ }).click();
   await shot(page, 'bell', false);
@@ -64,9 +61,9 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'סיימתי' }).click();
 
   // A chair.
-  await page.goto('/wheelchairs?q=WC-000001');
-  await page.getByRole('link', { name: /WC-000001/ }).first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000001');
+  await page.goto('/wheelchairs?q=WC-1');
+  await page.getByRole('link', { name: /WC-1/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   // On a phone the chair page has no edit / QR / history (computer only); the edit address still works.
   await shot(page, 'chair-page');
   await page.goto(`${page.url()}/edit`);
@@ -155,7 +152,7 @@ test('phone screens – Phase 4', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
   await shot4('request-dialog', false);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'עוד' }).click();
+  await phoneMenuButton(page).click();
   await shot4('side-menu', false);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^התראות/ }).click();

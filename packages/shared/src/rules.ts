@@ -47,15 +47,15 @@ export function ageInYears(acquisitionDate: IsoDate, now: Date = new Date()): nu
   return Math.max(0, years);
 }
 
-/** Formats a running number as an asset code, e.g. 124 -> "WC-000124". */
+/** Formats a running number as a chair code without leading zeros (2026-12-02), e.g. 124 -> "WC-124". */
 export function formatAssetCode(sequence: number): string {
   if (!Number.isInteger(sequence) || sequence < 1) {
     throw new Error(`Asset code sequence must be a positive integer, got ${sequence}`);
   }
-  return `WC-${String(sequence).padStart(6, '0')}`;
+  return `WC-${sequence}`;
 }
 
-export const ASSET_CODE_PATTERN = /^WC-\d{6}$/;
+export const ASSET_CODE_PATTERN = /^WC-[1-9]\d*$/;
 
 /** Statuses of chairs that are in working order ("תקינים"): available + assigned. */
 export const OPERATIONAL_STATUSES = ['available', 'assigned'] as const satisfies readonly WheelchairStatus[];
@@ -74,7 +74,7 @@ export function parseChairCodeQuery(query: string): number | null {
 
 /**
  * True when the chair's number (without leading zeros) contains the searched
- * digits: number 5 matches WC-000005, WC-000015, WC-000050, WC-000125...
+ * digits: number 5 matches WC-5, WC-15, WC-50, WC-125...
  */
 export function chairCodeContainsNumber(assetCode: string, searched: number): boolean {
   const digits = assetCode.replace(/\D/g, '').replace(/^0+/, '');

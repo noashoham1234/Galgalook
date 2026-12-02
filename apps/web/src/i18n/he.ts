@@ -52,7 +52,7 @@ export const sortOptions: ReadonlyArray<{ field: WheelchairSortField; dir: 'asc'
   { field: 'seatSize', dir: 'desc', label: 'מידה: מהגדולה לקטנה' },
 ];
 
-/** Words used in chair titles ("WC-000005 – פנוי – מחסן פיזיותרפיה"). */
+/** Words used in chair titles ("WC-5 – פנוי – מחסן פיזיותרפיה"). */
 export const chairTitleWords = {
   free: 'פנוי',
   inRepair: 'בתיקון',

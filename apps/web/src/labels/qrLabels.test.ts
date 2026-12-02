@@ -6,7 +6,7 @@ import type { PageItem } from './types.ts';
 
 const labels = (n: number): QrLabelData[] =>
   Array.from({ length: n }, (_, i) => ({
-    assetCode: `WC-${String(i + 1).padStart(6, '0')}`,
+    assetCode: `WC-${i + 1}`,
     // A realistic production link length.
     link: `https://galgalook.example.org/c/${String(i + 1).padStart(22, 'T')}`,
   }));
@@ -38,7 +38,7 @@ describe('QR label templates', () => {
     const pages = layoutQrLabels(labels(13), t);
     expect(pages.map((p) => qrs(p.items).length)).toEqual([12, 1]);
     for (const q of qrs(pages[0]!.items)) expect(q.size).toBeGreaterThanOrEqual(35);
-    const code = texts(pages[0]!.items).find((x) => x.text === 'WC-000001')!;
+    const code = texts(pages[0]!.items).find((x) => x.text === 'WC-1')!;
     expect(code.sizePt).toBeGreaterThanOrEqual(16);
   });
 

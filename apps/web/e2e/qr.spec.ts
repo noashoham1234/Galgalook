@@ -33,16 +33,15 @@ test('scanning a label with the camera opens the chair page (phone)', async ({ p
   test.skip(testInfo.project.name !== 'phone', 'camera scanning is for phones');
   await loginViaApi(page, PHYSIO);
   await page.goto('/scan');
-  // The fake camera shows the label of WC-000003.
+  // The fake camera shows the label of WC-3.
   await expect(chairHeading(page)).toContainText(E2E_QR_CHAIR, { timeout: 20_000 });
 });
 
-test('computer: no "סריקת QR" in the menu; the scan address offers only the chair-code search', async ({ page }, testInfo) => {
+test('computer: "סריקת ברקוד" in the menu opens the chair-code search (no camera)', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop layout');
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
-  await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'סריקת QR' })).toBeHidden();
-  await page.goto('/scan');
+  await page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'סריקת ברקוד' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'חיפוש כיסא לפי קוד' })).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   await page.getByLabel('קוד כיסא', { exact: true }).fill('WC-7');
@@ -63,17 +62,17 @@ test('phone: without camera permission a Hebrew explanation, and the chair code 
   await page.getByLabel('קוד כיסא').fill('5');
   await page.getByRole('button', { name: 'חיפוש הכיסא' }).click();
   await expect(page).toHaveURL(/\/wheelchairs\?q=5$/);
-  await expect(page.getByRole('link', { name: /WC-000005/ }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /WC-5/ }).filter({ visible: true }).first()).toBeVisible();
 });
 
 test('the chair page shows its QR code; a physiotherapist cannot replace it', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'the QR section is on the computer chair page only');
   await loginViaApi(page, PHYSIO);
-  await openChair(page, 'WC-000010');
-  const qr = page.getByRole('img', { name: 'קוד QR של הכיסא WC-000010' });
+  await openChair(page, 'WC-10');
+  const qr = page.getByRole('img', { name: 'ברקוד של הכיסא WC-10' });
   await expect(qr).toHaveAttribute('data-qr-value', /^http:\/\/localhost:\d+\/c\/[A-Za-z0-9_-]{22}$/);
   // Only the physio manager may replace it: the button is not shown at all.
-  await expect(page.getByRole('button', { name: /החלפת קוד QR/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /החלפת ברקוד/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
   // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
   await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
@@ -81,14 +80,14 @@ test('the chair page shows its QR code; a physiotherapist cannot replace it', as
 
 test('the physio manager replaces a QR code; the old label stops working', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'the QR section is on the computer chair page only');
-  const code = 'WC-000011';
+  const code = 'WC-11';
   await loginViaApi(page, ADMIN);
   await openChair(page, code);
-  const qr = page.getByRole('img', { name: `קוד QR של הכיסא ${code}` });
+  const qr = page.getByRole('img', { name: `ברקוד של הכיסא ${code}` });
   const oldLink = await qr.getAttribute('data-qr-value');
   expect(oldLink).toBeTruthy();
 
-  await page.getByRole('button', { name: 'החלפת קוד QR' }).click();
+  await page.getByRole('button', { name: 'החלפת ברקוד' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'החלפת הקוד' }).click();
   await expect(page.getByText('המדבקה הישנה כבר לא פועלת', { exact: false })).toBeVisible();
   await expect(qr).not.toHaveAttribute('data-qr-value', oldLink!);

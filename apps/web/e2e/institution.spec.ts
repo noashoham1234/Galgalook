@@ -82,7 +82,7 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
 });
 
-test('accessories catalog: the physio manager adds and deactivates; a physiotherapist only sees the list', async ({ page }, testInfo) => {
+test('accessories catalog: the physio manager adds and deactivates; a physiotherapist may add too; no institution settings for them', async ({ page }, testInfo) => {
   const name = `כרית בדיקה ${testInfo.project.name}`;
   await loginViaApi(page, ADMIN);
   await page.goto('/admin/accessories');
@@ -105,10 +105,10 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   await loginViaApi(physioPage, PHYSIO);
   await physioPage.goto('/admin/accessories');
   await expect(physioPage.getByText('כרית ויסקואלסטית')).toBeVisible();
-  // Not allowed → not shown at all.
-  await expect(physioPage.getByRole('button', { name: /הוספת ציוד/ })).toHaveCount(0);
-  await expect(physioPage.getByRole('button', { name: /פעולות עבור/ })).toHaveCount(0);
-  // Institution settings are for the physio manager only (and on a computer).
+  // A physiotherapist may edit the list too (2026-12-02).
+  await expect(physioPage.getByRole('button', { name: 'הוספת ציוד' })).toBeVisible();
+  await expect(physioPage.getByRole('button', { name: /פעולות עבור/ }).first()).toBeVisible();
+  // Institution settings are for the physio manager and management only (and on a computer).
   await expect(physioPage.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
   await physioPage.goto('/admin/institution');
   await expect(physioPage.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
@@ -196,10 +196,15 @@ test('name labels: a missing English name is completed before printing (editable
   await expect(page.getByTestId('print-page')).toBeVisible();
 });
 
-test('management: no institution settings in the menu and no name-label printing', async ({ page }) => {
+test('management: institution settings (computer) but no name-label printing and no accessory editing', async ({ page, isMobile }) => {
   await loginViaApi(page, BOARD);
   await page.goto('/patients');
   await expect(page.getByRole('checkbox', { name: /בחירת/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /הדפסת מדבקת שם/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
+  // Since 2026-12-02 management sees and edits "הגדרות מוסד" (a computer-only screen).
+  if (isMobile) await expect(page.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
+  else await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'הגדרות מוסד' })).toBeVisible();
+  await page.goto('/admin/accessories');
+  await expect(page.getByText('כרית ויסקואלסטית')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'הוספת ציוד' })).toHaveCount(0);
 });

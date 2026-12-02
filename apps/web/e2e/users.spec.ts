@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, forgetfulUser, homeHeading, loginViaApi, logoutAllUser, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, forgetfulUser, homeHeading, loginViaApi, logoutAllUser, phoneMenuButton, PHYSIO } from './fixtures.ts';
 
 /** Logs in through the login form in a fresh page. */
 async function loginWithForm(page: Page, fullName: string, password: string) {
@@ -109,17 +109,18 @@ test('manager cannot deactivate or change the role of themselves (shown with the
   await expect(edit.getByText('אי אפשר לשנות את התפקיד של עצמך.')).toBeVisible();
 });
 
-test('physiotherapist: no reports and no user management (menu hidden, page refused)', async ({ page, isMobile }) => {
+test('physiotherapist: no user management, no requests screen, no institution settings (menu hidden, page refused)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'computer-only screens (hidden on phones anyway)');
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
   await expect(homeHeading(page)).toBeVisible();
-  const more = page.getByRole('button', { name: 'עוד' });
-  if (await more.isVisible()) await more.click();
   const nav = page.getByRole('navigation', { name: 'ניווט ראשי' }).filter({ visible: true });
   await expect(nav.getByRole('link', { name: /כיסאות גלגלים/ })).toBeVisible();
-  await expect(nav.getByRole('link', { name: /דוחות/ })).toHaveCount(0);
-  await expect(nav.getByRole('link', { name: /ניהול משתמשים/ })).toHaveCount(0);
+  for (const name of [/דוחות/, /ניהול משתמשים/, /בקשות לכיסאות/, /הגדרות מוסד/]) await expect(nav.getByRole('link', { name })).toHaveCount(0);
+  for (const path of ['/requests', '/admin/institution']) {
+    await page.goto(path);
+    await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.'), path).toBeVisible();
+  }
 
   await page.goto('/admin/users');
   await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.')).toBeVisible();
@@ -152,8 +153,12 @@ test('"יציאה מכל המכשירים" from the top-bar menu ends the other 
 
   await loginViaApi(page, user);
   await page.goto('/');
-  await page.getByRole('button', { name: /תפריט החשבון/ }).click();
-  await page.getByRole('button', { name: 'יציאה מכל המכשירים' }).click();
+  await expect(homeHeading(page)).toBeVisible();
+  // Computers: the top-bar user menu; phones: the end of the menu (2026-12-02).
+  const top = page.getByRole('button', { name: /תפריט החשבון/ });
+  if (await top.isVisible()) await top.click();
+  else await phoneMenuButton(page).click();
+  await page.getByRole('button', { name: 'יציאה מכל המכשירים' }).filter({ visible: true }).first().click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'יציאה מכל המכשירים' }).click();
   await expect(page.getByText('יצאת מכל המכשירים.')).toBeVisible();
 

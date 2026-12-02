@@ -50,7 +50,7 @@ export const QR_LABEL_TEMPLATES: QrLabelTemplate[] = [
   {
     id: 'a4-12',
     name: 'A4 – 12 מדבקות בעמוד (3 × 4)',
-    description: 'מדבקות קטנות יותר (כ-6.3 × 6.9 ס"מ), עם קווי חיתוך. קוד ה-QR כ-4 ס"מ – נסרק בנוחות.',
+    description: 'מדבקות קטנות יותר (כ-6.3 × 6.9 ס"מ), עם קווי חיתוך. הברקוד כ-4 ס"מ – נסרק בנוחות.',
     pageWidthMm: 210,
     pageHeightMm: 297,
     columns: 3,

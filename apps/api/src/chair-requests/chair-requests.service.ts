@@ -174,8 +174,8 @@ export class ChairRequestsService {
   }
 
   /**
-   * "הוזמן" / "התקבל": physio manager only. "בוטלה": the requester (own request)
-   * or the physio manager. Allowed transitions only; the requester gets a bell
+   * "הוזמן" / "התקבל": requests.manage (physio manager, management). "בוטלה": the
+   * requester (own request, with requests.create) or requests.manage. Allowed transitions only; the requester gets a bell
    * notification when someone else changed it.
    */
   async changeStatus(auth: AuthContext, id: string, status: Exclude<ChairRequestStatus, 'open'>): Promise<ChairRequestView> {
@@ -184,7 +184,7 @@ export class ChairRequestsService {
       // A physiotherapist does not even see other people's requests.
       if (!request || (auth.role === 'physiotherapist' && request.requestedById !== auth.userId)) throw new NotFoundException(REQUEST_MESSAGES.notFound);
       const manager = can(auth.role, 'requests.manage');
-      const allowed = manager || (status === 'cancelled' && request.requestedById === auth.userId);
+      const allowed = manager || (status === 'cancelled' && request.requestedById === auth.userId && can(auth.role, 'requests.create'));
       if (!allowed) throw new ForbiddenException(FORBIDDEN_MESSAGE);
       await tx.$queryRaw`SELECT id FROM chair_requests WHERE id = ${request.id}::uuid FOR UPDATE`;
       const current = await tx.chairRequest.findUniqueOrThrow({ where: { id: request.id } });

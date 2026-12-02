@@ -188,7 +188,7 @@ test('management sees no assignment buttons and no permission hints', async ({ p
   await loginViaApi(page, BOARD);
   await page.goto(`/wheelchairs/${chair.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(chair.assetCode);
-  for (const name of [/שיוך למטופל\/ת/, /עריכה/, /הוצאה משימוש/, /החלפת קוד QR/]) {
+  for (const name of [/שיוך למטופל\/ת/, /עריכה/, /הוצאה משימוש/, /החלפת ברקוד/]) {
     await expect(page.getByRole('button', { name })).toHaveCount(0);
     await expect(page.getByRole('link', { name })).toHaveCount(0);
   }
@@ -209,7 +209,7 @@ test('phone: "סריקת כיסא" in the chair picker chooses the scanned chair
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await page.getByRole('button', { name: 'סריקת כיסא' }).click();
-  // The fake camera shows the label of WC-000003 (available in the demo data). Not saved: cancelled below.
+  // The fake camera shows the label of WC-3 (available in the demo data). Not saved: cancelled below.
   const outer = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
   await expect(outer.getByRole('radio', { name: new RegExp(`^${E2E_QR_CHAIR} ·`) })).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
   await expect(outer.getByRole('button', { name: 'המשך' })).toBeEnabled();
@@ -254,7 +254,7 @@ test('phone: the chair page shows only title, model and size, location and the a
   await expect(page.getByRole('heading', { name: 'מפרט' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'מיקום' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'שיוך למטופל/ת' })).toBeVisible();
-  for (const hidden of ['קוד QR', 'היסטוריית תנועות', 'היסטוריית שיוכים', 'פרטים נוספים']) {
+  for (const hidden of ['ברקוד', 'היסטוריית תנועות', 'היסטוריית שיוכים', 'פרטים נוספים']) {
     await expect(page.getByRole('heading', { name: hidden })).toHaveCount(0);
   }
   await expect(page.getByRole('link', { name: 'עריכה' })).toHaveCount(0);
@@ -294,5 +294,5 @@ test('place pages: a department card opens its assignment board and chairs per m
   await page.getByRole('link', { name: 'מחסן מבואה', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'מחסן מבואה' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /WC-\d{6} – (פנוי – )?מחסן מבואה/ }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /WC-\d+ – (פנוי – )?מחסן מבואה/ }).first()).toBeVisible();
 });

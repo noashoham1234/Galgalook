@@ -43,7 +43,7 @@ export function QrLabelsSection({
       <section className={cardClass}>
         <EmptyState
           title="לא נבחרו כיסאות או מטופלים להדפסה"
-          description='מדבקות QR: ברשימת הכיסאות מסמנים כיסאות ולוחצים "הדפסת מדבקות QR". מדבקות שם: ברשימת המטופלים מסמנים מטופלים ולוחצים "הדפסת מדבקות שם".'
+          description='ברקודים: ברשימת הכיסאות מסמנים כיסאות ולוחצים "הדפסת ברקודים". מדבקות שם: ברשימת המטופלים מסמנים מטופלים ולוחצים "הדפסת מדבקות שם".'
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Link to="/wheelchairs" className={buttonClass('primary')}>
@@ -77,7 +77,7 @@ export function QrLabelsSection({
       <div className="space-y-6">
         <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-labelledby="qr-labels-title">
           <h2 id="qr-labels-title" className="text-lg font-bold text-navy-950">
-            מדבקות QR לכיסאות
+            ברקודים לכיסאות
           </h2>
           <p className="text-navy-800">
             <strong className="ltr-nums">{found.length}</strong> {found.length === 1 ? 'מדבקה' : 'מדבקות'} ·{' '}

@@ -177,7 +177,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       let chairs = [...db.wheelchairs];
 
       // "5", "0005", "WC-5" -> every chair whose number contains 5 (5, 15, 50...),
-      // ignoring leading zeros; the exact match (WC-000005) is moved to the top below.
+      // ignoring leading zeros; the exact match (WC-5) is moved to the top below.
       const codeNumber = q ? parseChairCodeQuery(q) : null;
       const exactCode = codeNumber !== null ? formatAssetCode(codeNumber) : null;
       if (q && codeNumber !== null) {

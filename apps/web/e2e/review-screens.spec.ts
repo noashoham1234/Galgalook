@@ -80,11 +80,11 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await shot('patient-page-history', true);
 
   // Chair page (assigned + free), places.
-  await page.goto('/wheelchairs?q=WC-000001');
-  await page.getByRole('link', { name: /WC-000001/ }).first().click();
+  await page.goto('/wheelchairs?q=WC-1');
+  await page.getByRole('link', { name: /WC-1/ }).first().click();
   await shot('chair-page-assigned', true);
-  await page.goto('/wheelchairs?q=WC-000003');
-  await page.getByRole('link', { name: /WC-000003/ }).first().click();
+  await page.goto('/wheelchairs?q=WC-3');
+  await page.getByRole('link', { name: /WC-3/ }).first().click();
   await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
   await expect(open(page).getByRole('radio').first()).toBeVisible();
   await shot('assign-from-chair-pick-patient');
@@ -138,11 +138,11 @@ for (const [role, user] of [
       await check(name);
     }
     // A chair page (assigned and free) and a patient page.
-    await page.goto('/wheelchairs?q=WC-000001');
-    await page.getByRole('link', { name: /WC-000001/ }).first().click();
+    await page.goto('/wheelchairs?q=WC-1');
+    await page.getByRole('link', { name: /WC-1/ }).first().click();
     await check('chair-assigned');
-    await page.goto('/wheelchairs?q=WC-000003');
-    await page.getByRole('link', { name: /WC-000003/ }).first().click();
+    await page.goto('/wheelchairs?q=WC-3');
+    await page.getByRole('link', { name: /WC-3/ }).first().click();
     await check('chair-free');
     await page.goto('/patients');
     await page.getByRole('link', { name: 'הדגמה מטופל/ת 02', exact: true }).click();
@@ -197,9 +197,9 @@ test('repairs', async ({ page }, testInfo) => {
   const shot = (name: string, fullPage = false) => page.screenshot({ path: `${dir}/repairs-${project}-${name}.png`, fullPage });
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await loginViaApi(page, ADMIN);
-  // A free chair of this project (desktop WC-000003 area, phone further down the list).
+  // A free chair of this project (desktop WC-3 area, phone further down the list).
   await page.goto('/wheelchairs?status=available');
-  await page.getByRole('link', { name: /WC-\d{6} – פנוי/ }).filter({ visible: true }).nth(project === 'phone' ? 3 : 1).click();
+  await page.getByRole('link', { name: /WC-\d+ – פנוי/ }).filter({ visible: true }).nth(project === 'phone' ? 3 : 1).click();
   await page.getByRole('button', { name: 'העברה לתיקון' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('מה התקלה?').fill('גלגל אחורי מתנדנד');

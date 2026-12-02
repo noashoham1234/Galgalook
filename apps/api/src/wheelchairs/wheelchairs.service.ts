@@ -194,7 +194,7 @@ export class WheelchairsService {
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(1, query.page ?? 1), lastPage);
 
-    // The exact code match (WC-000005 for "5") is always first; the rest follow the sort.
+    // The exact code match (WC-5 for "5") is always first; the rest follow the sort.
     const exact = exactNumber
       ? await this.prisma.wheelchair.findFirst({ where: { AND: [where, { assetNumber: exactNumber }] }, include: chairInclude })
       : null;
@@ -282,7 +282,7 @@ export class WheelchairsService {
   }
 
   /**
-   * "החלפת קוד QR": a new random token; the old label stops working at once.
+   * "החלפת ברקוד": a new random token; the old label stops working at once.
    * The tokens themselves are not written to the audit log.
    */
   async rotateQrToken(actorId: string, id: string): Promise<QrRotateResult> {

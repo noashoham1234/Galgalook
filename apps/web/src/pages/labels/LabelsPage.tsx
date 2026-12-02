@@ -35,7 +35,7 @@ export function LabelsPage() {
 
   return (
     <>
-      <PageHeader title="הדפסת מדבקות" description="מדבקות QR לכיסאות, מוכנות להדפסה." />
+      <PageHeader title="הדפסת מדבקות" description="ברקודים לכיסאות, מוכנות להדפסה." />
       <QrLabelsSection
         ids={ids}
         templateId={templateId}

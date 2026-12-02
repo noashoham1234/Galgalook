@@ -1,4 +1,4 @@
-import type { ChairRequestStatus } from '@galgalook/shared';
+import { PERMISSIONS, type ChairRequestStatus } from '@galgalook/shared';
 import type { Prisma } from '../generated/prisma/client.ts';
 
 /**
@@ -42,7 +42,8 @@ export async function notifyMatchingChair(tx: Tx, wheelchairId: string) {
     orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
   });
   if (requests.length === 0) return;
-  const managers = await tx.user.findMany({ where: { active: true, role: 'physio_manager' }, select: { id: true } });
+  // Everyone who handles requests (physio manager, and management since 2026-12-02).
+  const managers = await tx.user.findMany({ where: { active: true, role: { in: [...PERMISSIONS['requests.manage']] } }, select: { id: true } });
   // ONE notification per person per chair: about the first request in the order above
   // (most urgent first, then the oldest) – the requester's own, or for a manager the first of all.
   const data: Prisma.NotificationCreateManyInput[] = [];

@@ -211,19 +211,21 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   const other = await browser.newContext(testInfo.project.use);
   const physioPage = await other.newPage();
   await loginViaApi(physioPage, PHYSIO);
-  await physioPage.goto('/requests');
-  await expect(physioPage.getByRole('heading', { level: 1, name: 'בקשות לכיסאות' })).toBeVisible();
+  await physioPage.goto('/locations');
   const bell = await openBell(physioPage);
-  await expect(bell.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן" על ידי מנהלת בדיקות` })).toBeVisible();
+  const notice = bell.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן" על ידי מנהלת בדיקות` });
+  await expect(notice).toBeVisible();
+  // A physiotherapist has no requests screen (2026-12-02): the notice leads to the patient.
+  await notice.getByRole('button', { name: 'לדף המטופל/ת' }).click();
+  await expect(physioPage).toHaveURL(new RegExp(`/patients/${patient.id}$`));
   await other.close();
 });
 
-test('management sees the waiting list read-only (no new request, no actions)', async ({ page }) => {
+test('management handles requests (2026-12-02) but creates none', async ({ page }) => {
   await loginViaApi(page, BOARD);
   await page.goto('/requests');
   await expect(page.getByRole('heading', { level: 1, name: 'בקשות לכיסאות' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'בקשה חדשה' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^פעולות לבקשה של/ })).toHaveCount(0);
   // Everyone has the bell now.
   await expect(page.getByRole('button', { name: /^התראות/ })).toBeVisible();
 });

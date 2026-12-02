@@ -176,19 +176,16 @@ export function DashboardPage() {
 
           <StorageCounts data={data.byStorage} />
 
-          <section aria-label="הזמנות ובקשות" className="grid gap-3 sm:grid-cols-2">
+          <section aria-label="בקשות לכיסאות" className="grid gap-3 sm:grid-cols-2">
             {/* The waiting list (4d): active requests the viewer may see; a physiotherapist – their own. */}
             <StatCard
               label={canManageRequests || !canCreateRequests ? 'בקשות פתוחות לכיסאות' : 'הבקשות הפתוחות שלך'}
               hint={data.urgentRequests > 0 ? (data.urgentRequests === 1 ? 'מתוכן אחת דחופה' : `מתוכן ${data.urgentRequests} דחופות`) : 'אין בקשות דחופות'}
               value={data.openRequests}
               accent={data.urgentRequests > 0 ? 'border-s-red-500' : 'border-s-sky-400'}
-              to="/requests"
+              // The requests screen is for the physio manager and management only (2026-12-02).
+              to={canManageRequests ? '/requests' : undefined}
             />
-            <div className={`${cardClass} border-dashed px-4 py-4`}>
-              <p className="text-sm font-medium text-navy-600">הזמנות פתוחות</p>
-              <p className="mt-1 text-navy-500">יוצג החל משלב 5 (הזמנות וקליטה)</p>
-            </div>
           </section>
         </div>
       )}

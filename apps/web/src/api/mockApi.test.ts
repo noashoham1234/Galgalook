@@ -57,13 +57,13 @@ describe('mock API – wheelchair list', () => {
     const api = makeApi();
     for (const q of ['5', '0005', 'WC-5', 'wc-000005', 'WC5']) {
       const { items } = await api.listWheelchairs({ q, pageSize: 1000 });
-      expect(items.map((i) => i.assetCode)).toEqual(['WC-000005', 'WC-000015', 'WC-000025', 'WC-000035']);
+      expect(items.map((i) => i.assetCode)).toEqual(['WC-5', 'WC-15', 'WC-25', 'WC-35']);
     }
   });
 
   it('keeps the exact match first even when sorting the other way', async () => {
     const items = await all({ q: '7', sortBy: 'assetCode', sortDir: 'desc' });
-    expect(items.map((i) => i.assetCode)).toEqual(['WC-000007', 'WC-000037', 'WC-000027', 'WC-000017']);
+    expect(items.map((i) => i.assetCode)).toEqual(['WC-7', 'WC-37', 'WC-27', 'WC-17']);
   });
 
   it('sorts by seat size (width, then depth) in both directions', async () => {
@@ -189,7 +189,7 @@ describe('mock API – create and update', () => {
   it('creates an available chair in the chosen storage room, with a receiving event', async () => {
     const api = makeApi();
     const created = await api.createWheelchair(values);
-    expect(created.assetCode).toBe('WC-000043');
+    expect(created.assetCode).toBe('WC-43');
     const detail = await api.getWheelchair(created.id);
     expect(detail.status).toBe('available');
     expect(detail.location?.name).toBe('מחסן פיזיותרפיה');

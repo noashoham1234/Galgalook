@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { BOARD, homeHeading, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
 
 test('physiotherapist adds a patient (no ID field); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
@@ -45,7 +45,7 @@ test('moving a patient to another department moves their chair; the chair shows 
   const row = page.getByRole('listitem').filter({ hasText: `הדגמה ${firstName}` });
   const chairLink = row.getByRole('link', { name: /^כיסא / });
   await expect(chairLink).toHaveText(/^.+ · \d+X\d+$/);
-  const chairCode = /\((WC-\d{6})\)/.exec((await chairLink.getAttribute('aria-label'))!)![1]!;
+  const chairCode = /\((WC-\d+)\)/.exec((await chairLink.getAttribute('aria-label'))!)![1]!;
 
   await row.getByRole('button', { name: /עריכת/ }).click();
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
@@ -79,7 +79,7 @@ test('the chair list finds a chair by the patient name', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
   await page.getByLabel('חיפוש', { exact: true }).fill('מטופל/ת 01');
-  await expect(page.getByRole('link', { name: /WC-\d{6} – הדגמה מטופל\/ת 01/ }).filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /WC-\d+ – הדגמה מטופל\/ת 01/ }).filter({ visible: true })).toHaveCount(1);
 });
 
 test('places as cards: floor, patients, chairs per model; adding a storage room with a floor', async ({ page }, testInfo) => {
@@ -136,10 +136,10 @@ test('phone: no dashboard – the first screen is the chair list, also when its 
   test.skip(testInfo.project.name !== 'phone', 'phone layout');
   await loginViaApi(page, BOARD);
   await page.goto('/');
-  await expect(page).toHaveURL(/\/wheelchairs$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await expect(page).toHaveURL(/\/locations$/);
+  await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'עוד' }).click();
+  await phoneMenuButton(page).click();
   await expect(page.getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
 });
 

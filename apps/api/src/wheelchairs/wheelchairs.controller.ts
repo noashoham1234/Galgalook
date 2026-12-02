@@ -70,7 +70,7 @@ export class WheelchairsController {
     return this.chairs.update(auth.userId, id, body);
   }
 
-  /** "החלפת קוד QR" (physio manager): the old label stops working. */
+  /** "החלפת ברקוד" (physio manager): the old label stops working. */
   @RequirePermission('qr.rotate')
   @Post(':id/rotate-qr')
   @HttpCode(200)

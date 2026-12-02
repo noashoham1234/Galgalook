@@ -5,7 +5,7 @@ import { z } from 'zod';
  *
  * A label encodes a link `https://<site>/c/<token>`. The token is random and
  * unguessable, separate from the chair's UUID and chair code, and carries no
- * patient data. A physio manager can replace it ("החלפת קוד QR"), which makes
+ * patient data. A physio manager can replace it ("החלפת ברקוד"), which makes
  * the old label stop working.
  */
 

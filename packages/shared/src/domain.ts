@@ -112,7 +112,7 @@ export interface Patient {
 export interface Wheelchair {
   /** Immutable internal UUID. */
   id: string;
-  /** Human-readable unique code printed on the label, e.g. "WC-000124". */
+  /** Human-readable unique code printed on the label, e.g. "WC-124". */
   assetCode: string;
   modelId: string;
   seatSizeId: string;

@@ -56,19 +56,19 @@ describe('GET /wheelchairs (list) – the same behavior as the demo screens', ()
     const first = await board.get('/wheelchairs');
     expect(first.status).toBe(200);
     expect(first.body).toMatchObject({ total: 42, page: 1, pageSize: 12 });
-    expect(first.body.items[0].assetCode).toBe('WC-000001');
+    expect(first.body.items[0].assetCode).toBe('WC-1');
     expect((await board.get('/wheelchairs?page=4')).body.items).toHaveLength(6);
   });
 
   it('number search: every chair whose number contains the digits, exact match first, also when sorting the other way', async () => {
     for (const q of ['5', '0005', 'WC-5', 'wc5']) {
-      expect((await all(`&q=${q}`)).map((i) => i.assetCode)).toEqual(['WC-000005', 'WC-000015', 'WC-000025', 'WC-000035']);
+      expect((await all(`&q=${q}`)).map((i) => i.assetCode)).toEqual(['WC-5', 'WC-15', 'WC-25', 'WC-35']);
     }
-    expect((await all('&q=7&dir=desc')).map((i) => i.assetCode)).toEqual(['WC-000007', 'WC-000037', 'WC-000027', 'WC-000017']);
+    expect((await all('&q=7&dir=desc')).map((i) => i.assetCode)).toEqual(['WC-7', 'WC-37', 'WC-27', 'WC-17']);
     // The exact match is first on page 1 and not repeated on page 2.
     const p1 = await physio.get('/wheelchairs?q=1&pageSize=5&dir=desc');
     const p2 = await physio.get('/wheelchairs?q=1&pageSize=5&dir=desc&page=2');
-    expect(p1.body.items[0].assetCode).toBe('WC-000001');
+    expect(p1.body.items[0].assetCode).toBe('WC-1');
     const codes = [...p1.body.items, ...p2.body.items].map((i: WheelchairListItem) => i.assetCode);
     expect(new Set(codes).size).toBe(codes.length);
   });
@@ -114,7 +114,7 @@ describe('GET /wheelchairs/:id, /catalogs, /dashboard', () => {
     const chair = await prisma.wheelchair.findUniqueOrThrow({ where: { assetNumber: 5 } });
     const res = await board.get(`/wheelchairs/${chair.id}`);
     expect(res.status).toBe(200);
-    expect(res.body.wheelchair.assetCode).toBe('WC-000005');
+    expect(res.body.wheelchair.assetCode).toBe('WC-5');
     expect(res.body.status).toBe('in_repair');
     expect(res.body.currentAssignment).not.toBeNull();
     expect(res.body.location.type).toBe('department');
@@ -150,7 +150,7 @@ describe('add / edit (physiotherapist and manager; management is view-only)', ()
   it('adds a chair in the chosen storage room, with the next code, a history entry and an audit entry', async () => {
     const res = await physio.post('/wheelchairs', await newChairBody());
     expect(res.status).toBe(201);
-    expect(res.body.assetCode).toBe('WC-000043');
+    expect(res.body.assetCode).toBe('WC-43');
     const detail = (await physio.get(`/wheelchairs/${res.body.id}`)).body;
     expect(detail.status).toBe('available');
     expect(detail.location.name).toBe('מחסן מבואה');
@@ -268,7 +268,7 @@ describe('QR labels (Phase 3a)', () => {
     expect((await physio.get(`/wheelchairs/${chair.id}`)).body.qrToken).toBe(rotated.body.qrToken);
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'wheelchair.qr_rotated', entityId: chair.id } });
-    expect(audit.after).toEqual({ assetCode: 'WC-000001' });
+    expect(audit.after).toEqual({ assetCode: 'WC-1' });
     expect(JSON.stringify(audit)).not.toContain(rotated.body.qrToken);
     expect(JSON.stringify(audit)).not.toContain(chair.qrToken);
 
@@ -288,7 +288,7 @@ describe('QR label data (Phase 3b)', () => {
     const ids = [...chairs.map((c) => c.id), '00000000-0000-0000-0000-000000000000', 'not-an-id', chairs[0]!.id];
     const res = await physio.post('/wheelchairs/qr-labels', { ids });
     expect(res.status).toBe(200);
-    expect(res.body.map((r: { assetCode: string }) => r.assetCode)).toEqual(['WC-000002', 'WC-000007', 'WC-000030']);
+    expect(res.body.map((r: { assetCode: string }) => r.assetCode)).toEqual(['WC-2', 'WC-7', 'WC-30']);
     for (const row of res.body as Array<{ id: string; qrToken: string }>) {
       expect(row.qrToken).toBe(chairs.find((c) => c.id === row.id)!.qrToken);
     }

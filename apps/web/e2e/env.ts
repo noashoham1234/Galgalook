@@ -9,9 +9,9 @@ export const E2E_API_PORT = 3101;
 /** Password of the test users in the TEST database only (not a real secret). */
 export const E2E_PASSWORD = 'e2e-password-123';
 
-/** QR token given to chair WC-000003 in the TEST database, shown by the fake camera. */
+/** QR token given to chair WC-3 in the TEST database, shown by the fake camera. */
 export const E2E_QR_TOKEN = 'e2eScanTestToken000003';
-export const E2E_QR_CHAIR = 'WC-000003';
+export const E2E_QR_CHAIR = 'WC-3';
 
 export const ROOT_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 

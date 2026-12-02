@@ -22,6 +22,8 @@ import { formatDateTime } from '../lib/format.ts';
 export function NotificationBell() {
   const canManageUsers = useCan('users.manage');
   const canAssign = useCan('assignments.manage');
+  // The requests screen is for the physio manager and management; others go to the patient (2026-12-02).
+  const canManageRequests = useCan('requests.manage');
   /** "שיוך ל…" from a matching-chair notification: the confirmation opens right here; nothing is saved before it. */
   const [assigning, setAssigning] = useState<ReactNode>(null);
   const notifications = useNotifications(true);
@@ -182,10 +184,20 @@ export function NotificationBell() {
                       </button>
                     </div>
                   ) : null}
-                  {n.kind === 'chair_request_status' ? (
+                  {n.kind === 'chair_request_status' && canManageRequests ? (
                     <button type="button" className={buttonClass('secondary', 'w-full sm:w-auto')} onClick={() => openTarget(n, '/requests')}>
                       <ClipboardList aria-hidden="true" className="size-5" />
                       לבקשות
+                    </button>
+                  ) : null}
+                  {n.kind === 'chair_request_status' && !canManageRequests && n.request ? (
+                    <button
+                      type="button"
+                      className={buttonClass('secondary', 'w-full sm:w-auto')}
+                      onClick={() => openTarget(n, `/patients/${n.request!.patientId}`)}
+                    >
+                      <ClipboardList aria-hidden="true" className="size-5" />
+                      לדף המטופל/ת
                     </button>
                   ) : null}
                   {n.kind === 'password_reset_request' && n.subject && canManageUsers ? (

@@ -6,14 +6,14 @@ import { chairTitleWords } from '../i18n/he.ts';
  *
  * | State                 | Title                                   |
  * |-----------------------|-----------------------------------------|
- * | assigned + ready      | WC-000005 – patient name – department   |
- * | assigned + in repair  | WC-000005 – patient name – department   |
- * | unassigned + ready    | WC-000005 – פנוי – storage room         |
- * | unassigned + repair   | WC-000005 – storage room                |
+ * | assigned + ready      | WC-5 – patient name – department   |
+ * | assigned + in repair  | WC-5 – patient name – department   |
+ * | unassigned + ready    | WC-5 – פנוי – storage room         |
+ * | unassigned + repair   | WC-5 – storage room                |
  *
  * "בתיקון" is never in the title (decided 2026-12-01): the status tag next to it says it,
  * and the chair page shows the "הכיסא בתיקון" box.
- * | retired               | WC-000005 – הוצא משימוש                 |
+ * | retired               | WC-5 – הוצא משימוש                 |
  *
  * Returned as parts so the code can be shown left-to-right inside RTL text.
  */

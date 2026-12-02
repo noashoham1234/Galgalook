@@ -121,7 +121,7 @@ function SelectionBar({ selection }: { selection: Selection }) {
       </button>
       <button type="button" className={buttonClass('primary')} onClick={printLabels}>
         <QrCode aria-hidden="true" className="size-5" />
-        הדפסת מדבקות QR
+        הדפסת ברקודים
       </button>
     </div>
   );
@@ -131,7 +131,7 @@ function SelectionBar({ selection }: { selection: Selection }) {
 
 /**
  * One list layout for desktop and phone: a large title
- * ("WC-000005 – patient – department") and one line of details below it.
+ * ("WC-5 – patient – department") and one line of details below it.
  * Optional details (manufacturer, age, armrests, accessories, serial number)
  * appear only on the chair page.
  */

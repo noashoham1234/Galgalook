@@ -6,7 +6,7 @@ import { writeQrCameraVideo } from './fakeCamera.ts';
 
 /** Before the browser tests: migrate the TEST database and create the test users. */
 export default function globalSetup(): void {
-  // The fake camera shows the label of WC-000003 (on the test address).
+  // The fake camera shows the label of WC-3 (on the test address).
   writeQrCameraVideo(FAKE_CAMERA_FILE, chairQrLink(`http://localhost:${WEB_PORT}`, E2E_QR_TOKEN));
   const env = { ...process.env, DATABASE_URL: testDatabaseUrl(), E2E_PASSWORD, E2E_QR_TOKEN };
   const apiDir = `${ROOT_DIR}/apps/api`;

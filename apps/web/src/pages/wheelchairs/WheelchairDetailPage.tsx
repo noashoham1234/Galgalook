@@ -342,7 +342,7 @@ export function WheelchairDetailPage() {
             </div>
           </Section>
 
-          <Section title="קוד QR" icon={<QrCode aria-hidden="true" className="size-5 text-teal-700" />}>
+          <Section title="ברקוד" icon={<QrCode aria-hidden="true" className="size-5 text-teal-700" />}>
             <ChairQrSection chairId={w.id} assetCode={w.assetCode} qrToken={data.qrToken} />
           </Section>
 

@@ -21,11 +21,12 @@ test('top bar: only the logo, icons that do not overlap, nothing cut', async ({ 
   const logo = header.getByRole('button', { name: /פתיחת התפריט/ });
   const badge = header.getByTitle(/הנתונים במסך זה בדויים/);
   const bell = header.getByRole('button', { name: /^התראות/ });
-  const user = header.getByRole('button', { name: /תפריט החשבון/ });
-  for (const l of [logo, badge, bell, user]) await expect(l).toBeVisible();
+  // No user button on a phone (2026-12-02): the account items are at the end of the menu.
+  await expect(header.getByRole('button', { name: /תפריט החשבון/ })).toHaveCount(0);
+  for (const l of [logo, badge, bell]) await expect(l).toBeVisible();
   // The app name is not shown in the phone top bar (only for screen readers).
   await expect(header.locator('span.text-lg', { hasText: 'גלגלוק' })).toBeHidden();
-  const boxes = await Promise.all([logo, badge, bell, user].map(box));
+  const boxes = await Promise.all([logo, badge, bell].map(box));
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i]!, boxes[j]!), `${i} overlaps ${j}`).toBe(false);
   }
@@ -33,36 +34,39 @@ test('top bar: only the logo, icons that do not overlap, nothing cut', async ({ 
   for (const b of boxes) expect(b.x >= 0 && b.x + b.width <= width).toBe(true);
 });
 
-test('"עוד" is the first button (right); the menu opens from the right, navy to the bottom, readable, scrolls inside', async ({ page }) => {
+test('bottom bar right to left: מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט; the menu opens from the right, navy to the bottom, readable, scrolls inside', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs');
   const bar = page.getByRole('navigation', { name: 'ניווט מהיר' });
-  await expect(bar.getByRole('listitem').first()).toHaveText('עוד');
+  await expect(bar.getByRole('listitem')).toHaveText(['מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים', 'תפריט']);
   const width = await viewportWidth(page);
-  const more = await box(bar.getByRole('button', { name: 'עוד' }));
-  expect(more.x + more.width).toBeGreaterThan(width - 10);
+  const first = await box(bar.getByRole('listitem').first());
+  expect(first.x + first.width).toBeGreaterThan(width - 10);
+  const more = await box(bar.getByRole('button', { name: 'תפריט' }));
+  expect(more.x).toBeLessThan(10);
 
-  await bar.getByRole('button', { name: 'עוד' }).click();
+  await bar.getByRole('button', { name: 'תפריט' }).click();
   const menu = page.getByRole('dialog', { name: 'תפריט' });
   const panel = await box(menu);
   expect(panel.x + panel.width).toBeGreaterThan(width - 2); // attached to the right edge
   expect(await menu.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(27, 51, 84)');
   // The account part at the bottom: readable (white text on navy), reachable by scrolling inside.
   const account = menu.getByRole('region', { name: 'החשבון שלי' });
+  await expect(account.getByRole('button', { name: 'יציאה מכל המכשירים' })).toBeAttached();
   await account.getByRole('button', { name: 'יציאה', exact: true }).scrollIntoViewIfNeeded();
   await expect(account.getByRole('button', { name: 'יציאה', exact: true })).toBeInViewport();
   expect(await account.getByText(ADMIN.fullName).evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
   // Computer-only screens are not in the phone menu.
-  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'הזמנות וקליטה', 'דוחות', 'הדפסת מדבקות']) {
+  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'הזמנות וקליטה', 'דוחות', 'ספירת מלאי', 'הדפסת מדבקות']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
 });
 
-test('computer-only screens opened on a phone go to the chair list with a short note', async ({ page }) => {
+test('computer-only screens opened on a phone go to "מחלקות" with a short note', async ({ page }) => {
   await loginViaApi(page, ADMIN);
-  for (const path of ['/admin/users', '/admin/institution', '/orders', '/reports', '/labels?chairs=x']) {
+  for (const path of ['/admin/users', '/admin/institution', '/labels?chairs=x']) {
     await page.goto(path);
-    await expect(page, path).toHaveURL(/\/wheelchairs$/);
+    await expect(page, path).toHaveURL(/\/locations$/);
     await expect(page.getByText('המסך הזה זמין רק במחשב')).toBeVisible();
   }
 });
@@ -70,11 +74,11 @@ test('computer-only screens opened on a phone go to the chair list with a short 
 test('no printing on a phone: no selection in the lists, no print button on the chair page', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs');
-  await expect(page.getByRole('link', { name: /WC-000001/ }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /WC-1/ }).first()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /בחירת WC-/ })).toHaveCount(0);
   await expect(page.getByText('בחר הכול בעמוד')).toHaveCount(0);
-  await page.getByRole('link', { name: /WC-000001/ }).first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000001');
+  await page.getByRole('link', { name: /WC-1/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
   await page.goto('/patients');
   await expect(page.getByRole('button', { name: /^עריכת / }).first()).toBeVisible();

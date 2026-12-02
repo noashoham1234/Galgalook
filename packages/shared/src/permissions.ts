@@ -22,12 +22,12 @@ export const PERMISSIONS = {
   /** Departments, storage rooms and other catalogs. */
   'catalogs.edit': ['physiotherapist', 'physio_manager'],
   'requests.create': ['physiotherapist', 'physio_manager'],
-  /** "הגדרות מוסד": institution name, logo, name-label background and colors. */
-  'settings.edit': ['physio_manager'],
-  /** The accessories catalog ("ציוד נלווה"): add, rename, deactivate. */
-  'accessories.manage': ['physio_manager'],
-  /** See all chair requests and mark them ordered / supplied / cancelled. */
-  'requests.manage': ['physio_manager'],
+  /** "הגדרות מוסד": institution name, logo, name-label background and colors (see + edit; the screen is hidden from physiotherapists – 2026-12-02). */
+  'settings.edit': ['physio_manager', 'management'],
+  /** The accessories catalog ("ציוד נלווה"): add, rename, deactivate (2026-12-02: physiotherapists too). */
+  'accessories.manage': ['physiotherapist', 'physio_manager'],
+  /** The "בקשות לכיסאות" screen: see all chair requests and mark them ordered / received / cancelled (2026-12-02: management too). */
+  'requests.manage': ['physio_manager', 'management'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

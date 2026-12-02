@@ -70,7 +70,7 @@ export function useQrLabelChairs(ids: string[]) {
   });
 }
 
-/** "החלפת קוד QR" (physio manager only; the server checks it too). */
+/** "החלפת ברקוד" (physio manager only; the server checks it too). */
 export function useRotateWheelchairQr(id: string) {
   const client = useQueryClient();
   return useMutation({

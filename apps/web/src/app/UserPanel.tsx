@@ -18,10 +18,42 @@ function useSignOut() {
   };
 }
 
-/** Name, role and account actions, at the bottom of the side menu. */
+/** "יציאה מכל המכשירים": a confirmation, then every session of the user ends. */
+function useSignOutEverywhere() {
+  const [confirming, setConfirming] = useState(false);
+  const navigate = useNavigate();
+  const toast = useToast();
+  const signOutEverywhere = async () => {
+    setConfirming(false);
+    try {
+      await logoutAll();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      toast.show(error instanceof ApiError ? error.message : 'היציאה נכשלה. נסו שוב.', 'error');
+    }
+  };
+  const dialog = (
+    <ConfirmDialog
+      open={confirming}
+      title="לצאת מכל המכשירים?"
+      message="החיבור שלך יינתק בכל המחשבים והטלפונים, כולל כאן. בכל מכשיר תצטרכו להתחבר שוב עם הסיסמה."
+      confirmLabel="יציאה מכל המכשירים"
+      cancelLabel="ביטול"
+      onCancel={() => setConfirming(false)}
+      onConfirm={() => void signOutEverywhere()}
+    />
+  );
+  return { ask: () => setConfirming(true), dialog };
+}
+
+/**
+ * Name, role and account actions at the end of the side menu (2026-12-02: on a
+ * phone the only place for them; a computer also has HeaderUserMenu).
+ */
 export function UserPanel({ onNavigate }: { onNavigate?: () => void }) {
   const auth = useAuth();
   const signOut = useSignOut();
+  const everywhere = useSignOutEverywhere();
   if (auth.status !== 'authenticated') return null;
   const { user } = auth;
 
@@ -40,17 +72,22 @@ export function UserPanel({ onNavigate }: { onNavigate?: () => void }) {
         <KeyRound aria-hidden="true" className="size-5" />
         החלפת סיסמה
       </Link>
+      <button type="button" onClick={everywhere.ask} className={itemClass}>
+        <MonitorOff aria-hidden="true" className="size-5" />
+        יציאה מכל המכשירים
+      </button>
       <button type="button" onClick={() => void signOut(onNavigate)} className={itemClass}>
         <LogOut aria-hidden="true" className="size-5" />
         יציאה
       </button>
+      {everywhere.dialog}
     </section>
   );
 }
 
 /**
- * Name + role in the top bar (left corner). A click opens a small menu with
- * "החלפת סיסמה" and "יציאה". Closes with Escape, a click outside, or after a choice.
+ * Name + role in the top bar (left corner; computers only since 2026-12-02). A click
+ * opens a small menu: "החלפת סיסמה", "יציאה מכל המכשירים", "יציאה". Closes with Escape, a click outside, or after a choice.
  */
 export function HeaderUserMenu() {
   const auth = useAuth();
@@ -60,19 +97,7 @@ export function HeaderUserMenu() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const firstItemRef = useRef<HTMLAnchorElement>(null);
   const menuId = useId();
-  const [confirmAll, setConfirmAll] = useState(false);
-  const navigate = useNavigate();
-  const toast = useToast();
-
-  const signOutEverywhere = async () => {
-    setConfirmAll(false);
-    try {
-      await logoutAll();
-      navigate('/login', { replace: true });
-    } catch (error) {
-      toast.show(error instanceof ApiError ? error.message : 'היציאה נכשלה. נסו שוב.', 'error');
-    }
-  };
+  const everywhere = useSignOutEverywhere();
 
   useEffect(() => {
     if (!open) return;
@@ -131,32 +156,24 @@ export function HeaderUserMenu() {
             <KeyRound aria-hidden="true" className="size-5 text-navy-500" />
             החלפת סיסמה
           </Link>
-          <button type="button" onClick={() => void signOut(close)} className={itemClass}>
-            <LogOut aria-hidden="true" className="size-5 text-navy-500" />
-            יציאה
-          </button>
           <button
             type="button"
             onClick={() => {
               close();
-              setConfirmAll(true);
+              everywhere.ask();
             }}
             className={itemClass}
           >
             <MonitorOff aria-hidden="true" className="size-5 text-navy-500" />
             יציאה מכל המכשירים
           </button>
+          <button type="button" onClick={() => void signOut(close)} className={itemClass}>
+            <LogOut aria-hidden="true" className="size-5 text-navy-500" />
+            יציאה
+          </button>
         </div>
       ) : null}
-      <ConfirmDialog
-        open={confirmAll}
-        title="לצאת מכל המכשירים?"
-        message="החיבור שלך יינתק בכל המחשבים והטלפונים, כולל כאן. בכל מכשיר תצטרכו להתחבר שוב עם הסיסמה."
-        confirmLabel="יציאה מכל המכשירים"
-        cancelLabel="ביטול"
-        onCancel={() => setConfirmAll(false)}
-        onConfirm={() => void signOutEverywhere()}
-      />
+      {everywhere.dialog}
     </div>
   );
 }

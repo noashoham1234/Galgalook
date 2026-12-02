@@ -81,9 +81,11 @@ describe('ageInYears', () => {
 });
 
 describe('formatAssetCode', () => {
-  it('pads to six digits with the WC- prefix', () => {
-    expect(formatAssetCode(124)).toBe('WC-000124');
+  it('the WC- prefix and the number without leading zeros', () => {
+    expect(formatAssetCode(124)).toBe('WC-124');
+    expect(formatAssetCode(1)).toBe('WC-1');
     expect(ASSET_CODE_PATTERN.test(formatAssetCode(1))).toBe(true);
+    expect(ASSET_CODE_PATTERN.test('WC-000001')).toBe(false);
   });
 
   it('rejects non-positive numbers', () => {
@@ -109,12 +111,12 @@ describe('parseChairCodeQuery', () => {
 
 describe('chairCodeContainsNumber', () => {
   it('matches chair numbers that contain the digits, ignoring leading zeros', () => {
-    for (const code of ['WC-000005', 'WC-000015', 'WC-000050', 'WC-000125']) {
+    for (const code of ['WC-5', 'WC-15', 'WC-50', 'WC-125']) {
       expect(chairCodeContainsNumber(code, 5)).toBe(true);
     }
-    expect(chairCodeContainsNumber('WC-000012', 5)).toBe(false);
-    expect(chairCodeContainsNumber('WC-000007', 10)).toBe(false);
-    expect(chairCodeContainsNumber('WC-000100', 10)).toBe(true);
+    expect(chairCodeContainsNumber('WC-12', 5)).toBe(false);
+    expect(chairCodeContainsNumber('WC-7', 10)).toBe(false);
+    expect(chairCodeContainsNumber('WC-100', 10)).toBe(true);
   });
 });
 

@@ -90,7 +90,8 @@ test('login fields: right-aligned text, eye on the left inside the password fiel
   expect(paddingLeft).toBeGreaterThanOrEqual(eye.width);
 });
 
-test('logout from the top-bar user menu', async ({ page }) => {
+test('logout from the top-bar user menu (computers; a phone has it at the end of the menu)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the top-bar user button is on computers only (2026-12-02)');
   await page.goto('/login');
   await page.getByLabel('שם מלא').fill(ADMIN.fullName);
   await page.getByLabel('סיסמה', { exact: true }).fill(ADMIN.password);

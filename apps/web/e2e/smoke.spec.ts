@@ -24,14 +24,14 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   // Inventory list
   await page.goto('/wheelchairs');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
-  await page.getByLabel('חיפוש', { exact: true }).fill('WC-000005');
-  const result = page.getByRole('link', { name: /WC-000005/ }).filter({ visible: true }).first();
+  await page.getByLabel('חיפוש', { exact: true }).fill('WC-5');
+  const result = page.getByRole('link', { name: /WC-5/ }).filter({ visible: true }).first();
   await expect(result).toBeVisible();
 
   // Detail page
   await result.click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000005');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-000005 – ');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-5');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-5 – ');
   await expect(page.getByRole('heading', { name: 'מיקום', exact: true })).toBeVisible();
   await expect(page.getByText('מיקום מדווח אחרון')).toHaveCount(0);
 
@@ -60,14 +60,14 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
     await expect(page.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
   }
 
-  // Typing just "5" lists every chair whose number contains 5, with WC-000005 first.
+  // Typing just "5" lists every chair whose number contains 5, with WC-5 first.
   // (Other tests add chairs in parallel, so there may be more than the 4 demo ones.)
   await page.getByLabel('חיפוש', { exact: true }).fill('5');
   await expect(page.getByText(/^\d+ כיסאות$/)).toBeVisible();
-  const results = page.getByRole('link', { name: /WC-\d{6}/ }).filter({ visible: true });
-  await expect(results.first()).toContainText('WC-000005');
+  const results = page.getByRole('link', { name: /WC-\d+/ }).filter({ visible: true });
+  await expect(results.first()).toContainText('WC-5');
   expect(await results.count()).toBeGreaterThanOrEqual(4);
-  for (const text of await results.allTextContents()) expect(/WC-(\d{6})/.exec(text)![1]!.replace(/^0+/, '')).toContain('5');
+  for (const text of await results.allTextContents()) expect(/WC-(\d+)/.exec(text)![1]!).toContain('5');
 
   // Every active filter is shown as a removable tag.
   await page.getByRole('button', { name: 'הסרת סינון: חיפוש: 5' }).click();
@@ -84,13 +84,13 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   if (isMobile) return;
   await page.getByRole('checkbox', { name: 'בחר הכול בעמוד' }).check();
   await expect(page.getByText('נבחרו 12 כיסאות').first()).toBeVisible();
-  await page.getByRole('checkbox', { name: 'בחירת WC-000001' }).filter({ visible: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'בחירת WC-1', exact: true }).filter({ visible: true }).uncheck();
   await expect(page.getByText('נבחרו 11 כיסאות').first()).toBeVisible();
-  await page.getByRole('button', { name: 'הדפסת מדבקות QR' }).click();
+  await page.getByRole('button', { name: 'הדפסת ברקודים' }).click();
   await expect(page).toHaveURL(/\/labels\?chairs=/);
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('11 מדבקות')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText('WC-000001');
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText(/WC-1(?!\d)/);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
@@ -98,7 +98,7 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
 
 test('chair titles, size and location filters', async ({ page }) => {
   await page.goto('/wheelchairs');
-  const titles = page.getByRole('link', { name: /WC-\d{6} – / }).filter({ visible: true });
+  const titles = page.getByRole('link', { name: /WC-\d+ – / }).filter({ visible: true });
   await expect(titles.first()).toBeVisible();
 
   // Optional details are not shown in the list.
@@ -128,7 +128,7 @@ test('chair titles, size and location filters', async ({ page }) => {
   await expect(async () => {
     const texts = await titles.allInnerTexts();
     expect(texts.length).toBeGreaterThan(0);
-    for (const t of texts) expect(t).toMatch(/WC-\d{6} – (פנוי – )?מחסן מבואה/);
+    for (const t of texts) expect(t).toMatch(/WC-\d+ – (פנוי – )?מחסן מבואה/);
   }).toPass();
 
   // Location = a department: chairs of its patients.
@@ -137,7 +137,7 @@ test('chair titles, size and location filters', async ({ page }) => {
     const texts = await titles.allInnerTexts();
     expect(texts.length).toBeGreaterThan(0);
     // Patient names are shown "שם משפחה שם פרטי": "הדגמה מטופל/ת 07".
-    for (const t of texts) expect(t).toMatch(/WC-\d{6} – הדגמה מטופל\/ת \d+ – (אחלמה|בתיקון)/);
+    for (const t of texts) expect(t).toMatch(/WC-\d+ – הדגמה מטופל\/ת \d+ – (אחלמה|בתיקון)/);
   }).toPass();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -158,10 +158,10 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
 
   // Other tests add chairs in parallel, so the new chair's number is not fixed (43 or later).
   const heading = page.getByRole('heading', { level: 1 });
-  await expect(heading).toContainText(/WC-0000(4[3-9]|[5-9]\d) – פנוי – מחסן מבואה/);
+  await expect(heading).toContainText(/WC-(4[3-9]|[5-9]\d|\d{3,}) – פנוי – מחסן מבואה/);
   // "פרטים נוספים" and the history are on the computer chair page only.
   if (!isMobile) await expect(page.getByText('לא הוזן').first()).toBeVisible();
-  await expect(page.getByText(/כיסא חדש נוצר: WC-\d{6}/)).toBeVisible();
+  await expect(page.getByText(/כיסא חדש נוצר: WC-\d+/)).toBeVisible();
 
   // Saved in the database: still there after a refresh.
   const title = await heading.textContent();
@@ -172,9 +172,9 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
 
 test('retire is for the physio manager only, and never for an assigned chair', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'retiring is on the computer chair page only');
-  // Default login (beforeEach) is the physio manager; WC-000001 is assigned to a patient.
+  // Default login (beforeEach) is the physio manager; WC-1 is assigned to a patient.
   await page.goto('/wheelchairs');
-  await page.getByRole('link', { name: /WC-000001 – / }).filter({ visible: true }).first().click();
+  await page.getByRole('link', { name: /WC-1 – / }).filter({ visible: true }).first().click();
   const retire = page.getByRole('button', { name: /הוצאה משימוש/ });
   await expect(retire).toBeDisabled();
   // A reason that is not a permission (the chair is assigned) is still explained.

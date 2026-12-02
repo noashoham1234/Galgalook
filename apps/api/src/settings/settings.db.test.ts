@@ -43,7 +43,7 @@ const settingsBody = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('institution settings ("הגדרות מוסד")', () => {
-  it('starts empty with the sample colors; everyone logged in reads it; only the physio manager saves', async () => {
+  it('starts empty with the sample colors; everyone logged in reads it; the physio manager and management save', async () => {
     const empty = await physio.get('/settings/institution');
     expect(empty.body).toEqual({
       name: null,
@@ -56,7 +56,8 @@ describe('institution settings ("הגדרות מוסד")', () => {
       updatedAt: null,
     });
     expect((await physio.put('/settings/institution', settingsBody())).status).toBe(403);
-    expect((await board.put('/settings/institution', settingsBody())).status).toBe(403);
+    // Management may change the settings too (2026-12-02); the manager saves again below.
+    expect((await board.put('/settings/institution', settingsBody())).status).toBe(200);
 
     const saved = await manager.put('/settings/institution', settingsBody({ logo: PNG_1PX, background: JPEG }));
     expect(saved.status).toBe(200);
@@ -68,9 +69,10 @@ describe('institution settings ("הגדרות מוסד")', () => {
     expect(kept.body).toMatchObject({ name: null, logo: PNG_1PX, background: null });
 
     const audit = await prisma.auditLog.findMany({ where: { action: 'settings.updated' }, orderBy: { at: 'asc' } });
-    expect(audit).toHaveLength(2);
-    expect(audit[0]!.after).toMatchObject({ logo: 'replaced', background: 'replaced' });
-    expect(audit[1]!.after).toMatchObject({ name: null, background: 'removed' });
+    // management's save, then the manager's two.
+    expect(audit).toHaveLength(3);
+    expect(audit[1]!.after).toMatchObject({ logo: 'replaced', background: 'replaced' });
+    expect(audit[2]!.after).toMatchObject({ name: null, background: 'removed' });
     expect(JSON.stringify(audit)).not.toContain('iVBOR'); // no image bytes in the log
   });
 
@@ -94,11 +96,12 @@ describe('institution settings ("הגדרות מוסד")', () => {
 });
 
 describe('accessories catalog ("ציוד נלווה")', () => {
-  it('starts with "כרית ויסקואלסטית"; the physio manager adds, renames and deactivates; names unique', async () => {
+  it('starts with "כרית ויסקואלסטית"; the physio manager (and a physiotherapist) adds, renames and deactivates; names unique', async () => {
     const list = await physio.get('/accessories');
     expect(list.body.map((a: { name: string }) => a.name)).toContain('כרית ויסקואלסטית');
 
-    expect((await physio.post('/accessories', { name: 'משענת ראש מרופדת' })).status).toBe(403);
+    // A physiotherapist may edit the list too (2026-12-02); management may not.
+    expect((await physio.post('/accessories', { name: 'משענת רגליים בדיקה' })).status).toBe(201);
     expect((await board.post('/accessories', { name: 'משענת ראש מרופדת' })).status).toBe(403);
     const added = await manager.post('/accessories', { name: 'משענת ראש מרופדת' });
     expect(added.status).toBe(201);
@@ -115,7 +118,7 @@ describe('accessories catalog ("ציוד נלווה")', () => {
     // Deactivated: not offered in the chair form (catalogs), still listed here.
     expect((await physio.get('/catalogs')).body.accessories.some((a: { id: string }) => a.id === row.id)).toBe(false);
     expect((await physio.get('/accessories')).body.find((a: { id: string }) => a.id === row.id)).toMatchObject({ name: 'משענת ראש רכה', active: false });
-    expect(await prisma.auditLog.count({ where: { action: { in: ['accessory.created', 'accessory.updated'] } } })).toBe(3);
+    expect(await prisma.auditLog.count({ where: { action: { in: ['accessory.created', 'accessory.updated'] } } })).toBe(4);
     expect((await manager.patch('/accessories/00000000-0000-0000-0000-000000000000', { active: true })).status).toBe(404);
   });
 });

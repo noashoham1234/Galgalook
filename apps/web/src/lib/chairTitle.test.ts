@@ -3,7 +3,7 @@ import type { ChairTitleParts } from '../api/types.ts';
 import { chairTitle } from './chairTitle.ts';
 
 const base: ChairTitleParts = {
-  assetCode: 'WC-000005',
+  assetCode: 'WC-5',
   lifecycle: 'active',
   condition: 'ready',
   patient: null,
@@ -14,24 +14,24 @@ const ward = { id: 'loc-sapir', name: 'ספיר', type: 'department' as const };
 
 describe('chairTitle', () => {
   it('assigned and ready: code – patient – department', () => {
-    expect(chairTitle({ ...base, patient, location: ward })).toBe('WC-000005 – מטופל/ת הדגמה 07 – ספיר');
+    expect(chairTitle({ ...base, patient, location: ward })).toBe('WC-5 – מטופל/ת הדגמה 07 – ספיר');
   });
 
   it('assigned and in repair: code – patient – department (the tag says "בתיקון")', () => {
-    expect(chairTitle({ ...base, condition: 'in_repair', patient, location: ward })).toBe('WC-000005 – מטופל/ת הדגמה 07 – ספיר');
+    expect(chairTitle({ ...base, condition: 'in_repair', patient, location: ward })).toBe('WC-5 – מטופל/ת הדגמה 07 – ספיר');
   });
 
   it('unassigned and available: code – פנוי – storage room', () => {
-    expect(chairTitle(base)).toBe('WC-000005 – פנוי – מחסן פיזיותרפיה');
+    expect(chairTitle(base)).toBe('WC-5 – פנוי – מחסן פיזיותרפיה');
   });
 
   it('unassigned and in repair: code – storage room (the tag says "בתיקון")', () => {
-    expect(chairTitle({ ...base, condition: 'in_repair' })).toBe('WC-000005 – מחסן פיזיותרפיה');
+    expect(chairTitle({ ...base, condition: 'in_repair' })).toBe('WC-5 – מחסן פיזיותרפיה');
   });
 
   it('retired: code – הוצא משימוש', () => {
     expect(chairTitle({ ...base, lifecycle: 'retired', condition: 'in_repair', location: null })).toBe(
-      'WC-000005 – הוצא משימוש',
+      'WC-5 – הוצא משימוש',
     );
   });
 });

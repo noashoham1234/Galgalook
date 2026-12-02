@@ -14,7 +14,8 @@ import { ChairRequestsService } from './chair-requests.service.ts';
 /**
  * Chair requests (waiting list). Viewing needs a login and is filtered by role in
  * the service (a physiotherapist sees only their own). Creating and cancelling
- * need requests.create; "הוזמן" / "התקבל" are checked in the service (requests.manage).
+ * need requests.create; a status change is checked in the service: requests.manage
+ * (physio manager, management) for any change, or the requester cancelling their own.
  */
 @Controller()
 export class ChairRequestsController {
@@ -39,7 +40,6 @@ export class ChairRequestsController {
     return this.requests.create(auth, body);
   }
 
-  @RequirePermission('requests.create')
   @Post('chair-requests/:id/status')
   @HttpCode(200)
   changeStatus(

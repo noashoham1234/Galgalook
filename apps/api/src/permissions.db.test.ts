@@ -123,11 +123,11 @@ const cases: Case[] = [
   { name: 'view institution settings', allowed: ALL, run: (a) => a.get('/settings/institution') },
   {
     name: 'edit institution settings',
-    allowed: ['physio_manager'],
+    allowed: ADMINS,
     run: (a) => a.put('/settings/institution', { name: 'בית אבות הדגמה', stripColor: '#a9b7a0', departmentColor: '#8b1a1a' }),
   },
   { name: 'view accessories', allowed: ALL, run: (a) => a.get('/accessories') },
-  { name: 'add an accessory', allowed: ['physio_manager'], run: (a) => a.post('/accessories', { name: `ציוד בדיקה ${unique()}` }) },
+  { name: 'add an accessory', allowed: EDITORS, run: (a) => a.post('/accessories', { name: `ציוד בדיקה ${unique()}` }) },
   { name: 'print name labels', allowed: EDITORS, run: (a) => a.post('/patients/name-labels', { ids: [ids.patient] }) },
   { name: 'see own notifications', allowed: ALL, run: (a) => a.get('/notifications') },
   { name: 'complete a patient name', allowed: EDITORS, run: (a) => a.patch(`/patients/${ids.patient}/names`, { lastNameEn: 'Hadgama' }) },
@@ -174,7 +174,7 @@ const cases: Case[] = [
   },
   {
     name: 'mark a chair request "הוזמן"',
-    allowed: ['physio_manager'],
+    allowed: ADMINS,
     run: async (a, role) => {
       // A request of the physio manager's own (every role sees it except other physiotherapists).
       const patient = await prisma.patient.create({ data: { firstName: `הזמנה ${role} ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir } });

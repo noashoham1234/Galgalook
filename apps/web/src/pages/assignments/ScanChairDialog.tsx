@@ -68,7 +68,7 @@ export function ScanChairDialog({ onFound, onClose }: { onFound: (chair: Wheelch
             muted
             playsInline
             aria-label="תמונת המצלמה"
-            onPlaying={() => setStatus('מכוונים את המצלמה אל מדבקת ה-QR שעל הכיסא.')}
+            onPlaying={() => setStatus('מכוונים את המצלמה אל מדבקת הברקוד שעל הכיסא.')}
           />
           <span aria-hidden="true" className="pointer-events-none absolute inset-[18%] rounded-2xl border-4 border-white/80" />
         </div>

@@ -13,6 +13,53 @@ You are a senior full-stack engineer, product designer, database architect, and 
 8. All end-user text must be natural **Hebrew** with correct **RTL** layout. Code and technical documentation may be English.
 9. Create and maintain a `CLAUDE.md` file at the repo root summarizing this working agreement, the architecture, conventions and current phase status, so future sessions follow the same rules.
 
+## Direction change after the physiotherapist review (2026-12-02) – overrides earlier text
+After talking with a physiotherapist the user changed direction. **Where any later section of this document contradicts this section, this section wins.** It also replaces the simplification proposal of 2026-12-01; the parts of that proposal that still fit are included below (menu without future-phase items, chair page with the essentials on top and the history in a section that opens, fewer explanation texts, secondary buttons in a ⋮ menu, selection checkboxes only when selecting for printing, a dashboard with 4 cards). Items marked *(proposed)* are the implementation plan's answers to questions the user did not settle; they were approved with the plan on 2026-12-02.
+
+**A. Departments are the main screen**
+1. There is **no separate "מטופלים" screen**. Staff open "מחלקות"; a department opens a page with all its patients and the chairs assigned to them. The patient page (`/patients/:id`) stays and is reached from the department page. *(proposed)* The "מחלקות" screen has a search "חיפוש מטופל/ת" across all departments (the only way to find a patient without knowing the department), and the old `/patients` address goes to "מחלקות".
+2. The department page has **"הוספת מטופל/ת"**: the existing dialog (name in Hebrew or English with the other language filled automatically, and "נמצא/ת במוסד"); the department is the page's department (no department field). "נמצא/ת במוסד" may be unchecked for a patient who **has not arrived yet but is expected**. *(proposed)* A patient therefore has one of three states instead of the yes / no field: **"במוסד"**, **"עתיד/ה להיכנס"** (tag "עתיד/ה להיכנס"; may already get a chair, so it is ready on arrival; a request may be created) and **"עזב/ה את המוסד"** (as today: no new chair, no request, the chair can only be returned). The add dialog keeps the checkbox "נמצא/ת במוסד" (unchecked = expected); the edit dialog shows the three states.
+3. The drag-and-drop board stays in the department page **on computers**. In addition, **on phones and computers, swiping a patient row to the right opens "שיוך כיסא"** for that patient (instead of a "שיוך כיסא" button on every row). Accessible alternative for people who do not swipe: the ⋮ menu of the row ("שיוך כיסא", "החלפת כיסא", "החזרה למחסן", "עריכה", "מדבקת שם" – only what the user may do).
+4. **"המחלקות שלי" = stars.** At a physiotherapist's login their departments are marked with a star and shown first. By default they see only their departments and the storage rooms, with a switch "המחלקות שלי / כל המחלקות" (remembered). The physiotherapist marks and removes stars **themselves** (a star button on each department card); the physio manager can still set them in user management (same data). The physio manager and management see everything (no stars, no switch). A display preference, never a permission. *(proposed)* The switch exists only on "מחלקות" (the chair list gets its own simple filters, item 18; the requests screen is no longer shown to physiotherapists, item 9).
+5. Department statistics (per-model distribution, charts) only in the dashboard and, later, in reports. **The chart and the per-model rows are removed from the department page and from the department cards.** A card shows the name, the floor (when entered), "N מטופלים" and "N כיסאות".
+
+**B. Assigning and moving chairs**
+6. The chair picker for an assignment has a search with the choice **"זמין" / "משויך"**: a chair that belongs to another patient can be chosen too. In-repair, retired and private chairs (item 15) are never offered.
+7. **Transfer chain.** Choosing an assigned chair = a transfer: the chair goes from its patient (A) to the new patient, and the dialog at once offers A another chair (available, or again someone else's), and so on. Every step shows the chain so far ("מטופל/ת א' ← כיסא X ← מטופל/ת ב'"). The user may stop in the middle with the warning **"[שם] נשאר/ה בלי כיסא"**; that patient then shows the tag **"ממתין/ה לכיסא"**. All the actions of the chain are saved **together, only at the end, after a confirmation**, and are recorded in the history and the audit log. *(proposed)* If the receiving patient already had a chair, that chair is offered first to the next patient in the chain ("הכיסא הקודם של [שם]") – so two patients can swap chairs – otherwise it goes to a storage room with the usual "הכיסא תקין / צריך תיקון" question at the end. The tag "ממתין/ה לכיסא" stays until the patient gets a chair (or a manager removes it in the ⋮ menu: "לא צריך/ה כיסא"). Dragging on the board starts the same chain.
+8. No suitable chair → "בקשה לכיסא" as today (two steps, urgency 1–10).
+
+**C. Requests and orders**
+9. The **"בקשות לכיסאות" screen is only for the physio manager and management**, and **both** handle requests ("הוזמן", "התקבל", "בוטלה"). A physiotherapist creates a request and sees the tag on the patient ("נשלחה בקשה לכיסא" / "הוזמן"), and can cancel their own request from that tag, but does not see the screen. Bell notifications about their requests still reach them; "לבקשות" in the bell becomes a link to the patient.
+10. **"ספירת מלאי" and "הזמנות וקליטה"**: only the physio manager and management; later merged into one screen ("ספירת מלאי והזמנות"). Not built now; not in the menu until built.
+11. **Phase 5 (not now):** in an order, the manager or management can photograph or upload a receipt (of the order or of the received chairs). The system reads it and suggests creating the chairs with model, size and the supplier company. The suggestion is always checked and approved before anything is saved. (Needs a document-reading service – to be chosen in Phase 5 with privacy in mind; receipts hold no patient data.)
+
+**D. Maintenance**
+12. **No repair management in the system any more**: no repair records shown, no photos, no full maintenance screen. The maintenance team has its own form.
+   - Chair page: **"שליחה לתיקון"** sets the chair to "בתיקון" (optional short note) and opens the maintenance team's form in a new tab.
+   - **"חזר מתיקון"** sets it back to "תקין".
+   - The link to the maintenance form is kept in "הגדרות מוסד" (the user will get it later). While it is not set: "יש להגדיר קישור לטופס התחזוקה" (and for the manager a link to the settings).
+   - The **"תחזוקה" screen** stays as a simple list of the chairs in repair, with "חזר מתיקון" next to each.
+   - A return with "צריך תיקון" also sets "בתיקון" and offers the form link.
+   - Existing repair records and photos are **not deleted** – they are no longer shown or created (see the plan for what is done with them).
+
+**E. Accessories, settings, private chairs, chair code**
+13. **Accessories belong to the patient, not to the chair**: chosen from the list when adding or editing a patient, and can always be added or removed. The name label prints the patient's accessories. The physiotherapist and the physio manager may both edit the accessories list. Existing data: the accessories of every assigned chair move to its patient.
+14. **"הגדרות מוסד"**: only the physio manager and management see and change it. For a physiotherapist the screen does not exist at all (printing still uses the settings).
+15. **Private chair**: in the chair details "של המוסד" (default) or "פרטי". A private chair is assigned only to its owner, is never offered as available to others and never enters a transfer chain; when the owner leaves the institution the chair leaves with them (it does not go back to storage). Tag **"פרטי"** in the chair title and in its row. *(proposed)* A private chair is created together with its owner (owner required); it cannot be returned to storage or given to another patient; when the owner is marked "עזב/ה את המוסד" the chair gets the status "הוצא משימוש" with the reason "כיסא פרטי – יצא עם המטופל/ת" (automatic, recorded). Dashboard counts and "פנויים" never include private chairs; the dashboard shows "כיסאות פרטיים: N" as a small line.
+16. **Chair code without zeros**: **"WC-1"** instead of "WC-1" – on every screen and on the labels. Search by number works as today (the number is what is stored; only the display changes).
+
+**F. Dashboard and reports**
+17. The dashboard is for computers only, for **all three roles** (physio manager, management and physiotherapist). Reports (future): physio manager and management only. *(proposed, from the 2026-12-01 proposal)* One row of 4 clickable cards: "תקינים" (with available / assigned as a small line) · "בתיקון" (→ "תחזוקה") · "בקשות פתוחות" (with urgent; for a physiotherapist "הבקשות שלך", not clickable since they have no requests screen) · "כיסאות של מטופלים שעזבו"; under them the per-department chart and "תנועות אחרונות". The "הזמנות פתוחות – שלב 5" placeholder is removed.
+
+**G. Chair search**
+18. The chair list has **one general search** (code, model, location, patient), **one choice "זמין" or "משויך"** and the **sizes** (several). **No sort – always newest first. No "סינון מתקדם".** *(proposed)* The status choice is "הכול / זמין / משויך / בתיקון" (one choice); retired chairs are shown only when searching their code (they are not lost). Selecting chairs for barcode printing: a button "בחירה להדפסה" shows the checkboxes only then.
+
+**H. Phone and menu**
+19. On a phone the **first screen after login is "מחלקות"**. Bottom bar (right to left): **מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט**.
+20. **Menu order** (phone and computer): מחלקות · סריקת ברקוד · הדפסת מדבקות · כיסאות גלגלים · תחזוקה · בקשות לכיסאות (manager and management) · ציוד נלווה · then, only for the manager and management: ניהול משתמשים, ספירת מלאי והזמנות (when built), הגדרות מוסד · and at the end: the user's name and role, "החלפת סיסמה" and "יציאה" (and "יציאה מכל המכשירים"). On a computer the dashboard is the first item. Items of future phases are not shown. *(proposed)* "סריקת ברקוד" on a computer stays the chair-code search (no camera). The top bar keeps the bell. On phones the user button in the top bar is removed (its items are at the end of the menu); **on computers it stays** in the top bar (name, role, החלפת סיסמה, יציאה מכל המכשירים, יציאה) in addition to the end of the menu (user decision 2026-12-02). User-visible "QR" becomes **"ברקוד"** (e.g. "סריקת ברקוד", "ברקודים לכיסאות", "החלפת ברקוד").
+21. **Printing labels also on phones.** The print screen starts with two buttons: **"מדבקות שם"** (department → choose patients, several together) or **"ברקודים לכיסאות"** (choose chairs, several together). Printing uses the phone's print window (AirPrint / Android print).
+22. **Going online (not now):** phone login with a one-time code by SMS.
+
 ## Platform: one system — website + installable app (PWA)
 - GalgaLook is **one web application** served from one backend. There is **no separate native app** and no App Store / Google Play release at this stage.
 - On **desktop** (Windows, Chrome/Edge) staff use it as a website.
@@ -42,25 +89,30 @@ GalgaLook replaces scattered paper/spreadsheets used by a physiotherapy departme
 ### Users and permissions (final roles for Phase 2)
 These three roles **replace** the earlier draft list (Administrator, Physiotherapist, Storekeeper, Department Viewer, Management Viewer). Each user has exactly one role.
 
+**Revised 2026-12-02** (direction change, items 9, 10, 13, 14, 17): management is no longer view-only – it also handles chair requests, edits the institution settings and (later) stocktake and orders.
+
 | Permission | Physiotherapist (`physiotherapist`, פיזיותרפיסט/ית) | Physio manager (`physio_manager`, מנהל/ת פיזיותרפיה) | Management (`management`, הנהלה) |
 |---|---|---|---|
-| View all screens except reports (chairs, departments, assignments, dashboard, quantities) | ✅ | ✅ | ✅ (view only) |
-| See patient names on assignments | ✅ | ✅ | ✅ |
-| View reports | ❌ | ✅ | ✅ |
-| Add / edit chairs | ✅ | ✅ | ❌ |
-| Assign chairs and return them | ✅ | ✅ | ❌ |
-| Move a chair to "בתיקון" (in repair) and back to "תקין" (ready) | ✅ | ✅ | ❌ |
-| Print QR labels and patient name labels | ✅ | ✅ | ❌ |
-| Add / edit patients and move them between departments | ✅ | ✅ | ❌ |
+| View departments, patients (with names), chairs, maintenance list, accessories list | ✅ | ✅ | ✅ (view only) |
+| Dashboard (computers only) | ✅ | ✅ | ✅ |
+| View reports (future) | ❌ | ✅ | ✅ |
+| Add / edit chairs (incl. "של המוסד" / "פרטי") | ✅ | ✅ | ❌ |
+| Assign, return, replace, transfer chains | ✅ | ✅ | ❌ |
+| "שליחה לתיקון" / "חזר מתיקון" | ✅ | ✅ | ❌ |
+| Print barcode labels and patient name labels | ✅ | ✅ | ❌ |
+| Add / edit patients (incl. their accessories) and move them between departments | ✅ | ✅ | ❌ |
+| Edit the accessories catalog ("ציוד נלווה") | ✅ | ✅ | ❌ |
+| Mark / unmark own starred departments ("המחלקות שלי") | ✅ | – | – |
 | Create a chair request (waiting list) | ✅ | ✅ | ❌ |
-| See chair requests | own requests only | all | all (view only) |
-| Mark a request "הוזמן" / "התקבל" | ❌ | ✅ | ❌ |
-| Cancel a request ("בוטלה", while not "התקבל") | own requests | ✅ | ❌ |
+| "בקשות לכיסאות" screen (all requests) | ❌ (sees the tag on the patient) | ✅ | ✅ |
+| Mark a request "הוזמן" / "התקבל" | ❌ | ✅ | ✅ |
+| Cancel a request ("בוטלה", while not "התקבל") | own requests (from the tag) | ✅ | ✅ |
+| Stocktake and orders / receiving (future, one screen) | ❌ | ✅ | ✅ |
 | Retire a chair ("הוצא משימוש") | ❌ | ✅ | ❌ |
-| Rotate a chair's QR token (invalidates the old label) | ❌ | ✅ | ❌ |
-| Edit institution settings ("הגדרות מוסד") and the accessories catalog | ❌ | ✅ | ❌ |
-| Any other change to chairs, assignments or inventory (orders, receiving, stocktake, locations) | ✅ except retiring | ✅ | ❌ |
-| Manage users and permissions (incl. "ניתוק מכל המכשירים" for a user) | ❌ | ✅ | ✅ (the only action allowed to management) |
+| Rotate a chair's barcode token (invalidates the old label) | ❌ | ✅ | ❌ |
+| See and edit institution settings ("הגדרות מוסד", incl. the maintenance-form link) | ❌ (screen not shown) | ✅ | ✅ |
+| Add / edit departments and storage rooms | ✅ | ✅ | ❌ |
+| Manage users and permissions (incl. "ניתוק מכל המכשירים" for a user) | ❌ | ✅ | ✅ |
 | Log out of all my own devices ("יציאה מכל המכשירים") | ✅ | ✅ | ✅ |
 
 Rules:
@@ -85,7 +137,7 @@ The integration with the institution's existing patient system is undecided. For
 ## Functional modules and requirements
 
 ### 1. Wheelchair inventory
-- Each physical wheelchair is a unique asset with an immutable internal UUID and a human-readable unique chair code (Hebrew UI label: 'קוד כיסא'; e.g. WC-000124). Searching by a number alone ("5", "0005", "WC-5", "wc5") lists every chair whose number contains those digits, ignoring leading zeros (e.g. WC-000005, WC-000015, WC-000025, WC-000050); the exact match is always shown first, followed by the rest in the selected sort order. Text search (model, manufacturer, serial number) remains a substring search.
+- Each physical wheelchair is a unique asset with an immutable internal UUID and a human-readable unique chair code (Hebrew UI label: 'קוד כיסא'; e.g. WC-124). Searching by a number alone ("5", "0005", "WC-5", "wc5") lists every chair whose number contains those digits, ignoring leading zeros (e.g. WC-5, WC-15, WC-25, WC-50); the exact match is always shown first, followed by the rest in the selected sort order. Text search (model, manufacturer, serial number) remains a substring search.
 - **Required fields**: model ('דגם'), seat size ('מידה'), condition, and – for a chair not assigned to a patient – its storage room.
 - **Model ('דגם')** is one field from a configurable catalog (the former "category" and "model" were merged): ריקליינר, כס״ג רגיל, TIS, כורסא גריאטרית מרופדת, כורסא דיאיזה, כיסא ממונע. New models can be added without code changes.
 - **Seat size ('מידה')** is one choice from a closed, configurable list (width X depth, cm): 40X40, 45X40, 45X45, 51X40, 55X40. Width and depth are stored as numbers for sorting and reports; sizes are ordered by width, then depth. Sizes are never typed freely.
@@ -98,13 +150,13 @@ The integration with the institution's existing patient system is undecided. For
 - Institution name, logo (PNG/JPG upload), the name-label background, the strip color and the department-name color of the name label (defaults as in the institution's sample). The user enters the real name and logo herself; nothing institution-specific is in code.
 - **Name-label background** (2026-12-01): one choice of three – "ללא רקע (לבן)", "צבע רקע" (a color picker like the strip's; the color fills the whole label under the strip) or "תמונת רקע" (the uploaded picture, semi-transparent, as before). The text (Hebrew and English name, "ציוד נלווה") stays readable on any color: on a dark color it turns white; on a middle color where neither reads well the color is shown in a softer shade. The preview updates at once.
 - **Chair title** (large, in the list and on the chair page):
-  - assigned and ready: "WC-000005 – patient name – patient's department"
-  - assigned and in repair: "WC-000005 – patient name – patient's department" (like a ready chair)
-  - unassigned and available: "WC-000005 – פנוי – storage room"
-  - unassigned and in repair: "WC-000005 – storage room"
+  - assigned and ready: "WC-5 – patient name – patient's department"
+  - assigned and in repair: "WC-5 – patient name – patient's department" (like a ready chair)
+  - unassigned and available: "WC-5 – פנוי – storage room"
+  - unassigned and in repair: "WC-5 – storage room"
   - "בתיקון" is never in the title (2026-12-01): only the status tag says it, and the chair page shows a clear box under the title: "הכיסא בתיקון", the fault, how many days, who opened it, and the "סיום תיקון" button inside it.
 - **Chair page buttons** (2026-12-01): all the same height and size; the QR label button is called **"הדפסת ברקוד"**; the reason under a greyed-out button (e.g. "אי אפשר להוציא משימוש כיסא שמשויך…") is on its own line under the buttons and never leaves the screen.
-  - retired: "WC-000005 – הוצא משימוש"
+  - retired: "WC-5 – הוצא משימוש"
 - **List rows** show under the title only: model, seat size, status and location. Manufacturer, age/purchase date, rests, accessories and serial number appear only on the chair page and in the form.
 - Support create, edit, view, archive/retire (not destructive deletion), and full change history.
 - Track wheelchair age from the (optional) acquisition date; never store a manually maintained age field.
@@ -330,14 +382,19 @@ Provide `.env.example`, `.gitignore`, README, database migrations, safe seed dat
 - Chair requests (waiting list) and in-app notifications (bell with counter) when a matching chair becomes available (module 6a).
 - Acceptance: no double assignment; faulty chairs cannot be assigned; history remains intact.
 
+### Phase 4R — Direction change (2026-12-02, plan approved)
+- Implements "Direction change after the physiotherapist review" at the top of this document, in sub-phases (see the plan in CLAUDE.md → Phase status). No Phase 5 work is started before it.
+
 ### Phase 5 — Orders, receiving and requests
+- Physio manager and management only; stocktake and orders / receiving become one screen ("ספירת מלאי והזמנות").
+- Receipt photo / upload → suggested chairs (model, size, supplier), always checked and approved before saving (direction change item 11).
 - Manual purchase orders, receiving with automatic chair IDs/labels and CSV import interface. Chair requests continue: "הוזמן" links to an order; receiving the chair marks the request "התקבל" and notifies the requester (module 6a).
 - Acceptance: partial receipts and duplicate imports do not create duplicate chairs.
 
 ### Phase 6 — Analytics, audits, hardening
 - (Phase 4e, done) The dashboard already shows "בקשות פתוחות לכיסאות" with the urgent count (a physiotherapist: their own) and "תנועות אחרונות".
 - Accurate dashboard, stocktake sessions, reports (incl. open chair requests per model and size), exports, tests, accessibility review and deployment documentation.
-- Later, after deployment with HTTPS: push notifications to phones for chair requests.
+- Later, after deployment with HTTPS: push notifications to phones for chair requests, and phone login with a one-time SMS code (direction change item 22).
 - Acceptance: report totals reconcile with stored records and are scoped to user permissions.
 
 ### Phase 7 (future, only on my request) — Store apps

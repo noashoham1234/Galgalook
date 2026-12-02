@@ -15,7 +15,7 @@ type ScanState = 'starting' | 'scanning' | 'found' | 'error';
 
 
 /**
- * "סריקת QR": on a phone the camera reads a chair label and opens the chair
+ * "סריקת ברקוד": on a phone the camera reads a chair label and opens the chair
  * page (through /c/<token>); a QR that is not a GalgaLook label is ignored
  * with a note. The chair code can always be typed instead.
  */
@@ -82,12 +82,12 @@ function CameraScan() {
       : state === 'found'
         ? 'המדבקה נקראה, פותחים את הכיסא…'
         : state === 'scanning'
-          ? 'מכוונים את המצלמה אל מדבקת ה-QR שעל הכיסא.'
+          ? 'מכוונים את המצלמה אל מדבקת הברקוד שעל הכיסא.'
           : '';
 
   return (
     <>
-      <PageHeader title="סריקת QR" description="סריקת המדבקה שעל הכיסא פותחת את דף הכיסא." />
+      <PageHeader title="סריקת ברקוד" description="סריקת המדבקה שעל הכיסא פותחת את דף הכיסא." />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="scan-camera-title">
           <h2 id="scan-camera-title" className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-950">
@@ -149,7 +149,7 @@ function CodeSearch({ title }: { title: string }) {
         {title}
       </h2>
       <form onSubmit={openByCode} className="flex flex-col gap-4">
-        <Field label="קוד כיסא" hint='למשל WC-000005, או רק המספר "5"'>
+        <Field label="קוד כיסא" hint='למשל WC-5, או רק המספר "5"'>
           {(props) => (
             <input
               {...props}
@@ -166,7 +166,7 @@ function CodeSearch({ title }: { title: string }) {
         </button>
       </form>
       <p className="mt-6 text-sm text-navy-600">
-        מדבקת QR מכילה רק קישור לדף הכיסא, בלי פרטי מטופל. פרטי הכיסא מוצגים רק למשתמשים מחוברים.
+        מדבקת ברקוד מכילה רק קישור לדף הכיסא, בלי פרטי מטופל. פרטי הכיסא מוצגים רק למשתמשים מחוברים.
       </p>
     </section>
   );

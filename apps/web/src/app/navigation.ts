@@ -1,7 +1,5 @@
 import {
   Accessibility,
-  BarChart3,
-  ClipboardList,
   ClipboardPlus,
   LayoutDashboard,
   MapPin,
@@ -9,7 +7,6 @@ import {
   Printer,
   ScanLine,
   Settings,
-  Truck,
   UserCog,
   Users,
   Wrench,
@@ -21,57 +18,55 @@ export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** Phase in which the screen becomes functional (1 = available now, no phase tag – also for screens finished in later phases). */
-  phase: number;
-  description: string;
   /** Shown only to users with this permission (server enforces it too). */
   permission?: Permission;
   /** A shorter name for the phone bottom bar. */
   shortLabel?: string;
-  /** Only on phones (lib/device.ts) – e.g. camera scanning. */
-  phoneOnly?: boolean;
-  /** Only on computers (dashboard, printing, reports, orders, settings, user management); a phone opening it is sent to the chair list. */
+  /** Only on computers (dashboard, printing, settings, user management); a phone opening it is sent to "מחלקות". */
   desktopOnly?: boolean;
 }
 
 export interface NavGroup {
+  /** For screen readers only – the menu has no visible group titles (2026-12-02). */
   label: string;
   items: NavItem[];
 }
 
+/**
+ * The menu (2026-12-02, same order on phones and computers): the work screens,
+ * then – after a line – the manager / management screens. Screens of later
+ * phases are not shown until they are built (ספירת מלאי והזמנות comes after
+ * "ניהול משתמשים"). The account items (name, role, החלפת סיסמה, יציאה) follow at
+ * the end of the menu (UserPanel).
+ */
 export const navGroups: NavGroup[] = [
   {
-    label: 'ראשי',
+    label: 'מסכי עבודה',
     items: [
-      { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, phase: 1, description: 'תמונת מצב של המלאי', desktopOnly: true },
-      { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility, phase: 1, description: 'רשימת המלאי, חיפוש וסינון' },
-      { to: '/scan', label: 'סריקת QR', icon: ScanLine, phase: 1, description: 'סריקת מדבקה על כיסא באמצעות מצלמת הטלפון', phoneOnly: true },
+      { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, desktopOnly: true },
+      { to: '/locations', label: 'מחלקות', icon: MapPin },
+      { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine },
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print', desktopOnly: true },
+      { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility },
+      { to: '/patients', label: 'מטופלים', icon: Users },
+      { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
+      { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
+      { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
     ],
   },
   {
-    label: 'ניהול שוטף',
+    label: 'ניהול',
     items: [
-      { to: '/patients', label: 'מטופלים', icon: Users, phase: 1, description: 'רשומות מטופלים מינימליות: שם ומחלקה' },
-      { to: '/locations', label: 'מחלקות ומיקומים', shortLabel: 'מחלקות', icon: MapPin, phase: 1, description: '10 המחלקות ו-3 המחסנים' },
-      { to: '/maintenance', label: 'תחזוקה', icon: Wrench, phase: 1, description: 'הכיסאות שבתיקון עכשיו' },
-      { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, phase: 1, description: 'רשימת ההמתנה לכיסאות: בקשות לפי דגם ומידה' },
-      { to: '/orders', label: 'הזמנות וקליטה', icon: Truck, phase: 5, description: 'הזמנות רכש וקליטת כיסאות חדשים', desktopOnly: true },
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, phase: 1, description: 'מדבקות QR לכיסאות ומדבקות שם למטופלים', permission: 'labels.print', desktopOnly: true },
-    ],
-  },
-  {
-    label: 'דוחות ומערכת',
-    items: [
-      { to: '/reports', label: 'דוחות', icon: BarChart3, phase: 6, description: 'דוחות לפי מחלקה, דגם, מידה, גיל ותחזוקה', permission: 'reports.view', desktopOnly: true },
-      { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardList, phase: 6, description: 'ספירה וסריקה של כיסאות במחלקה או במחסן' },
-      { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package, phase: 1, description: 'רשימת הציוד שאפשר לבחור לכיסא' },
-      { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, phase: 1, description: 'שם המוסד, לוגו ועיצוב מדבקת השם', permission: 'settings.edit', desktopOnly: true },
-      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, phase: 1, description: 'משתמשים, תפקידים, סיסמאות ויומן שינויים', permission: 'users.manage', desktopOnly: true },
+      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
+      { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
     ],
   },
 ];
 
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
-/** The four most-used destinations shown in the mobile bottom bar. */
-export const mobilePrimaryPaths = ['/wheelchairs', '/scan', '/patients', '/locations'];
+/** The phone bottom bar, right to left; "תפריט" follows as the last (left-most) button. */
+export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
+
+/** The first screen on a phone (and where a phone goes from a computer-only screen). */
+export const PHONE_HOME = '/locations';

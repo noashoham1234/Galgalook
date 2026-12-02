@@ -27,11 +27,14 @@ export async function loginViaApi(page: Page, user: { fullName: string; password
   expect(response.status(), await response.text()).toBe(200);
 }
 
-/** Opens the account actions (side bar on desktop, "עוד" menu on phones). */
+/** Opens the account actions (side bar on desktop, "תפריט" on phones). */
 export async function openAccountMenu(page: Page): Promise<void> {
-  const more = page.getByRole('button', { name: 'עוד' });
+  const more = page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('button', { name: 'תפריט' });
   if (await more.isVisible()) await more.click();
 }
 
-/** The first screen after login: the dashboard on a computer, the chair list on a phone. */
-export const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: /^(לוח בקרה|כיסאות גלגלים)$/ });
+/** The first screen after login: the dashboard on a computer, "מחלקות" on a phone (2026-12-02). */
+export const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: /^(לוח בקרה|מחלקות( ומיקומים)?)$/ });
+
+/** The phone bottom bar's "תפריט" button. */
+export const phoneMenuButton = (page: Page) => page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('button', { name: 'תפריט' });

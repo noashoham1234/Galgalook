@@ -5,18 +5,17 @@ import { LoginPage } from '../auth/LoginPage.tsx';
 import { RequireAuth } from '../auth/RequireAuth.tsx';
 import { RequirePermission } from '../auth/permissions.tsx';
 import { LoadingState } from '../components/States.tsx';
-import { ComingSoonPage } from '../pages/ComingSoonPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppShell } from './AppShell.tsx';
 import { DesktopOnly } from './DesktopOnly.tsx';
-import { allNavItems } from './navigation.ts';
+import { PHONE_HOME } from './navigation.ts';
 
 // Pages are loaded on demand (code splitting) so the first load on a phone stays small.
-// The dashboard is for computers; a phone opening it goes to the chair list (lib/device.ts).
+// The dashboard is for computers; a phone opening it goes to "מחלקות" (lib/device.ts).
 const dashboard = () =>
   import('../pages/DashboardPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback="/wheelchairs" quiet>
+      <DesktopOnly fallback={PHONE_HOME} quiet>
         <m.DashboardPage />
       </DesktopOnly>
     ),
@@ -35,7 +34,15 @@ const form = () =>
 const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
 const maintenance = () => import('../pages/repairs/MaintenancePage.tsx').then((m) => ({ Component: m.MaintenancePage }));
-const requests = () => import('../pages/requests/RequestsPage.tsx').then((m) => ({ Component: m.RequestsPage }));
+// "בקשות לכיסאות": physio manager and management only (2026-12-02).
+const requests = () =>
+  import('../pages/requests/RequestsPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="requests.manage">
+        <m.RequestsPage />
+      </RequirePermission>
+    ),
+  }));
 const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
@@ -43,7 +50,7 @@ const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Compo
 const labels = () =>
   import('../pages/labels/LabelsPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback="/wheelchairs">
+      <DesktopOnly fallback={PHONE_HOME}>
         <RequirePermission permission="labels.print">
           <m.LabelsPage />
         </RequirePermission>
@@ -53,7 +60,7 @@ const labels = () =>
 const institution = () =>
   import('../pages/admin/InstitutionSettingsPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback="/wheelchairs">
+      <DesktopOnly fallback={PHONE_HOME}>
         <RequirePermission permission="settings.edit">
           <m.InstitutionSettingsPage />
         </RequirePermission>
@@ -64,24 +71,11 @@ const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) 
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback="/wheelchairs">
+      <DesktopOnly fallback={PHONE_HOME}>
         <RequirePermission permission="users.manage">
           <m.UsersPage />
         </RequirePermission>
       </DesktopOnly>
-    ),
-  }));
-
-const plannedPages: RouteObject[] = allNavItems
-  .filter((item) => item.phase > 1)
-  .map((item) => ({
-    path: item.to.slice(1),
-    element: item.desktopOnly ? (
-      <DesktopOnly fallback="/wheelchairs">
-        <ComingSoonPage path={item.to} />
-      </DesktopOnly>
-    ) : (
-      <ComingSoonPage path={item.to} />
     ),
   }));
 
@@ -120,7 +114,6 @@ export const routes: RouteObject[] = [
       { path: 'admin/accessories', lazy: accessories },
       // Target of QR label links: /c/<public token> (login first, then the chair page).
       { path: 'c/:token', lazy: qrLink },
-      ...plannedPages,
       { path: '*', element: <NotFoundPage /> },
     ],
   },

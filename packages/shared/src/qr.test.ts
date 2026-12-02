@@ -33,7 +33,7 @@ describe('parseChairQrText', () => {
     expect(parseChairQrText('https://example.com/menu')).toBeNull();
     expect(parseChairQrText('https://example.com/c/')).toBeNull();
     expect(parseChairQrText('https://example.com/c/bad token')).toBeNull();
-    expect(parseChairQrText('WC-000005')).toBeNull();
+    expect(parseChairQrText('WC-5')).toBeNull();
     expect(parseChairQrText('')).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
  * Refuses any database whose name does not end with "_test".
  *
  * Env: DATABASE_URL (the test DB), E2E_PASSWORD (password of the test users),
- * E2E_QR_TOKEN (optional fixed QR token for chair WC-000003).
+ * E2E_QR_TOKEN (optional fixed QR token for chair WC-3).
  */
 import { normalizeLoginName } from '@galgalook/shared';
 import { hashPassword } from '../src/auth/password.ts';
