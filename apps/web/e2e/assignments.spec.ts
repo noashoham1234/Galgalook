@@ -84,9 +84,9 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await dialog.getByRole('button', { name: 'המשך' }).click();
   await expect(dialog.getByText('יש לבחור כיסא')).toBeVisible();
   await pickChair(page, chair.assetCode);
-  await expect(dialog).toContainText(`לשייך את ${chair.assetCode}`);
+  await expect(dialog.locator('[data-chain]')).toContainText(chair.assetCode);
   await dialog.getByLabel('הערה').fill('הכרית נשארה במחלקה');
-  await dialog.getByRole('button', { name: 'שיוך', exact: true }).click();
+  await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
   // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const done = toastWith(page, `הכיסא ${chair.assetCode} שויך ל${patient.displayName}`);
@@ -128,7 +128,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   const another = await server.newChair();
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await pickChair(page, another.assetCode);
-  await page.getByRole('dialog').getByRole('button', { name: 'שיוך', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'אישור', exact: true }).click();
   const again = toastWith(page, `להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
   await expect(again).toContainText(`הכיסא ${another.assetCode} שויך ל${patient.displayName}`);
   await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
@@ -162,7 +162,7 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
   await pickChair(page, second.assetCode);
   await replace.getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
   await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
-  await replace.getByRole('button', { name: 'החלפה' }).click();
+  await replace.getByRole('button', { name: 'אישור', exact: true }).click();
 
   // The name label moves with the patient: no new label, a reminder to move it.
   const done = toastWith(page, `להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);

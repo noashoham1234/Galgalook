@@ -19,6 +19,7 @@ import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
 import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
 import { AssignmentNotes } from '../assignments/history.tsx';
 import { PresenceTag } from './PresenceTag.tsx';
+import { WaitingTag } from '../assignments/WaitingTag.tsx';
 import { NewLabelOffer, PatientDialog } from './PatientDialog.tsx';
 
 function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
@@ -91,6 +92,7 @@ export function PatientDetailPage() {
           <span className="flex flex-wrap items-center gap-3">
             <span>{p.displayName}</span>
             <PresenceTag presence={p.presence} />
+            {p.waitingSince && !p.currentChair ? <WaitingTag /> : null}
           </span>
         }
         description={

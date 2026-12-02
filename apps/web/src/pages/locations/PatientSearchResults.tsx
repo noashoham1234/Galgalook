@@ -6,6 +6,7 @@ import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { cardClass } from '../../components/ui.ts';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
+import { WaitingTag } from '../assignments/WaitingTag.tsx';
 
 /**
  * "חיפוש מטופל/ת" on "מחלקות" (2026-12-02, instead of the patients screen): every patient
@@ -35,6 +36,7 @@ export function PatientSearchResults({ q }: { q: string }) {
                     <span className="flex flex-wrap items-center gap-2 text-lg font-semibold text-navy-950">
                       {p.displayName}
                       <PresenceTag presence={p.presence} />
+                      {p.waitingSince && !p.currentChair ? <WaitingTag /> : null}
                     </span>
                     <span className="flex flex-wrap items-center gap-x-2 text-navy-700">
                       <span className="inline-flex items-center gap-1.5">

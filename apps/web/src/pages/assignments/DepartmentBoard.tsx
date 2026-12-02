@@ -13,7 +13,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type PatientListItem, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, GripVertical, PackageOpen, Pencil, Printer, Shuffle, Warehouse } from 'lucide-react';
+import { Accessibility, ArrowLeftRight, CircleSlash, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -29,7 +29,9 @@ import { cardClass, inputClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { useSwipeRight } from '../../lib/useSwipeRight.ts';
 import { PatientDialog } from '../patients/PatientDialog.tsx';
-import { AssignDialog, ReplaceDialog, ReturnDialog, TransferDialog } from './AssignmentDialogs.tsx';
+import { useClearWaiting } from '../../api/assignments.ts';
+import { AssignDialog, ReplaceDialog, ReturnDialog } from './AssignmentDialogs.tsx';
+import { WaitingTag } from './WaitingTag.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
 import type { PickedPatient } from './Pickers.tsx';
 import { OrderedTag, RequestSentTag } from '../requests/RequestParts.tsx';
@@ -43,7 +45,7 @@ interface BoardChair {
   status: WheelchairStatus;
   /** Free chairs: their storage room. */
   locationName: string | null;
-  from: { id: string; displayName: string; active: boolean } | null;
+  from: { id: string; displayName: string; departmentName: string; active: boolean } | null;
 }
 
 type DropTarget = { kind: 'patient'; patient: PatientListItem; label: string } | { kind: 'storage'; label: string };
@@ -52,7 +54,9 @@ const toPicked = (p: PatientListItem): PickedPatient => ({
   id: p.id,
   displayName: p.displayName,
   departmentName: p.departmentName,
-  currentChair: p.currentChair ? { id: p.currentChair.id, assetCode: p.currentChair.assetCode } : null,
+  currentChair: p.currentChair
+    ? { id: p.currentChair.id, assetCode: p.currentChair.assetCode, modelName: p.currentChair.modelName, seatSizeLabel: p.currentChair.seatSizeLabel }
+    : null,
 });
 
 /** Hebrew texts for screen readers while dragging with the keyboard (dnd-kit). */
@@ -125,7 +129,7 @@ function PatientCard({
     ? {
         ...patient.currentChair,
         locationName: null,
-        from: { id: patient.id, displayName: patient.displayName, active: patient.active },
+        from: { id: patient.id, displayName: patient.displayName, departmentName: patient.departmentName, active: patient.active },
       }
     : null;
   const target = dragging && dragEnabled && patient.active;
@@ -161,6 +165,7 @@ function PatientCard({
               {patient.displayName}
             </Link>
             <PresenceTag presence={patient.presence} />
+            {patient.waitingSince && !patient.currentChair ? <WaitingTag /> : null}
             {!chair && request?.status === 'ordered' ? <OrderedTag /> : null}
           </p>
         </div>
@@ -243,7 +248,14 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
     const chair = active.data.current as BoardChair;
     const target = over?.data.current as DropTarget | undefined;
     if (!target) return;
-    const picked = { id: chair.id, assetCode: chair.assetCode, modelName: chair.modelName, seatSizeLabel: chair.seatSizeLabel, locationName: chair.locationName };
+    const picked = {
+      id: chair.id,
+      assetCode: chair.assetCode,
+      modelName: chair.modelName,
+      seatSizeLabel: chair.seatSizeLabel,
+      locationName: chair.locationName,
+      holder: chair.from,
+    };
     if (target.kind === 'storage') {
       // A free chair is already in storage: nothing to do.
       if (chair.from) setOpen(<ReturnDialog chair={chair} patientDisplayName={chair.from.displayName} onClose={close} />);
@@ -251,23 +263,13 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
     }
     const to = target.patient;
     if (chair.from?.id === to.id) return;
-    if (!chair.from) {
-      // A free chair onto a patient: assign, or a replacement when the patient has a chair.
-      setOpen(
-        to.currentChair ? (
-          <ReplaceDialog patient={toPicked(to)} oldChair={to.currentChair} initialNewChair={picked} onClose={close} />
-        ) : (
-          <AssignDialog chair={picked} patient={toPicked(to)} onClose={close} />
-        ),
-      );
-      return;
-    }
-    // A chair of one patient onto another: moving it (the server refuses a chair in repair too).
-    if (chair.status === 'in_repair') {
+    // A chair of one patient onto another starts the transfer chain (the server refuses a chair in repair too).
+    if (chair.from && chair.status === 'in_repair') {
       toast.show(ASSIGNMENT_MESSAGES.chairInRepair, 'error');
       return;
     }
-    setOpen(<TransferDialog chair={chair} from={chair.from} to={toPicked(to)} onClose={close} />);
+    // Free or someone's chair onto a patient: the chain dialog, at the right step (nothing saved yet).
+    setOpen(<AssignDialog chair={picked} patient={toPicked(to)} onClose={close} />);
   };
 
   /** Swipe right on a patient: assign, or replace when the patient has a chair (not for those who left). */
@@ -277,6 +279,16 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
     return chair
       ? () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />)
       : () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />);
+  };
+
+  const clearWaitingMutation = useClearWaiting();
+  const clearWaiting = async (p: PatientListItem) => {
+    try {
+      await clearWaitingMutation.mutateAsync(p.id);
+      toast.show(`${p.displayName} כבר לא ממתין/ה לכיסא`, 'success');
+    } catch {
+      toast.show('הפעולה נכשלה. נסו שוב.', 'error');
+    }
   };
 
   const actionsFor = (p: PatientListItem): ReactNode => {
@@ -298,14 +310,9 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
           icon: ArrowLeftRight,
           onSelect: () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />),
         });
-      items.push({
-        label: 'העברת הכיסא למטופל/ת אחר/ת',
-        icon: Shuffle,
-        disabledReason: chair.status === 'in_repair' ? ASSIGNMENT_MESSAGES.chairInRepair : undefined,
-        onSelect: () =>
-          setOpen(<TransferDialog chair={chair} from={{ id: p.id, displayName: p.displayName }} onClose={close} />),
-      });
     }
+    // "ממתין/ה לכיסא" can be removed when the patient does not need a chair after all.
+    if (canManage && p.waitingSince && !chair) items.push({ label: 'לא צריך/ה כיסא', icon: CircleSlash, onSelect: () => void clearWaiting(p) });
     if (canEditPatients) items.push({ label: 'עריכה', icon: Pencil, onSelect: () => setOpen(<PatientDialog patient={p} onClose={close} />) });
     if (canPrintLabel) items.push({ label: 'מדבקת שם', icon: Printer, onSelect: () => navigate(`/labels?patients=${p.id}`) });
     return items.length ? <ActionMenu label={`פעולות עבור ${p.displayName}`} items={items} /> : null;

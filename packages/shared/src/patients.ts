@@ -172,6 +172,8 @@ export interface PatientListItem {
   nameAuto: NameAuto;
   /** The patient's open / ordered chair request ("נשלחה בקשה לכיסא" tag while not answered). */
   activeRequest: PatientActiveRequest | null;
+  /** "ממתין/ה לכיסא": since when a transfer chain left the patient without a chair (null = not waiting). */
+  waitingSince: string | null;
 }
 
 /** One chair a patient had (or has), newest first. */

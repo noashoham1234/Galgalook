@@ -108,12 +108,12 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
 
   // 3. "שיוך ל…" opens the confirmation with this chair and this patient; "התקבל" is checked.
   await note.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
-  const assign = page.getByRole('dialog', { name: 'אישור שיוך' });
-  await expect(assign).toContainText(`לשייך את ${chair.assetCode}`);
+  const assign = page.getByRole('dialog', { name: /^שיוך כיסא ל/ });
+  await expect(assign.locator("[data-chain]")).toContainText(chair.assetCode);
   await expect(assign).toContainText(patient.displayName);
   await expect(assign.getByLabel('לסמן את הבקשה כ"התקבל"')).toBeChecked();
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
-  await assign.getByRole('button', { name: 'שיוך', exact: true }).click();
+  await assign.getByRole('button', { name: 'אישור', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);

@@ -1,4 +1,5 @@
 import {
+  ASSIGNMENT_MESSAGES,
   chairAssignProblem,
   formatSeatSize,
   type PatientActiveRequest,
@@ -26,6 +27,8 @@ export interface PickedChair {
   seatSizeLabel: string;
   /** The storage room it is in now. */
   locationName: string | null;
+  /** Whose chair it is now (an assigned chair chosen in the transfer chain); null = from storage. */
+  holder?: { id: string; displayName: string; departmentName: string; active: boolean } | null;
 }
 
 /** A patient chosen in a picker. */
@@ -34,7 +37,7 @@ export interface PickedPatient {
   displayName: string;
   departmentName: string;
   /** The chair the patient has now (only filled by the "any patient" picker and the board). */
-  currentChair?: { id: string; assetCode: string } | null;
+  currentChair?: { id: string; assetCode: string; modelName?: string; seatSizeLabel?: string } | null;
 }
 
 /** One option row: a big button that reads as a radio choice. */
@@ -64,8 +67,9 @@ function Option({ selected, onSelect, children, label }: { selected: boolean; on
 }
 
 /**
- * Available chairs ("זמין" only: active, ready, unassigned), with search and
- * model / size filters. On a phone, "סריקת כיסא" reads the label of the chair
+ * Chairs to choose, with search and model / size filters: available ones ("זמין": active,
+ * ready, unassigned) and – in the transfer chain (`allowAssigned`, 2026-12-02) – also chairs
+ * of other patients ("משויך", ready). On a phone, "סריקת כיסא" reads the label of the chair
  * in front of the user.
  */
 export function ChairPicker({
@@ -75,7 +79,19 @@ export function ChairPicker({
   request,
   error,
   onRequestChair,
+  allowAssigned = false,
+  excludeIds = [],
+  excludeHolderIds = [],
+  offered,
 }: {
+  /** Offer "זמין / משויך" (the transfer chain). */
+  allowAssigned?: boolean;
+  /** Chairs already in the chain (never offered again). */
+  excludeIds?: string[];
+  /** Patients already in the chain: their chairs are not offered. */
+  excludeHolderIds?: string[];
+  /** One chair offered first (the first patient's old chair, freed by the chain). */
+  offered?: { chair: PickedChair; label: string };
   selected: PickedChair | null;
   onSelect: (chair: PickedChair) => void;
   /** "יש לבחור כיסא" after "המשך" without a choice. */
@@ -100,8 +116,9 @@ export function ChairPicker({
   const [seatSizeId, setSeatSizeId] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanProblem, setScanProblem] = useState<string | null>(null);
+  const [kind, setKind] = useState<'available' | 'assigned'>('available');
   const query: WheelchairQuery = {
-    statuses: ['available'],
+    statuses: [kind],
     q,
     modelId: modelId || undefined,
     seatSizeIds: seatSizeId ? [seatSizeId] : undefined,
@@ -113,18 +130,29 @@ export function ChairPicker({
     request ? { statuses: ['available'], modelId: request.modelId, seatSizeIds: [request.seatSizeId], pageSize: 100 } : query,
   );
   const renderChair = (c: WheelchairListItem) => <ChairOptionRow key={c.id} c={c} selected={selected?.id === c.id} onSelect={onSelect} />;
-  const matchingIds = new Set(request && matching.data ? matching.data.items.map((c) => c.id) : []);
+  const offeredHere = (c: WheelchairListItem) =>
+    !excludeIds.includes(c.id) && c.id !== offered?.chair.id && !(c.patient && excludeHolderIds.includes(c.patient.id));
+  const shown = (chairs.data?.items ?? []).filter(offeredHere);
+  // The request's matching chairs are a suggestion among the AVAILABLE chairs only.
+  const showMatching = Boolean(request) && kind === 'available';
+  const matchingIds = new Set(showMatching && matching.data ? matching.data.items.filter(offeredHere).map((c) => c.id) : []);
   const modelSelectId = useId();
   const sizeSelectId = useId();
 
   const onScanned = useCallback(
     (detail: WheelchairDetail) => {
       setScanning(false);
-      const problem = chairAssignProblem({
-        lifecycle: detail.wheelchair.lifecycle,
-        condition: detail.wheelchair.condition,
-        hasActiveAssignment: Boolean(detail.currentAssignment),
-      });
+      const holder = detail.currentAssignment;
+      const problem =
+        holder && allowAssigned
+          ? excludeHolderIds.includes(holder.patientId) || excludeIds.includes(detail.wheelchair.id)
+            ? ASSIGNMENT_MESSAGES.chainRepeat
+            : chairAssignProblem({ lifecycle: detail.wheelchair.lifecycle, condition: detail.wheelchair.condition, hasActiveAssignment: false })
+          : chairAssignProblem({
+              lifecycle: detail.wheelchair.lifecycle,
+              condition: detail.wheelchair.condition,
+              hasActiveAssignment: Boolean(holder),
+            });
       if (problem) {
         setScanProblem(`${detail.wheelchair.assetCode}: ${problem}`);
         return;
@@ -136,9 +164,12 @@ export function ChairPicker({
         modelName: detail.model?.name ?? '',
         seatSizeLabel: detail.seatSize ? formatSeatSize(detail.seatSize) : '',
         locationName: detail.location?.name ?? null,
+        holder: holder
+          ? { id: holder.patientId, displayName: holder.patientDisplayName, departmentName: holder.patientDepartmentName, active: !holder.patientLeft }
+          : null,
       });
     },
-    [onSelect],
+    [onSelect, allowAssigned, excludeHolderIds, excludeIds],
   );
 
   return (
@@ -157,7 +188,28 @@ export function ChairPicker({
           <p className="text-center text-sm text-navy-600">או בחירה מהרשימה:</p>
         </div>
       ) : null}
-      <SearchField label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={q} onChange={setQ} />
+      {allowAssigned ? (
+        <div role="radiogroup" aria-label="אילו כיסאות להציג" data-chair-kind className="inline-flex gap-1 rounded-xl bg-navy-50 p-1">
+          {(
+            [
+              ['available', 'זמין'],
+              ['assigned', 'משויך'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={kind === value}
+              onClick={() => setKind(value)}
+              className={`min-h-11 rounded-lg px-4 font-medium ${kind === value ? 'bg-navy-900 text-white' : 'bg-white text-navy-800 ring-1 ring-navy-200 ring-inset hover:bg-navy-50'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <SearchField label="חיפוש כיסא" placeholder={kind === 'assigned' ? 'קוד כיסא, דגם או שם מטופל/ת' : 'קוד כיסא או דגם'} value={q} onChange={setQ} />
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={modelSelectId} className="font-medium text-navy-900">
@@ -187,6 +239,23 @@ export function ChairPicker({
         </div>
       </div>
       {top}
+      {offered ? (
+        <section aria-label={offered.label} className="space-y-1 rounded-xl border-2 border-teal-200 bg-teal-50/50 p-3" data-offered-chair>
+          <h3 className="font-bold text-navy-950">{offered.label}</h3>
+          <ul role="radiogroup" aria-label={offered.label}>
+            <Option selected={selected?.id === offered.chair.id} label={`${offered.label}: ${offered.chair.assetCode}`} onSelect={() => onSelect(offered.chair)}>
+              <span className="block font-semibold text-navy-950">
+                <span className="ltr-nums">{offered.chair.assetCode}</span>
+              </span>
+              {offered.chair.modelName ? (
+                <span className="block text-navy-800">
+                  <span className="whitespace-nowrap">{offered.chair.modelName}</span> · <span className="ltr-nums whitespace-nowrap">{offered.chair.seatSizeLabel}</span>
+                </span>
+              ) : null}
+            </Option>
+          </ul>
+        </section>
+      ) : null}
       {error ? (
         <p role="alert" data-invalid="true" tabIndex={-1} className="font-medium text-red-700">
           {error}
@@ -199,7 +268,7 @@ export function ChairPicker({
         <ErrorState onRetry={() => void chairs.refetch()} />
       ) : (
         <>
-          {request ? (
+          {showMatching && request ? (
             <section aria-labelledby="matching-title" data-matching className="space-y-2 rounded-xl border-2 border-teal-200 bg-teal-50/50 p-3">
               <h3 id="matching-title" className="font-bold text-navy-950">
                 תואמים לבקשה (דגם ומידה): {request.modelName} · <span className="ltr-nums">{request.seatSizeLabel}</span>
@@ -216,7 +285,7 @@ export function ChairPicker({
               )}
             </section>
           ) : null}
-          {chairs.data.items.length === 0 && onRequestChair ? (
+          {shown.length === 0 && onRequestChair && kind === 'available' ? (
             // Nothing found: the request is the way forward, shown big instead of an empty list.
             <div data-no-chairs className="space-y-3 rounded-xl border-2 border-dashed border-navy-200 p-4 text-center">
               <p className="text-lg font-semibold text-navy-950">לא נמצאו כיסאות פנויים מתאימים.</p>
@@ -225,17 +294,22 @@ export function ChairPicker({
                 בקשה לכיסא
               </button>
             </div>
-          ) : chairs.data.items.filter((c) => !matchingIds.has(c.id)).length === 0 ? (
-            request ? null : <EmptyState title="אין כיסאות פנויים מתאימים" description="נסו לשנות את החיפוש או את הסינון." />
+          ) : shown.filter((c) => !matchingIds.has(c.id)).length === 0 ? (
+            showMatching ? null : (
+              <EmptyState
+                title={kind === 'assigned' ? 'אין כיסאות משויכים מתאימים' : 'אין כיסאות פנויים מתאימים'}
+                description="נסו לשנות את החיפוש או את הסינון."
+              />
+            )
           ) : (
             <>
-              {request ? <h3 className="font-bold text-navy-950">שאר הכיסאות הפנויים</h3> : null}
-              <ul role="radiogroup" aria-label="כיסאות פנויים" className="space-y-1">
-                {chairs.data.items.filter((c) => !matchingIds.has(c.id)).map(renderChair)}
+              {showMatching ? <h3 className="font-bold text-navy-950">שאר הכיסאות הפנויים</h3> : null}
+              <ul role="radiogroup" aria-label={kind === 'assigned' ? 'כיסאות משויכים' : 'כיסאות פנויים'} className="space-y-1">
+                {shown.filter((c) => !matchingIds.has(c.id)).map(renderChair)}
               </ul>
             </>
           )}
-          {onRequestChair && chairs.data.items.length > 0 ? (
+          {onRequestChair && shown.length > 0 ? (
             <button
               type="button"
               className="min-h-11 font-medium text-teal-800 underline underline-offset-2"
@@ -255,9 +329,16 @@ function ChairOptionRow({ c, selected, onSelect }: { c: WheelchairListItem; sele
   return (
             <Option
               selected={selected}
-              label={`${c.assetCode} · ${c.modelName} · ${c.seatSizeLabel} · ${c.location?.name ?? ''}`}
+              label={`${c.assetCode} · ${c.modelName} · ${c.seatSizeLabel} · ${c.patient ? `של ${c.patient.displayName}` : (c.location?.name ?? '')}`}
               onSelect={() =>
-                onSelect({ id: c.id, assetCode: c.assetCode, modelName: c.modelName, seatSizeLabel: c.seatSizeLabel, locationName: c.location?.name ?? null })
+                onSelect({
+                  id: c.id,
+                  assetCode: c.assetCode,
+                  modelName: c.modelName,
+                  seatSizeLabel: c.seatSizeLabel,
+                  locationName: c.patient ? null : (c.location?.name ?? null),
+                  holder: c.patient ? { ...c.patient } : null,
+                })
               }
             >
               <span className="block font-semibold text-navy-950">
@@ -267,7 +348,9 @@ function ChairOptionRow({ c, selected, onSelect }: { c: WheelchairListItem; sele
               <span className="block text-navy-800">
                 <span className="whitespace-nowrap">{c.modelName}</span> · <span className="ltr-nums whitespace-nowrap">{c.seatSizeLabel}</span>
               </span>
-              <span className="block text-sm text-navy-600">{c.location?.name}</span>
+              <span className="block text-sm text-navy-600">
+                {c.patient ? `של ${c.patient.displayName} · מחלקת ${c.patient.departmentName}` : c.location?.name}
+              </span>
             </Option>
   );
 }

@@ -143,15 +143,18 @@ const cases: Case[] = [
     run: (a, role) => a.post(`/wheelchairs/${ids.flow[role].returnChair}/return`, { storageLocationId: ids.storage, condition: 'ready' }),
   },
   {
-    name: 'replace a chair',
+    name: 'replace a chair (transfer chain)',
     allowed: EDITORS,
     run: (a, role) =>
-      a.post(`/patients/${ids.flow[role].replacePatient}/replace-chair`, { wheelchairId: ids.flow[role].replaceChair, storageLocationId: ids.storage, condition: 'ready' }),
+      a.post('/assignments/chain', {
+        links: [{ patientId: ids.flow[role].replacePatient, wheelchairId: ids.flow[role].replaceChair }],
+        oldChair: { storageLocationId: ids.storage, condition: 'ready' },
+      }),
   },
   {
-    name: 'move a chair between patients',
+    name: 'move a chair between patients (transfer chain)',
     allowed: EDITORS,
-    run: (a, role) => a.post('/assignments/transfer', { wheelchairId: ids.flow[role].transferChair, toPatientId: ids.flow[role].transferTo }),
+    run: (a, role) => a.post('/assignments/chain', { links: [{ patientId: ids.flow[role].transferTo, wheelchairId: ids.flow[role].transferChair }] }),
   },
   { name: 'view open repairs ("תחזוקה")', allowed: ALL, run: (a) => a.get('/repairs') },
   {
@@ -216,7 +219,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.replaced', 'assignment.transferred', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

@@ -100,7 +100,9 @@ export function toListItem(chair: ChairRow): WheelchairListItem {
     condition: chair.condition,
     modelName: chair.model.name,
     seatSizeLabel: formatSeatSize(chair.seatSize),
-    patient: active ? { displayName: patientName(active.patient), departmentName: active.patient.department.name } : null,
+    patient: active
+      ? { id: active.patient.id, displayName: patientName(active.patient), departmentName: active.patient.department.name, active: active.patient.active }
+      : null,
     location: location ? { id: location.id, name: location.name, type: location.type } : null,
   };
 }

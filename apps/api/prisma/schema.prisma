@@ -158,6 +158,8 @@ model Patient {
   active          Boolean         @default(true)
   /// "במוסד" / "עתיד/ה להיכנס" (expected – may already get a chair and a request) / "עזב/ה את המוסד" (2026-12-02).
   presence        PatientPresence @default(present)
+  /// "ממתין/ה לכיסא": since when a transfer chain left the patient without a chair (null = not waiting).
+  waitingSince    DateTime?       @map("waiting_since") @db.Timestamptz(3)
   /// Per name part: true = suggested automatically (transliteration) and not yet checked by a person.
   /// A later change of the other language updates it; the name-label completions list it before printing.
   firstNameAuto   Boolean         @default(false) @map("first_name_auto")

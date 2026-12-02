@@ -114,7 +114,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       modelName: byId(db.models, w.modelId)?.name ?? '—',
       seatSizeLabel: size ? formatSeatSize(size) : '—',
       patient: patient
-        ? { displayName: formatPatientName(patient), departmentName: byId(db.departments, patient.departmentId)?.name ?? '—' }
+        ? { id: patient.id, displayName: formatPatientName(patient), departmentName: byId(db.departments, patient.departmentId)?.name ?? '—', active: patient.active }
         : null,
       location: location ? { id: location.id, name: location.name, type: location.type } : null,
     };

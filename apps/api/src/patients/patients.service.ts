@@ -75,6 +75,7 @@ function toListItem(p: PatientRow): PatientListItem {
       : null,
     nameAuto: { firstName: p.firstNameAuto, lastName: p.lastNameAuto, firstNameEn: p.firstNameEnAuto, lastNameEn: p.lastNameEnAuto },
     activeRequest: p.chairRequests[0] ? activeRequestView(p.chairRequests[0]) : null,
+    waitingSince: p.waitingSince?.toISOString() ?? null,
   };
 }
 

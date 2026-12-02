@@ -50,22 +50,22 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await expect(open(page).getByRole('radio').first()).toBeVisible();
   await shot('assign-pick');
-  await open(page).getByRole('radio').nth(pick).click();
+  await open(page).getByRole('radio', { name: /^WC-/ }).nth(pick).click();
   await open(page).getByRole('button', { name: 'המשך' }).click();
   await shot('assign-confirm');
-  await open(page).getByRole('button', { name: 'שיוך', exact: true }).click();
+  await open(page).getByRole('button', { name: 'אישור', exact: true }).click();
   await expect(page.getByTestId('toasts').locator('[data-toast]')).toHaveCount(1);
   await shot('assign-done-first-chair-toast');
   await shot('patient-page-with-chair', true);
 
   // Replace (pick, old chair, done) and return (fields, error, done).
   await page.getByRole('button', { name: 'החלפת כיסא' }).click();
-  await open(page).getByRole('radio').nth(pick).click();
+  await open(page).getByRole('radio', { name: /^WC-/ }).nth(pick).click();
   await open(page).getByRole('button', { name: 'המשך' }).click();
   await shot('replace-old-chair');
   await open(page).getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
   await open(page).getByRole('radio', { name: 'הכיסא תקין' }).check();
-  await open(page).getByRole('button', { name: 'החלפה' }).click();
+  await open(page).getByRole('button', { name: 'אישור', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText('להעביר את מדבקת השם');
   await shot('replace-done-toast');
   await page.getByRole('button', { name: 'החזרה למחסן' }).click();

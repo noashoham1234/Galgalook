@@ -1,17 +1,17 @@
 import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { assignChairSchema, replaceChairSchema, returnChairSchema, transferChairSchema, type AssignmentResult, type TransferResult } from '@galgalook/shared';
+import { assignChairSchema, chainChairSchema, returnChairSchema, type AssignmentResult, type ChainResult } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { AssignmentsService } from './assignments.service.ts';
 
-/** Assign, return and replace chairs (physiotherapist + physio manager; management only views). */
+/** Assign, chains and returns (physiotherapist + physio manager; management only views). */
 @RequirePermission('assignments.manage')
 @Controller()
 export class AssignmentsController {
   constructor(private readonly assignments: AssignmentsService) {}
 
-  /** "שיוך": an available chair to a patient without a chair. */
+  /** "שיוך": an available chair to a patient without a chair (from the chair page). */
   @Post('assignments')
   @HttpCode(200)
   assign(
@@ -21,14 +21,24 @@ export class AssignmentsController {
     return this.assignments.assign(auth.userId, body);
   }
 
-  /** "העברת כיסא" (assignment board): an assigned chair from its patient to another one. */
-  @Post('assignments/transfer')
+  /**
+   * The transfer chain (2026-12-02): assign / replace / take a chair from another patient,
+   * and on down the chain – saved together. Replaces "replace-chair" and "transfer".
+   */
+  @Post('assignments/chain')
   @HttpCode(200)
-  transfer(
+  chain(
     @CurrentAuth() auth: AuthContext,
-    @Body(new ZodValidationPipe(transferChairSchema)) body: z.output<typeof transferChairSchema>,
-  ): Promise<TransferResult> {
-    return this.assignments.transfer(auth.userId, body);
+    @Body(new ZodValidationPipe(chainChairSchema)) body: z.output<typeof chainChairSchema>,
+  ): Promise<ChainResult> {
+    return this.assignments.chain(auth.userId, body);
+  }
+
+  /** "לא צריך/ה כיסא": removes the "ממתין/ה לכיסא" tag. */
+  @Post('patients/:id/waiting/clear')
+  @HttpCode(200)
+  clearWaiting(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<{ ok: true }> {
+    return this.assignments.clearWaiting(auth.userId, id);
   }
 
   /** "החזרה למחסן": storage room + "הכיסא תקין" / "צריך תיקון". */
@@ -40,16 +50,5 @@ export class AssignmentsController {
     @Body(new ZodValidationPipe(returnChairSchema)) body: z.output<typeof returnChairSchema>,
   ): Promise<AssignmentResult> {
     return this.assignments.returnChair(auth.userId, id, body);
-  }
-
-  /** "החלפת כיסא": the old chair back to storage + a new chair, in one step. */
-  @Post('patients/:id/replace-chair')
-  @HttpCode(200)
-  replace(
-    @CurrentAuth() auth: AuthContext,
-    @Param('id') id: string,
-    @Body(new ZodValidationPipe(replaceChairSchema)) body: z.output<typeof replaceChairSchema>,
-  ): Promise<AssignmentResult> {
-    return this.assignments.replace(auth.userId, id, body);
   }
 }

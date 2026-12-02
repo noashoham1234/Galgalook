@@ -42,31 +42,71 @@ export const returnChairSchema = z.object({
 });
 export type ReturnChairInput = z.input<typeof returnChairSchema>;
 
-/** POST /patients/:id/replace-chair – the old chair goes back to storage like a return. */
-export const replaceChairSchema = z.object({
-  wheelchairId: z.string().min(1, { error: 'יש לבחור את הכיסא החדש' }),
-  storageLocationId: storageField,
-  condition: conditionField,
+/**
+ * POST /assignments/chain – the transfer chain (2026-12-02). links[0]: the patient the
+ * user works for (P0) gets a chair; when that chair belonged to someone, that person is
+ * the next link's patient, and so on. The chain ends with an available chair (or P0's
+ * old chair), or stops: the last chair's holder is left without a chair ("ממתין/ה
+ * לכיסא"). P0's old chair, when nobody in the chain takes it, goes to storage
+ * (`oldChair`: storage room + fine / needs repair). Everything is saved together.
+ */
+export const chainLinkSchema = z.object({
+  patientId: z.string().min(1, { error: 'יש לבחור מטופל/ת' }),
+  wheelchairId: z.string().min(1, { error: 'יש לבחור כיסא' }),
+});
+export const chainChairSchema = z.object({
+  links: z.array(chainLinkSchema).min(1, { error: 'יש לבחור כיסא' }).max(20, { error: 'השרשרת ארוכה מדי.' }),
+  oldChair: z
+    .object({ storageLocationId: storageField, condition: conditionField })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
   note: noteField,
-  /** The patient's active request to mark 'התקבל' in the same step (the dialog asks; checked by default). */
+  /** The first patient's active request, to mark "התקבל" (the dialog asks, checked by default). */
   receiveRequestId: z.string().nullable().optional().transform((v) => v ?? null),
 });
-export type ReplaceChairInput = z.input<typeof replaceChairSchema>;
+export type ChainChairInput = z.input<typeof chainChairSchema>;
+
+/** One step of a saved chain. */
+export interface ChainStepResult {
+  patientId: string;
+  patientDisplayName: string;
+  departmentName: string;
+  wheelchairId: string;
+  assetCode: string;
+  /** Whose chair it was (null: it came from storage). */
+  fromPatient: { id: string; displayName: string } | null;
+  /** The patient's chair before this step (P0's old chair, or for later links the chair they just gave away). */
+  previousAssetCode: string | null;
+  /** The patient never had a chair before: no name label yet. */
+  firstChair: boolean;
+}
+
+export interface ChainResult {
+  steps: ChainStepResult[];
+  /** Left without a chair at the end of the chain ("ממתין/ה לכיסא"). */
+  waiting: { id: string; displayName: string; assetCode: string } | null;
+  /** P0's old chair, back in storage. */
+  returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition; patientDisplayName: string } | null;
+}
 
 /**
- * POST /assignments/transfer (4c): an assigned chair goes from its patient (A) to
- * another patient (B). A is left without a chair. If B already has a chair, it is
- * a replacement for B: storageLocationId + condition say where B's old chair goes
- * (required then; the server answers with a field error when they are missing).
+ * What to do with the name labels after a chain (labels belong to the patient): per chair,
+ * the previous holder's label comes off and the new holder's goes on. One line each.
  */
-export const transferChairSchema = z.object({
-  wheelchairId: z.string().min(1, { error: 'יש לבחור כיסא' }),
-  toPatientId: z.string().min(1, { error: 'יש לבחור מטופל/ת' }),
-  storageLocationId: z.string().min(1).nullable().optional().transform((v) => v ?? null),
-  condition: z.enum(RETURN_CONDITIONS).nullable().optional().transform((v) => v ?? null),
-  note: noteField,
-});
-export type TransferChairInput = z.input<typeof transferChairSchema>;
+export function chainLabelLines(result: ChainResult): string[] {
+  const lines: string[] = [];
+  for (const step of result.steps) {
+    if (step.fromPatient) lines.push(removeNameLabelReminder(step.fromPatient.displayName, step.assetCode));
+    if (step.previousAssetCode) lines.push(moveNameLabelReminder(step.patientDisplayName, step.previousAssetCode, step.assetCode));
+    else if (step.firstChair) lines.push(`ל${step.patientDisplayName} עדיין אין מדבקת שם.`);
+    else lines.push(attachNameLabelReminder(step.patientDisplayName, step.assetCode));
+  }
+  if (result.returned && !result.steps.some((s) => s.previousAssetCode === result.returned!.assetCode)) {
+    lines.push(removeNameLabelReminder(result.returned.patientDisplayName, result.returned.assetCode));
+  }
+  return [...new Set(lines)];
+}
 
 export const ASSIGNMENT_MESSAGES = {
   chairRetired: 'הכיסא הוצא משימוש ואי אפשר לשייך אותו.',
@@ -80,6 +120,9 @@ export const ASSIGNMENT_MESSAGES = {
   patientHasChair: 'למטופל/ת כבר יש כיסא. כדי לתת כיסא אחר, משתמשים ב"החלפת כיסא".',
   patientNoChair: 'למטופל/ת אין כרגע כיסא.',
   storageMissing: 'יש לבחור אחד מהמחסנים',
+  chainChanged: 'אחד הכיסאות בשרשרת עבר בינתיים למטופל/ת אחר/ת. יש לפתוח את השיוך מחדש.',
+  chainRepeat: 'אותו כיסא או אותו/ה מטופל/ת מופיעים פעמיים בשרשרת.',
+  waitingNotNeeded: 'המטופל/ת לא ממתין/ה לכיסא.',
 } as const;
 
 /** Movement history reasons (the demo data uses the same words). */
@@ -133,10 +176,4 @@ export interface AssignmentResult {
   firstChair: boolean;
   /** The chair that went back to storage (return / replacement). */
   returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition } | null;
-}
-
-/** After moving a chair between patients (4c). */
-export interface TransferResult extends AssignmentResult {
-  /** The patient the chair came from (now without a chair). */
-  fromPatient: { id: string; displayName: string };
 }

@@ -30,9 +30,12 @@ export interface Catalogs {
 
 /** The patient a chair is assigned to, as shown in titles. */
 export interface AssignedPatientSummary {
+  id: string;
   /** "שם משפחה שם פרטי" */
   displayName: string;
   departmentName: string;
+  /** Not left the institution (a chair of a patient who left goes to a chain without asking for them). */
+  active: boolean;
 }
 
 /** The derived location of a chair (patient's department, or its storage room). */
@@ -47,13 +50,15 @@ export interface ChairTitleParts {
   assetCode: string;
   lifecycle: LifecycleState;
   condition: Condition;
-  patient: AssignedPatientSummary | null;
+  /** The title needs only the name and the department. */
+  patient: Pick<AssignedPatientSummary, 'displayName' | 'departmentName'> | null;
   location: ChairLocationSummary | null;
 }
 
 /** One row in the wheelchair list (already joined with names for display). */
 export interface WheelchairListItem extends ChairTitleParts {
   id: string;
+  patient: AssignedPatientSummary | null;
   status: WheelchairStatus;
   modelName: string;
   /** e.g. "45X40" */
