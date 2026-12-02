@@ -6,6 +6,7 @@ import { NotFoundError } from '../../api/types.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
+import { useIsPhone } from '../../lib/device.ts';
 
 /**
  * Target of a QR label: /c/<token>. Login comes first (RequireAuth returns
@@ -14,6 +15,7 @@ import { buttonClass, cardClass } from '../../components/ui.ts';
 export function QrLinkPage() {
   const { token } = useParams();
   const valid = Boolean(token && isQrToken(token));
+  const phone = useIsPhone();
   const lookup = useQrLookup(valid ? token : undefined);
 
   if (valid && lookup.isSuccess) return <Navigate to={`/wheelchairs/${lookup.data.id}`} replace />;
@@ -29,10 +31,12 @@ export function QrLinkPage() {
             description={QR_NOT_FOUND_MESSAGE}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/scan" className={buttonClass('primary')}>
-                  <ScanLine aria-hidden="true" className="size-5" />
-                  סריקה חוזרת
-                </Link>
+                {phone ? (
+                  <Link to="/scan" className={buttonClass('primary')}>
+                    <ScanLine aria-hidden="true" className="size-5" />
+                    סריקה חוזרת
+                  </Link>
+                ) : null}
                 <Link to="/wheelchairs" className={buttonClass('secondary')}>
                   חיפוש ברשימת הכיסאות
                 </Link>

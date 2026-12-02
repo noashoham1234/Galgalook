@@ -192,6 +192,11 @@ export interface WheelchairQuery {
   /** Only chairs still assigned to a patient who left the institution ("עזב/ה את המוסד"). */
   patientLeft?: boolean;
   /**
+   * The chair list (2026-12-02): no retired chairs, except the exact code match of a number
+   * search (a retired chair is still found by its code).
+   */
+  hideRetired?: boolean;
+  /**
    * "המחלקות שלי" (2026-12-01): hide chairs that are in OTHER departments (assigned to
    * patients there). Chairs in storage rooms and retired chairs stay – they belong to no department.
    */

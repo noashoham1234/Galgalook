@@ -40,7 +40,7 @@ function useVisibleNavGroups() {
   const auth = useAuth();
   const role = auth.status === 'authenticated' ? auth.user.role : null;
   const phone = useIsPhone();
-  const fits = (item: NavItem) => !(phone && item.desktopOnly);
+  const fits = (item: NavItem) => (phone ? !item.desktopOnly : !item.phoneOnly);
   return navGroups
     .map((group) => ({ ...group, items: group.items.filter((item) => fits(item) && (!item.permission || can(role, item.permission))) }))
     .filter((group) => group.items.length > 0);
@@ -58,9 +58,12 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       <nav aria-label="ניווט ראשי" className="flex-1 px-3 pb-6">
-        {/* No visible group titles (2026-12-02): the manager screens follow after a line. */}
+        {/* Small group titles; a group with nothing to show is left out (useVisibleNavGroups). */}
         {groups.map((group, index) => (
-          <div key={group.label} className={index > 0 ? 'mt-4 border-t border-white/10 pt-4' : ''}>
+          <div key={group.label} className={index > 0 ? 'mt-5' : ''}>
+            <p aria-hidden="true" className="mb-1.5 px-3 text-xs font-semibold tracking-wide text-navy-300">
+              {group.label}
+            </p>
             <ul aria-label={group.label} className="space-y-1">
               {group.items.map((item) => (
                 <li key={item.to}>
@@ -83,8 +86,19 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       aria-label="ניווט מהיר"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      {/* Right to left (2026-12-02): מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט. */}
+      {/* Right to left (2026-12-02): תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים. */}
       <ul className="grid grid-cols-4">
+        <li>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-haspopup="dialog"
+            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
+          >
+            <Menu aria-hidden="true" className="size-6" />
+            <span>תפריט</span>
+          </button>
+        </li>
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -104,17 +118,6 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             </li>
           );
         })}
-        <li>
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            aria-haspopup="dialog"
-            className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-navy-600"
-          >
-            <Menu aria-hidden="true" className="size-6" />
-            <span>תפריט</span>
-          </button>
-        </li>
       </ul>
     </nav>
   );

@@ -20,25 +20,31 @@ interface PlaceHeader {
   locationId: string;
 }
 
-/** The title in the place color (text white or dark, whichever reads better), with the floor when entered. */
-function ColoredTitle({ place, kindWord, facts, action }: { place: PlaceHeader; kindWord: string; facts: string; action?: ReactNode }) {
+/**
+ * The banner in the place color (text white or dark, whichever reads better): only the name and
+ * the floor when entered (2026-12-02). Under it: the counts (never broken in the middle) and, on
+ * the left, the page's main button – outside the banner.
+ */
+function PlaceBanner({ place, facts, action }: { place: PlaceHeader; facts: string[]; action?: ReactNode }) {
   return (
-    <div
-      className="mb-6 flex flex-wrap items-center gap-3 rounded-xl px-5 py-4 shadow-sm"
-      style={{ backgroundColor: place.color, color: placeTextColor(place.color) }}
-      data-place-color={place.color}
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{kindWord}</p>
+    <>
+      <div className="rounded-xl px-5 py-4 shadow-sm" style={{ backgroundColor: place.color, color: placeTextColor(place.color) }} data-place-color={place.color}>
         <h1 className="text-2xl font-bold sm:text-3xl">{place.name}</h1>
-        <p className="mt-1">
-          {place.floor ? <>קומה {place.floor} · </> : null}
-          {facts}
-          {place.active ? null : ' · מושבת/ת'}
-        </p>
+        {place.floor ? <p className="mt-1">קומה {place.floor}</p> : null}
       </div>
-      {action}
-    </div>
+      <div className="mt-3 mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="text-navy-800" data-place-facts>
+          {facts.map((f, i) => (
+            <span key={f} className="whitespace-nowrap">
+              {i > 0 ? ' · ' : null}
+              {f}
+            </span>
+          ))}
+          {place.active ? null : <span className="whitespace-nowrap"> · מושבת/ת</span>}
+        </p>
+        {action ? <div className="ms-auto">{action}</div> : null}
+      </div>
+    </>
   );
 }
 
@@ -109,13 +115,12 @@ export function PlacePage() {
     return (
       <>
         {back}
-        <ColoredTitle
+        <PlaceBanner
           place={d}
-          kindWord="מחלקה"
-          facts={`${patientsLabel(d.activePatients)} · ${chairsLabel(d.chairs)}`}
+          facts={[patientsLabel(d.activePatients), chairsLabel(d.chairs)]}
           action={
             canAddPatient && d.active ? (
-              <button type="button" className={buttonClass('secondary')} onClick={() => setAdding(true)}>
+              <button type="button" className={buttonClass('primary')} onClick={() => setAdding(true)}>
                 <UserPlus aria-hidden="true" className="size-5" />
                 הוספת מטופל/ת
               </button>
@@ -132,7 +137,7 @@ export function PlacePage() {
   return (
     <>
       {back}
-      <ColoredTitle place={{ ...s, locationId: s.id }} kindWord="מחסן" facts={chairsLabel(s.chairs)} />
+      <PlaceBanner place={{ ...s, locationId: s.id }} facts={[chairsLabel(s.chairs)]} />
       <StorageChairs locationId={s.id} />
     </>
   );

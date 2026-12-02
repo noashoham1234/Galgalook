@@ -61,7 +61,10 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
 test('several chairs from the list; X takes a chair out and the preview updates at once', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
+  await page.getByRole('button', { name: 'בחירה להדפסה' }).click();
+  // The selection stays while searching (newest first: older chairs are found by their code).
   for (const code of ['WC-1', 'WC-2', 'WC-4']) {
+    await page.getByLabel('חיפוש', { exact: true }).fill(code);
     await page.getByRole('checkbox', { name: `בחירת ${code}`, exact: true }).filter({ visible: true }).check();
   }
   await page.getByRole('button', { name: 'הדפסת ברקודים' }).click();

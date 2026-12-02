@@ -1,10 +1,12 @@
-import { formatSeatSize, WHEELCHAIR_STATUSES, type WheelchairQuery } from '@galgalook/shared';
+import { formatSeatSize, type WheelchairQuery, type WheelchairStatus } from '@galgalook/shared';
 import type { ReactNode } from 'react';
 import type { Catalogs } from '../../api/types.ts';
-import { inputClass } from '../../components/ui.ts';
 import { statusLabels } from '../../i18n/he.ts';
 
 type Update = (patch: Partial<WheelchairQuery>) => void;
+
+/** The only status filters of the chair list (2026-12-02). */
+export const LIST_STATUSES = ['available', 'assigned'] as const satisfies readonly WheelchairStatus[];
 
 function toggle<T>(list: T[] | undefined, value: T): T[] | undefined {
   const current = list ?? [];
@@ -12,7 +14,7 @@ function toggle<T>(list: T[] | undefined, value: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
-/** A pill-shaped checkbox, used for status and seat-size choices. */
+/** A pill-shaped checkbox, used for the status and seat-size choices. */
 function ToggleChip({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
   return (
     <label
@@ -26,75 +28,25 @@ function ToggleChip({ checked, onChange, children }: { checked: boolean; onChang
   );
 }
 
-export function WheelchairFilters({
-  query,
-  catalogs,
-  onChange,
-}: {
-  query: WheelchairQuery;
-  catalogs: Catalogs | undefined;
-  onChange: Update;
-}) {
-  const departments = catalogs?.locations.filter((l) => l.type === 'department') ?? [];
-  const storageRooms = catalogs?.locations.filter((l) => l.type === 'storage') ?? [];
-
+/**
+ * The chair-list filters (2026-12-02): "זמין / משויך" and the seat sizes – nothing else.
+ * Without a status choice the list shows every chair except retired ones.
+ */
+export function ChairListFilters({ query, catalogs, onChange }: { query: WheelchairQuery; catalogs: Catalogs | undefined; onChange: Update }) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="filter-model" className="font-medium text-navy-900">
-          דגם
-        </label>
-        <select
-          id="filter-model"
-          className={inputClass}
-          value={query.modelId ?? ''}
-          onChange={(e) => onChange({ modelId: e.target.value || undefined })}
-        >
-          <option value="">כל הדגמים</option>
-          {catalogs?.models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
+    <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:gap-x-8">
+      <fieldset>
+        <legend className="mb-2 font-medium text-navy-900">סטטוס</legend>
+        <div className="flex flex-wrap gap-2">
+          {LIST_STATUSES.map((status) => (
+            <ToggleChip key={status} checked={query.statuses?.includes(status) ?? false} onChange={() => onChange({ statuses: toggle(query.statuses, status) })}>
+              {statusLabels[status]}
+            </ToggleChip>
           ))}
-        </select>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="filter-location" className="font-medium text-navy-900">
-          מיקום
-        </label>
-        <select
-          id="filter-location"
-          className={inputClass}
-          aria-describedby="filter-location-hint"
-          value={query.locationId ?? ''}
-          onChange={(e) => onChange({ locationId: e.target.value || undefined })}
-        >
-          <option value="">כל המיקומים</option>
-          <optgroup label="מחלקות">
-            {departments.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="מחסנים">
-            {storageRooms.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <p id="filter-location-hint" className="text-sm text-navy-600">
-          מחלקה: כיסאות של מטופלי המחלקה. מחסן: כיסאות לא משויכים שנמצאים בו.
-        </p>
-      </div>
-
-      <fieldset className="sm:col-span-2">
-        <legend className="mb-2 font-medium text-navy-900">
-          מידה <span className="font-normal text-navy-600">(רוחב X עומק, ס"מ)</span>
-        </legend>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="mb-2 font-medium text-navy-900">מידה</legend>
         <div className="flex flex-wrap gap-2">
           {catalogs?.seatSizes.map((size) => (
             <ToggleChip
@@ -108,25 +60,5 @@ export function WheelchairFilters({
         </div>
       </fieldset>
     </div>
-  );
-}
-
-/** Status toggle buttons – always visible above the advanced filters. */
-export function StatusFilter({ query, onChange }: { query: WheelchairQuery; onChange: Update }) {
-  return (
-    <fieldset>
-      <legend className="mb-2 font-medium text-navy-900">סטטוס</legend>
-      <div className="flex flex-wrap gap-2">
-        {WHEELCHAIR_STATUSES.map((status) => (
-          <ToggleChip
-            key={status}
-            checked={query.statuses?.includes(status) ?? false}
-            onChange={() => onChange({ statuses: toggle(query.statuses, status) })}
-          >
-            {statusLabels[status]}
-          </ToggleChip>
-        ))}
-      </div>
-    </fieldset>
   );
 }

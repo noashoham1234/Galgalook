@@ -109,6 +109,19 @@ describe('GET /wheelchairs (list) – the same behavior as the demo screens', ()
   });
 });
 
+describe('the chair list screen (2026-12-02): newest first, no retired chairs except the exact code match', () => {
+  it('active=1 hides retired chairs; searching a retired chair by its code still finds it first', async () => {
+    const list = await all('&active=1&dir=desc');
+    expect(list.some((c) => c.lifecycle === 'retired')).toBe(false);
+    const numbers = list.map((c) => Number(c.assetCode.slice(3)));
+    expect(numbers).toEqual([...numbers].sort((x, y) => y - x));
+    const found = (await physio.get('/wheelchairs?q=14&active=1&dir=desc')).body;
+    expect(found.items[0]).toMatchObject({ assetCode: 'WC-14', lifecycle: 'retired' });
+    expect(found.items.slice(1).some((c: WheelchairListItem) => c.lifecycle === 'retired')).toBe(false);
+    expect(found.total).toBe(found.items.length);
+  });
+});
+
 describe('GET /wheelchairs/:id, /catalogs, /dashboard', () => {
   it('returns the chair page data with derived status, location and history', async () => {
     const chair = await prisma.wheelchair.findUniqueOrThrow({ where: { assetNumber: 5 } });

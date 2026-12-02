@@ -1,6 +1,6 @@
 import type { WheelchairQuery } from '@galgalook/shared';
-import { ChevronLeft, Plus, QrCode, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CheckSquare, ChevronLeft, Plus, QrCode, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
@@ -11,18 +11,12 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { Pagination } from '../../components/Pagination.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
-import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { buttonClass, cardClass } from '../../components/ui.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { SearchField } from '../../components/SearchField.tsx';
-import { sortOptions } from '../../i18n/he.ts';
 import { buildFilterChips } from '../../lib/activeFilters.ts';
-import {
-  CLEAR_ALL_FILTERS,
-  countAdvancedFilters,
-  parseWheelchairQuery,
-  toSearchParams,
-} from '../../lib/wheelchairQueryParams.ts';
-import { StatusFilter, WheelchairFilters } from './WheelchairFilters.tsx';
+import { CLEAR_ALL_FILTERS, parseWheelchairQuery, toSearchParams } from '../../lib/wheelchairQueryParams.ts';
+import { ChairListFilters } from './WheelchairFilters.tsx';
 
 // ---------- Selection (for printing QR labels) ----------
 
@@ -100,7 +94,7 @@ function RowCheckbox({ item, selection }: { item: WheelchairListItem; selection:
   );
 }
 
-function SelectionBar({ selection }: { selection: Selection }) {
+function SelectionBar({ selection, onDone }: { selection: Selection; onDone: () => void }) {
   const navigate = useNavigate();
   const count = selection.selected.size;
 
@@ -109,13 +103,13 @@ function SelectionBar({ selection }: { selection: Selection }) {
 
   return (
     <div
-      hidden={count === 0}
+
       className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4"
     >
       <p className="me-auto font-semibold text-navy-950">{selectedCountLabel(count)}</p>
-      <button type="button" className={buttonClass('ghost')} onClick={selection.clear}>
+      <button type="button" className={buttonClass('ghost')} onClick={onDone}>
         <X aria-hidden="true" className="size-5" />
-        ניקוי בחירה
+        ביטול הבחירה
       </button>
       <button type="button" className={buttonClass('primary')} onClick={printLabels}>
         <QrCode aria-hidden="true" className="size-5" />
@@ -186,15 +180,17 @@ function ResultsList({ items, selection, selectable }: { items: WheelchairListIt
 export function WheelchairListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parseWheelchairQuery(searchParams), [searchParams]);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const advancedId = useId();
   const selection = useSelection();
-  // Selecting chairs is for printing QR labels – a computer-only screen.
+  // Selecting chairs is for printing barcode labels – a computer-only screen; the checkboxes
+  // appear only after "בחירה להדפסה".
   const phone = useIsPhone();
-  const selectable = useCan('labels.print') && !phone;
+  const canSelect = useCan('labels.print') && !phone;
+  const [selecting, setSelecting] = useState(false);
+  const selectable = canSelect && selecting;
 
   const catalogs = useCatalogs();
-  const list = useWheelchairList(query);
+  // Always the newest chair first (no sort choice), without retired chairs (found by their code).
+  const list = useWheelchairList({ ...query, sortBy: undefined, sortDir: 'desc', hideRetired: true });
 
   // Built from the LATEST address (not this render's copy): two quick changes in a row
   // (e.g. "ניקוי הכול" and then a location) must not bring back an old filter.
@@ -209,18 +205,13 @@ export function WheelchairListPage() {
     );
   };
 
-  const advancedCount = countAdvancedFilters(query);
   const chips = buildFilterChips(query, catalogs.data);
-  // Keep the current sort when clearing filters.
   const clearAll = () => update(CLEAR_ALL_FILTERS);
-
-  const sortValue = `${query.sortBy ?? 'assetCode'}:${query.sortDir ?? 'asc'}`;
 
   return (
     <>
       <PageHeader
         title="כיסאות גלגלים"
-        description="חיפוש, סינון וצפייה בכל הכיסאות במלאי"
         actions={
           <GuardedLink permission="chairs.edit" to="/wheelchairs/new" className={buttonClass('primary')}>
             <Plus aria-hidden="true" className="size-5" />
@@ -230,60 +221,14 @@ export function WheelchairListPage() {
       />
 
       <section className={`${cardClass} mb-4 space-y-4 p-4`} aria-label="חיפוש וסינון">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <SearchField
-            id="wheelchair-search"
-            label="חיפוש"
-            placeholder="מספר כיסא (למשל 5), שם מטופל/ת, דגם, יצרן או מספר סידורי"
-            value={query.q}
-            onChange={(q) => update({ q })}
-          />
-
-          <div className="flex flex-col gap-1.5 sm:w-64">
-            <label htmlFor="wheelchair-sort" className="font-medium text-navy-900">
-              מיון
-            </label>
-            <select
-              id="wheelchair-sort"
-              className={inputClass}
-              value={sortValue}
-              onChange={(e) => {
-                const option = sortOptions.find((o) => `${o.field}:${o.dir}` === e.target.value);
-                if (option) update({ sortBy: option.field, sortDir: option.dir === 'desc' ? 'desc' : undefined });
-              }}
-            >
-              {sortOptions.map((o) => (
-                <option key={`${o.field}:${o.dir}`} value={`${o.field}:${o.dir}`}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <StatusFilter query={query} onChange={update} />
-
-        <div>
-          <button
-            type="button"
-            className={buttonClass('secondary')}
-            aria-expanded={advancedOpen}
-            aria-controls={advancedId}
-            onClick={() => setAdvancedOpen((o) => !o)}
-          >
-            <SlidersHorizontal aria-hidden="true" className="size-5" />
-            סינון מתקדם
-            {advancedCount > 0 ? (
-              <span className="rounded-full bg-teal-600 px-2 text-sm text-white">
-                {advancedCount}
-                <span className="sr-only"> סינונים פעילים</span>
-              </span>
-            ) : null}
-          </button>
-          <div id={advancedId} hidden={!advancedOpen} className="mt-4 border-t border-navy-100 pt-4">
-            <WheelchairFilters query={query} catalogs={catalogs.data} onChange={update} />
-          </div>
-        </div>
+        <SearchField
+          id="wheelchair-search"
+          label="חיפוש"
+          placeholder="קוד כיסא, שם מטופל/ת, דגם, יצרן או מספר סידורי"
+          value={query.q}
+          onChange={(q) => update({ q })}
+        />
+        <ChairListFilters query={query} catalogs={catalogs.data} onChange={update} />
       </section>
 
       {chips.length > 0 ? (
@@ -324,7 +269,16 @@ export function WheelchairListPage() {
         ) : (
           <div className={list.isPlaceholderData ? 'opacity-60 transition-opacity' : ''}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-1">
-              {selectable ? <SelectPageCheckbox items={list.data.items} selection={selection} /> : <span />}
+              {selectable ? (
+                <SelectPageCheckbox items={list.data.items} selection={selection} />
+              ) : canSelect ? (
+                <button type="button" className={buttonClass('ghost', 'min-h-11 text-sm')} onClick={() => setSelecting(true)}>
+                  <CheckSquare aria-hidden="true" className="size-5" />
+                  בחירה להדפסה
+                </button>
+              ) : (
+                <span />
+              )}
               <p className="text-sm text-navy-600" aria-live="polite">
                 {selection.selected.size > 0 ? selectedCountLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
               </p>
@@ -345,7 +299,15 @@ export function WheelchairListPage() {
         )}
       </section>
 
-      {selectable ? <SelectionBar selection={selection} /> : null}
+      {selectable ? (
+        <SelectionBar
+          selection={selection}
+          onDone={() => {
+            selection.clear();
+            setSelecting(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

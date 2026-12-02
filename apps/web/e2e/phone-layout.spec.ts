@@ -34,16 +34,16 @@ test('top bar: only the logo, icons that do not overlap, nothing cut', async ({ 
   for (const b of boxes) expect(b.x >= 0 && b.x + b.width <= width).toBe(true);
 });
 
-test('bottom bar right to left: מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט; the menu opens from the right, navy to the bottom, readable, scrolls inside', async ({ page }) => {
+test('bottom bar right to left: תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים; the menu opens from the right, navy to the bottom, readable, scrolls inside', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs');
   const bar = page.getByRole('navigation', { name: 'ניווט מהיר' });
-  await expect(bar.getByRole('listitem')).toHaveText(['מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים', 'תפריט']);
+  await expect(bar.getByRole('listitem')).toHaveText(['תפריט', 'מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים']);
   const width = await viewportWidth(page);
   const first = await box(bar.getByRole('listitem').first());
   expect(first.x + first.width).toBeGreaterThan(width - 10);
   const more = await box(bar.getByRole('button', { name: 'תפריט' }));
-  expect(more.x).toBeLessThan(10);
+  expect(more.x + more.width).toBeGreaterThan(width - 10);
 
   await bar.getByRole('button', { name: 'תפריט' }).click();
   const menu = page.getByRole('dialog', { name: 'תפריט' });
@@ -73,8 +73,9 @@ test('computer-only screens opened on a phone go to "מחלקות" with a short 
 
 test('no printing on a phone: no selection in the lists, no print button on the chair page', async ({ page }) => {
   await loginViaApi(page, ADMIN);
-  await page.goto('/wheelchairs');
+  await page.goto('/wheelchairs?q=WC-1');
   await expect(page.getByRole('link', { name: /WC-1/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'בחירה להדפסה' })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: /בחירת WC-/ })).toHaveCount(0);
   await expect(page.getByText('בחר הכול בעמוד')).toHaveCount(0);
   await page.getByRole('link', { name: /WC-1/ }).first().click();

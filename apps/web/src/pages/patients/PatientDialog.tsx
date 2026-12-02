@@ -14,7 +14,7 @@ import {
   transliterateHebrewName,
 } from '@galgalook/shared';
 import { AlertTriangle, Printer } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
@@ -114,7 +114,16 @@ export function PatientDialog({
    * overwritten. Which parts are automatic is saved with the patient (`nameAuto`), so it
    * also works when editing, and the name-label screen asks to check them before printing.
    */
-  const [auto, setAuto] = useState<NameAuto>(() => patient?.nameAuto ?? NO_AUTO_NAMES);
+  // The marks live in a ref (read and written right in the typing handler, never inside a
+  // React state update – that wrote into the wrong field on phones) and are copied to state
+  // for drawing the "הוצע אוטומטית" notes.
+  const autoRef = useRef<NameAuto>(patient?.nameAuto ?? NO_AUTO_NAMES);
+  const [auto, setAutoState] = useState<NameAuto>(autoRef.current);
+  const setAuto = (next: NameAuto) => {
+    autoRef.current = next;
+    setAutoState(next);
+  };
+  /** Fills the other-language part from `value` (the WHOLE text of `part`) unless it was typed by hand. */
   const fillOther = (part: NamePart, value: string, current: NameAuto): NameAuto => {
     const other = OTHER_PART[part];
     const otherValue = (getValues(other) ?? '').trim();
@@ -126,13 +135,13 @@ export function PatientDialog({
   };
   const onNameTyped = (part: NamePart, value: string) => {
     setSameNameWarning(null);
-    // Typed by hand: not automatic any more; the other language follows if it may.
-    setAuto((current) => fillOther(part, value, { ...current, [part]: false }));
+    // Typed by hand: not automatic any more; the other language follows if it may (every keystroke).
+    setAuto(fillOther(part, value, { ...autoRef.current, [part]: false }));
   };
   // Editing an existing patient: fill what is missing right away.
   useEffect(() => {
     if (!patient) return;
-    let next = auto;
+    let next = autoRef.current;
     // A part saved before these marks existed that is exactly the transliteration of the other
     // language was a suggestion nobody changed: treat it as automatic, so it follows changes.
     for (const part of ['lastName', 'firstName'] as const) {

@@ -1,7 +1,7 @@
 import { parseChairQrText } from '@galgalook/shared';
 import { CameraOff, Keyboard, RotateCcw, ScanLine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { isPhoneDevice } from '../../lib/device.ts';
 import { scanner, ScannerError, type ScannerErrorKind } from '../../adapters/scanner.ts';
 import { scannerErrorMessages } from './scannerMessages.ts';
@@ -20,18 +20,9 @@ type ScanState = 'starting' | 'scanning' | 'found' | 'error';
  * with a note. The chair code can always be typed instead.
  */
 export function ScanPage() {
-  // Camera scanning is for phones (lib/device.ts); a computer gets only the chair-code search.
+  // Phones only (2026-12-02): a computer finds a chair by its code in the chair list's search.
   const [camera] = useState(isPhoneDevice);
-  if (!camera) {
-    return (
-      <>
-        <PageHeader title="חיפוש כיסא לפי קוד" description="סריקה במצלמה זמינה בטלפון. במחשב מחפשים את הכיסא לפי קוד הכיסא." />
-        <div className="max-w-xl">
-          <CodeSearch title="חיפוש לפי קוד כיסא" />
-        </div>
-      </>
-    );
-  }
+  if (!camera) return <Navigate to="/wheelchairs" replace />;
   return <CameraScan />;
 }
 

@@ -23,31 +23,38 @@ export interface NavItem {
   shortLabel?: string;
   /** Only on computers (dashboard, printing, settings, user management); a phone opening it is sent to "מחלקות". */
   desktopOnly?: boolean;
+  /** Only on phones ("סריקת ברקוד" – not on a computer at all, 2026-12-02). */
+  phoneOnly?: boolean;
 }
 
 export interface NavGroup {
-  /** For screen readers only – the menu has no visible group titles (2026-12-02). */
+  /** A small title above the group ("ראשי" / "כלים" / "ניהול"). */
   label: string;
   items: NavItem[];
 }
 
 /**
- * The menu (2026-12-02, same order on phones and computers): the work screens,
- * then – after a line – the manager / management screens. Screens of later
- * phases are not shown until they are built (ספירת מלאי והזמנות comes after
- * "ניהול משתמשים"). The account items (name, role, החלפת סיסמה, יציאה) follow at
- * the end of the menu (UserPanel).
+ * The menu (user decision 2026-12-02, after the 4R-c review), with small group titles:
+ * "ראשי" (computer: לוח בקרה, מחלקות, כיסאות גלגלים; phone: מחלקות, סריקת ברקוד, כיסאות
+ * גלגלים), "כלים", "ניהול". Items the user may not open, or that are not for this device,
+ * are not shown; an empty group is not shown at all. Screens of later phases appear only
+ * when built (ספירת מלאי והזמנות → "ניהול"). The account items (name, role, החלפת
+ * סיסמה, יציאה) follow at the end of the menu (UserPanel).
  */
 export const navGroups: NavGroup[] = [
   {
-    label: 'מסכי עבודה',
+    label: 'ראשי',
     items: [
       { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, desktopOnly: true },
       { to: '/locations', label: 'מחלקות', icon: MapPin },
-      { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine },
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print', desktopOnly: true },
+      { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine, phoneOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility },
-      { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
+    ],
+  },
+  {
+    label: 'כלים',
+    items: [
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print', desktopOnly: true },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
     ],
@@ -55,15 +62,16 @@ export const navGroups: NavGroup[] = [
   {
     label: 'ניהול',
     items: [
-      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
+      { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
       { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
+      { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
     ],
   },
 ];
 
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
-/** The phone bottom bar, right to left; "תפריט" follows as the last (left-most) button. */
+/** The phone bottom bar after "תפריט" (which is the first, right-most button – 2026-12-02). */
 export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
 
 /** The first screen on a phone (and where a phone goes from a computer-only screen). */

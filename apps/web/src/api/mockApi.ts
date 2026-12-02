@@ -192,6 +192,8 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         );
       }
       if (query.statuses?.length) chairs = chairs.filter((w) => query.statuses!.includes(statusOf(w)));
+      // The chair list hides retired chairs – except the exact code match.
+      if (query.hideRetired) chairs = chairs.filter((w) => w.lifecycle !== 'retired' || w.assetCode === exactCode);
       if (query.modelId) chairs = chairs.filter((w) => w.modelId === query.modelId);
       if (query.seatSizeIds?.length) chairs = chairs.filter((w) => query.seatSizeIds!.includes(w.seatSizeId));
       // Department -> chairs of its patients; storage -> unassigned chairs kept there.
@@ -205,9 +207,11 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
 
       const sizeOf = (w: Wheelchair) => byId(db.seatSizes, w.seatSizeId) ?? { widthCm: 0, depthCm: 0 };
       const dir = query.sortDir === 'desc' ? -1 : 1;
+      // Chair codes have no leading zeros (WC-2 < WC-10): compare the numbers.
+      const num = (w: Wheelchair) => Number(w.assetCode.replace(/\D/g, ''));
       chairs.sort((a, b) => {
-        const primary = query.sortBy === 'seatSize' ? compareSeatSizes(sizeOf(a), sizeOf(b)) : a.assetCode.localeCompare(b.assetCode);
-        return primary * dir || a.assetCode.localeCompare(b.assetCode);
+        const primary = query.sortBy === 'seatSize' ? compareSeatSizes(sizeOf(a), sizeOf(b)) : num(a) - num(b);
+        return primary * dir || num(a) - num(b);
       });
       if (exactCode) {
         const exactIndex = chairs.findIndex((w) => w.assetCode === exactCode);

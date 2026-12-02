@@ -137,8 +137,8 @@ function PlaceCard({
       )}
       {/* Statistics per model are on the dashboard only (2026-12-02). */}
       <p className="mt-3 px-4 pb-4 text-navy-800">
-        {facts ? <>{facts} · </> : null}
-        {chairs}
+        {facts ? <span className="whitespace-nowrap">{facts} · </span> : null}
+        <span className="whitespace-nowrap">{chairs}</span>
       </p>
     </li>
   );

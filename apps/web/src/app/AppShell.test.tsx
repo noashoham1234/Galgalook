@@ -75,13 +75,15 @@ describe('AppShell', () => {
     expect(button).toHaveFocus();
   });
 
-  it('menu order (2026-12-02) and items by role; no screens of future phases', () => {
+  it('menu groups (computer, 2026-12-02): ראשי / כלים / ניהול; items by role; empty groups and future phases not shown', () => {
     const names = (nav: HTMLElement) => within(nav).getAllByRole('link').map((a) => a.textContent);
+    const groups = (nav: HTMLElement) => within(nav).getAllByRole('list').map((l) => l.getAttribute('aria-label'));
     setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physiotherapist' } });
     const { unmount } = renderShell();
     let nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
-    // A physiotherapist: no requests screen, no settings, no user management.
-    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'סריקת ברקוד', 'הדפסת מדבקות', 'כיסאות גלגלים', 'תחזוקה', 'ציוד נלווה']);
+    // A physiotherapist: no requests screen, no settings, no user management. No "סריקת ברקוד" on a computer.
+    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'כיסאות גלגלים', 'הדפסת מדבקות', 'ציוד נלווה', 'תחזוקה']);
+    expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
     unmount();
 
     for (const role of ['physio_manager', 'management'] as const) {
@@ -91,14 +93,13 @@ describe('AppShell', () => {
       expect(names(nav)).toEqual([
         'לוח בקרה',
         'מחלקות',
-        'סריקת ברקוד',
-        ...(role === 'physio_manager' ? ['הדפסת מדבקות'] : []),
         'כיסאות גלגלים',
-        'תחזוקה',
+        ...(role === 'physio_manager' ? ['הדפסת מדבקות'] : []),
         'בקשות לכיסאות',
         'ציוד נלווה',
-        'ניהול משתמשים',
+        'תחזוקה',
         'הגדרות מוסד',
+        'ניהול משתמשים',
       ]);
       expect(within(nav).queryByRole('link', { name: /דוחות|ספירת מלאי|הזמנות/ })).not.toBeInTheDocument();
       view.unmount();
@@ -124,11 +125,11 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('link', { name: /לוח בקרה/ })).not.toHaveAttribute('aria-current');
   });
 
-  it('phone bottom bar: מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט; the menu opens and closes with the keyboard', async () => {
+  it('phone bottom bar: תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים; the menu opens and closes with the keyboard', async () => {
     const user = userEvent.setup();
     renderShell();
     const bar = screen.getByRole('navigation', { name: 'ניווט מהיר' });
-    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים', 'תפריט']);
+    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['תפריט', 'מחלקות', 'סריקת ברקוד', 'כיסאות גלגלים']);
     await user.click(within(bar).getByRole('button', { name: 'תפריט' }));
     expect(screen.getByRole('dialog', { name: 'תפריט' })).toBeInTheDocument();
     await user.keyboard('{Escape}');

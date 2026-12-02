@@ -35,8 +35,7 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
   await shot(page, 'chairs');
-  await page.getByRole('button', { name: /סינון מתקדם/ }).click();
-  await shot(page, 'chairs-advanced-filters');
+
 
   // Menus.
   await phoneMenuButton(page).click();

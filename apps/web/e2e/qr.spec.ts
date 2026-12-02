@@ -22,11 +22,12 @@ test('a label link asks for a login first, then opens the chair page (nothing sh
   await expect(page).toHaveURL(/\/wheelchairs\/[0-9a-f-]{36}$/);
 });
 
-test('an unknown label shows a clear message', async ({ page }) => {
+test('an unknown label shows a clear message', async ({ page, isMobile }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/c/AAAAAAAAAAAAAAAAAAAAAA');
   await expect(page.getByText('המדבקה לא מזוהה', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'סריקה חוזרת' })).toBeVisible();
+  // Scanning again is for phones only.
+  await expect(page.getByRole('link', { name: 'סריקה חוזרת' })).toHaveCount(isMobile ? 1 : 0);
 });
 
 test('scanning a label with the camera opens the chair page (phone)', async ({ page }, testInfo) => {
@@ -37,16 +38,16 @@ test('scanning a label with the camera opens the chair page (phone)', async ({ p
   await expect(chairHeading(page)).toContainText(E2E_QR_CHAIR, { timeout: 20_000 });
 });
 
-test('computer: "סריקת ברקוד" in the menu opens the chair-code search (no camera)', async ({ page }, testInfo) => {
+test('computer: no "סריקת ברקוד" anywhere; its address goes to the chair list, whose search finds a code', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop layout');
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
-  await page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'סריקת ברקוד' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'חיפוש כיסא לפי קוד' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'סריקת ברקוד' })).toHaveCount(0);
+  await page.goto('/scan');
+  await expect(page).toHaveURL(/\/wheelchairs$/);
   await expect(page.locator('video')).toHaveCount(0);
-  await page.getByLabel('קוד כיסא', { exact: true }).fill('WC-7');
-  await page.getByRole('button', { name: 'חיפוש הכיסא' }).click();
-  await expect(page).toHaveURL(/\/wheelchairs\?q=WC-7$/);
+  await page.getByLabel('חיפוש', { exact: true }).fill('WC-7');
+  await expect(page.getByRole('link', { name: /WC-7 – / }).first()).toBeVisible();
 });
 
 test('phone: without camera permission a Hebrew explanation, and the chair code can be typed', async ({ page }, testInfo) => {

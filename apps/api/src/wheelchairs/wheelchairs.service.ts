@@ -131,7 +131,7 @@ export class WheelchairsService {
   // ---------- List ----------
 
   /** Search + filters, as one database filter. */
-  private async listWhere(query: WheelchairQuery): Promise<{ where: Prisma.WheelchairWhereInput; exactNumber: number | null }> {
+  private async listWhere(query: WheelchairQuery): Promise<{ where: Prisma.WheelchairWhereInput; exactWhere: Prisma.WheelchairWhereInput; exactNumber: number | null }> {
     const and: Prisma.WheelchairWhereInput[] = [];
     const q = query.q?.trim();
     const codeNumber = q ? parseChairCodeQuery(q) : null;
@@ -178,11 +178,14 @@ export class WheelchairsService {
       const mine = query.myDepartmentIds.filter(isUuid);
       and.push({ assignments: { none: { endedAt: null, patient: { departmentId: { notIn: mine } } } } });
     }
-    return { where: and.length ? { AND: and } : {}, exactNumber: codeNumber };
+    // The exact code match may be a retired chair; the rest of the list hides them when asked.
+    const exactWhere: Prisma.WheelchairWhereInput = and.length ? { AND: [...and] } : {};
+    if (query.hideRetired) and.push({ lifecycle: 'active' });
+    return { where: and.length ? { AND: and } : {}, exactWhere, exactNumber: codeNumber };
   }
 
   async list(query: WheelchairQuery): Promise<Paginated<WheelchairListItem>> {
-    const { where, exactNumber } = await this.listWhere(query);
+    const { where, exactWhere, exactNumber } = await this.listWhere(query);
     const dir = query.sortDir === 'desc' ? 'desc' : 'asc';
     const orderBy: Prisma.WheelchairOrderByWithRelationInput[] =
       query.sortBy === 'seatSize'
@@ -190,14 +193,14 @@ export class WheelchairsService {
         : [{ assetNumber: dir }];
 
     const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
-    const total = await this.prisma.wheelchair.count({ where });
+    // The exact code match (WC-5 for "5") is always first – even a retired one; the rest follow the sort.
+    const exact = exactNumber
+      ? await this.prisma.wheelchair.findFirst({ where: { AND: [exactWhere, { assetNumber: exactNumber }] }, include: chairInclude })
+      : null;
+    const exactOutside = exact !== null && exact.lifecycle === 'retired' && Boolean(query.hideRetired);
+    const total = (await this.prisma.wheelchair.count({ where })) + (exactOutside ? 1 : 0);
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(1, query.page ?? 1), lastPage);
-
-    // The exact code match (WC-5 for "5") is always first; the rest follow the sort.
-    const exact = exactNumber
-      ? await this.prisma.wheelchair.findFirst({ where: { AND: [where, { assetNumber: exactNumber }] }, include: chairInclude })
-      : null;
     let rows: ChairRow[];
     if (exact) {
       const rest: Prisma.WheelchairWhereInput = { AND: [where, { id: { not: exact.id } }] };

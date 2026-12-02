@@ -54,6 +54,15 @@ After talking with a physiotherapist the user changed direction. **Where any lat
 **G. Chair search**
 18. The chair list has **one general search** (code, model, location, patient), **one choice "זמין" or "משויך"** and the **sizes** (several). **No sort – always newest first. No "סינון מתקדם".** *(proposed)* The status choice is "הכול / זמין / משויך / בתיקון" (one choice); retired chairs are shown only when searching their code (they are not lost). Selecting chairs for barcode printing: a button "בחירה להדפסה" shows the checkboxes only then.
 
+**Changes after the 4R-c review (2026-12-02) – they override items 18–20 below where they differ:**
+- Menu with small group titles. Computer – "ראשי": לוח בקרה, מחלקות, כיסאות גלגלים; "כלים": הדפסת מדבקות, בקשות לכיסאות, ציוד נלווה; "ניהול": תחזוקה, הגדרות מוסד, ניהול משתמשים. Phone – "ראשי": מחלקות, סריקת ברקוד, כיסאות גלגלים (no dashboard), then the same groups. An item the user may not open is not shown; an empty group is not shown, title included. The user's name, "החלפת סיסמה" and "יציאה" stay at the end.
+- "סריקת ברקוד" is on phones only – on a computer it appears nowhere; there a chair is found by its code in the "כיסאות גלגלים" search.
+- Phone bottom bar, right to left: תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים.
+- "כיסאות גלגלים" (computer and phone): one general search (chair code, patient name, model, manufacturer, serial number); no sort – newest first; filter "זמין / משויך" only (no "בתיקון", "הוצא משימוש", "סינון מתקדם", model or location); seat sizes.
+- Patient name transliteration: the whole name, into the right field, updated on every change while the other language was not typed by hand (add and edit dialogs; also on phones).
+- Department page: a banner in the department color with the name and the floor only; under it, on the left, a turquoise "הוספת מטופל/ת" button outside the banner; "N מטופלים · N כיסאות" never breaks in the middle.
+- Maintenance-form link: none yet. While the field in "הגדרות מוסד" is empty, "שליחה לתיקון" only marks the chair "בתיקון" (no link is opened).
+
 **H. Phone and menu**
 19. On a phone the **first screen after login is "מחלקות"**. Bottom bar (right to left): **מחלקות · סריקת ברקוד · כיסאות גלגלים · תפריט**.
 20. **Menu order** (phone and computer): מחלקות · סריקת ברקוד · הדפסת מדבקות · כיסאות גלגלים · תחזוקה · בקשות לכיסאות (manager and management) · ציוד נלווה · then, only for the manager and management: ניהול משתמשים, ספירת מלאי והזמנות (when built), הגדרות מוסד · and at the end: the user's name and role, "החלפת סיסמה" and "יציאה" (and "יציאה מכל המכשירים"). On a computer the dashboard is the first item. Items of future phases are not shown. *(proposed)* "סריקת ברקוד" on a computer stays the chair-code search (no camera). The top bar keeps the bell. On phones the user button in the top bar is removed (its items are at the end of the menu); **on computers it stays** in the top bar (name, role, החלפת סיסמה, יציאה מכל המכשירים, יציאה) in addition to the end of the menu (user decision 2026-12-02). User-visible "QR" becomes **"ברקוד"** (e.g. "סריקת ברקוד", "ברקודים לכיסאות", "החלפת ברקוד").
