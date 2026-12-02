@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { homeHeading, loginViaApi } from './fixtures.ts';
+import { homeHeading, loginViaApi, openChairMenu } from './fixtures.ts';
 
 // The app is closed without a login (Phase 2c).
 test.beforeEach(async ({ page }) => {
@@ -18,8 +18,7 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   await expect(homeHeading(page)).toBeVisible();
   // Demo badge (icon only on phones, with the explanation as a tooltip) + the full notice.
   await expect(page.getByTitle(/הנתונים במסך זה בדויים/).first()).toBeVisible();
-  // The full notice is on the dashboard (computers; a phone starts at the chair list).
-  if (testInfo.project.name === 'desktop') await expect(page.getByText(/כל הנתונים במסך זה בדויים/).first()).toBeVisible();
+  // Only the badge: the dashboard has no second notice any more (4R-f).
 
   // Inventory list
   await page.goto('/wheelchairs');
@@ -33,7 +32,9 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   await result.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-5');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-5 – ');
-  await expect(page.getByRole('heading', { name: 'מיקום', exact: true })).toBeVisible();
+  // Where the chair is: a heading on a phone, the first box on a computer (4R-f).
+  if (testInfo.project.name === 'phone') await expect(page.getByRole('heading', { name: 'מיקום', exact: true })).toBeVisible();
+  else await expect(page.locator('[data-chair-where]')).toBeVisible();
   await expect(page.getByText('מיקום מדווח אחרון')).toHaveCount(0);
 
   // The page body never scrolls sideways (works at phone width too)
@@ -170,14 +171,18 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toContainText(/WC-(4[3-9]|[5-9]\d|\d{3,}) – פנוי – מחסן מבואה/);
   // "פרטים נוספים" and the history are on the computer chair page only.
-  if (!isMobile) await expect(page.getByText('לא הוזן').first()).toBeVisible();
+  // Only entered details are shown, inside "פרטים נוספים" – a new chair has none (4R-f).
+  if (!isMobile) await expect(page.locator('[data-chair-details]')).toHaveCount(0);
   await expect(page.getByText(/כיסא חדש נוצר: WC-\d+/)).toBeVisible();
 
   // Saved in the database: still there after a refresh.
   const title = await heading.textContent();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
-  if (!isMobile) await expect(page.getByText('קליטה למלאי')).toBeVisible();
+  if (!isMobile) {
+    await page.locator('[data-chair-history-section] summary').click();
+    await expect(page.getByText('קליטה למלאי')).toBeVisible();
+  }
 });
 
 test('retire is for the physio manager only, and never for an assigned chair', async ({ page }, testInfo) => {
@@ -185,6 +190,7 @@ test('retire is for the physio manager only, and never for an assigned chair', a
   // Default login (beforeEach) is the physio manager; WC-1 is assigned to a patient.
   await page.goto('/wheelchairs?q=WC-1');
   await page.getByRole('link', { name: /WC-1 – / }).filter({ visible: true }).first().click();
+  await openChairMenu(page);
   const retire = page.getByRole('button', { name: /הוצאה משימוש/ });
   await expect(retire).toBeDisabled();
   // A reason that is not a permission (the chair is assigned) is still explained.

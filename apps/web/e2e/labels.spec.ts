@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { BOARD, loginViaApi, PHYSIO, openChairMenu } from './fixtures.ts';
 
 // Computer-only screens (decided 2026-11-26): on a phone they are hidden – see phone-layout.spec.ts.
 test.beforeEach(({ isMobile }) => {
@@ -27,7 +27,8 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
   await stubPrint(page);
   await loginViaApi(page, PHYSIO);
   await openChair(page, 'WC-8');
-  await page.getByRole('link', { name: 'הדפסת ברקוד' }).click();
+  await openChairMenu(page);
+  await page.getByRole('button', { name: 'הדפסת ברקוד', exact: true }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
   await expect(page.getByText('1 מדבקה')).toBeVisible();
@@ -82,12 +83,15 @@ test('several chairs from the list; X takes a chair out and the preview updates 
   await expect(chips).toHaveCount(2);
 });
 
-test('without chairs the print screen explains how to choose them', async ({ page }) => {
+test('without a choice the print screen offers "מדבקות שם" or "ברקודים לכיסאות" (4R-f)', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/labels');
-  await expect(page.getByText('לא נבחרו כיסאות או מטופלים להדפסה')).toBeVisible();
-  await page.getByRole('link', { name: 'מעבר לרשימת הכיסאות' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  await page.getByRole('button', { name: /מדבקות שם/ }).click();
+  await page.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
+  await page.getByRole('checkbox', { name: 'בחירת כל המטופלים במחלקה' }).check();
+  await page.getByRole('button', { name: /^הדפסת \d+ מדבקות$|^הדפסת מדבקה אחת$/ }).click();
+  await expect(page).toHaveURL(/\/labels\?patients=/);
+  await expect(page.getByTestId('label-page-preview').getByText('מחלקת ספיר').first()).toBeVisible();
 });
 
 test('management cannot print labels (no button, page refused)', async ({ page }) => {

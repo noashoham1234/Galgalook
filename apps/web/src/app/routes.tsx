@@ -46,14 +46,13 @@ const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Co
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
 const qrLink = () => import('../pages/scan/QrLinkPage.tsx').then((m) => ({ Component: m.QrLinkPage }));
+// Printing labels works on phones too (4R-f, 2026-12-02).
 const labels = () =>
   import('../pages/labels/LabelsPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback={PHONE_HOME}>
-        <RequirePermission permission="labels.print">
-          <m.LabelsPage />
-        </RequirePermission>
-      </DesktopOnly>
+      <RequirePermission permission="labels.print">
+        <m.LabelsPage />
+      </RequirePermission>
     ),
   }));
 const institution = () =>

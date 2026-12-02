@@ -16,18 +16,15 @@ import { RequestDialog, RequestRow } from './RequestParts.tsx';
  */
 export function RequestsPage() {
   const canCreate = useCan('requests.create');
-  const manager = useCan('requests.manage');
   const [showDone, setShowDone] = useState(false);
   const [creating, setCreating] = useState(false);
   const requests = useChairRequests({ status: showDone ? 'all' : 'active' });
   const groups = groupRequestsByModelAndSize(requests.data ?? []);
-  const seesAll = !canCreate || manager;
 
   return (
     <>
       <PageHeader
         title="בקשות לכיסאות"
-        description={seesAll ? 'לפי דגם ומידה. בכל קבוצה – הדחופות קודם, ואחריהן הוותיקות.' : 'הבקשות שלך, לפי דגם ומידה.'}
         actions={
           canCreate ? (
             <button type="button" className={buttonClass('primary')} onClick={() => setCreating(true)}>

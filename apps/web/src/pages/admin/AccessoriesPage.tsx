@@ -97,7 +97,6 @@ export function AccessoriesPage() {
     <>
       <PageHeader
         title="ציוד נלווה"
-        description="רשימת הציוד שאפשר לבחור לכיסא. הציוד של הכיסא מודפס על מדבקת השם של המטופל/ת."
         actions={
           canManage ? (
             <button type="button" className={buttonClass('primary')} onClick={() => setEditing('new')}>

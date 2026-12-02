@@ -56,3 +56,14 @@ export async function openPatient(page: Page, name: string) {
   await page.locator(`[data-patient-result="${name}"]`).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
 }
+
+/** The patient page's ⋮ ("עריכה", "מדבקת שם" – 4R-f), then one of its items. */
+export async function patientMenu(page: Page, item: string) {
+  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
+  await page.getByRole('button', { name: item, exact: true }).click();
+}
+
+/** The computer chair page's ⋮ ("הדפסת ברקוד", "ברקוד הכיסא", "הוצאה משימוש" – 4R-f). */
+export async function openChairMenu(page: Page) {
+  await page.getByRole('button', { name: /^פעולות נוספות עבור WC-/ }).click();
+}

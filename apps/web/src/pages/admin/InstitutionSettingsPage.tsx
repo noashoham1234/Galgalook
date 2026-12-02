@@ -277,7 +277,7 @@ export function InstitutionSettingsPage() {
   const settings = useInstitutionSettings();
   return (
     <>
-      <PageHeader title="הגדרות מוסד" description="שם המוסד, הלוגו ועיצוב מדבקת השם של המטופלים." />
+      <PageHeader title="הגדרות מוסד" />
       {settings.isPending ? (
         <LoadingState />
       ) : settings.isError ? (

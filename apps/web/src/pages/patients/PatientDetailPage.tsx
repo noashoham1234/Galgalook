@@ -1,7 +1,8 @@
 import { ASSIGNMENT_MESSAGES } from '@galgalook/shared';
 import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility, ClipboardList, ClipboardPlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
@@ -48,6 +49,7 @@ export function PatientDetailPage() {
   // The requests the user may see (a physiotherapist: their own).
   const requests = useChairRequests({ status: 'all', patientId: id });
   const offerLabel = useCanOfferNameLabel();
+  const navigate = useNavigate();
   // The open dialog keeps what it was opened with (the page refreshes after saving while it shows its last step).
   const [open, setOpen] = useState<ReactNode>(null);
   const [moved, setMoved] = useState<Parameters<typeof NewLabelOffer>[0]['patient'] | null>(null);
@@ -103,23 +105,23 @@ export function PatientDetailPage() {
         }
         actions={
           <>
-            {canEdit ? (
-              <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<PatientDialog patient={p} onClose={close} onMovedWithChair={setMoved} />)}>
-                <Pencil aria-hidden="true" className="size-5" />
-                עריכה
-              </button>
-            ) : null}
             {canRequest && p.active && !p.activeRequest ? (
               <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<RequestDialog patient={picked} onClose={close} />)}>
                 <ClipboardPlus aria-hidden="true" className="size-5" />
                 בקשה לכיסא
               </button>
             ) : null}
-            {offerLabel ? (
-              <Link to={`/labels?patients=${p.id}`} className={buttonClass('secondary')}>
-                <Printer aria-hidden="true" className="size-5" />
-                מדבקת שם
-              </Link>
+            {/* Secondary actions in ⋮ (4R-f). */}
+            {canEdit || offerLabel ? (
+              <ActionMenu
+                label={`פעולות עבור ${p.displayName}`}
+                items={[
+                  ...(canEdit
+                    ? [{ label: 'עריכה', icon: Pencil, onSelect: () => setOpen(<PatientDialog patient={p} onClose={close} onMovedWithChair={setMoved} />) }]
+                    : []),
+                  ...(offerLabel ? [{ label: 'מדבקת שם', icon: Printer, onSelect: () => navigate(`/labels?patients=${p.id}`) }] : []),
+                ]}
+              />
             ) : null}
           </>
         }

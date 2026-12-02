@@ -57,14 +57,14 @@ test('bottom bar right to left: תפריט · מחלקות · סריקת ברק�
   await expect(account.getByRole('button', { name: 'יציאה', exact: true })).toBeInViewport();
   expect(await account.getByText(ADMIN.fullName).evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
   // Computer-only screens are not in the phone menu.
-  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'הזמנות וקליטה', 'דוחות', 'ספירת מלאי', 'הדפסת מדבקות']) {
+  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'הזמנות וקליטה', 'דוחות', 'ספירת מלאי']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
 });
 
 test('computer-only screens opened on a phone go to "מחלקות" with a short note', async ({ page }) => {
   await loginViaApi(page, ADMIN);
-  for (const path of ['/admin/users', '/admin/institution', '/labels?chairs=x']) {
+  for (const path of ['/admin/users', '/admin/institution']) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/\/locations$/);
     await expect(page.getByText('המסך הזה זמין רק במחשב')).toBeVisible();
@@ -82,8 +82,9 @@ test('no printing on a phone: no selection in the lists, no print button on the 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
   await openPatient(page, 'הדגמה מטופל/ת 01');
+  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
   await expect(page.getByRole('button', { name: 'עריכה', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'מדבקת שם' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'מדבקת שם', exact: true })).toHaveCount(0);
 });
 
 test('bell on a phone: full width, the request readable, a big "איפוס סיסמה" that resets right there', async ({ page }) => {
@@ -113,4 +114,18 @@ test('bell on a phone: full width, the request readable, a big "איפוס סי�
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'ביטול' }).click();
   await expect(page).toHaveURL(/\/wheelchairs$/);
+});
+
+test('printing labels on a phone: the print screen starts with "מדבקות שם" / "ברקודים לכיסאות" (4R-f)', async ({ page }) => {
+  await loginViaApi(page, ADMIN);
+  await page.goto('/labels');
+  await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
+  await page.getByRole('button', { name: /ברקודים לכיסאות/ }).click();
+  await page.getByLabel('חיפוש כיסא').fill('WC-3');
+  await page.getByRole('checkbox', { name: 'בחירת WC-3', exact: true }).check();
+  await page.getByRole('button', { name: 'הדפסת ברקוד אחד' }).click();
+  await expect(page).toHaveURL(/\/labels\?chairs=/);
+  await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toContainText('WC-3');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 });

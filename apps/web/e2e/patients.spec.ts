@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser } from './fixtures.ts';
+import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu } from './fixtures.ts';
 
 test('a patient is added on the department page (department fixed, may be expected); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
@@ -57,7 +57,7 @@ test('moving a patient to another department moves their chair', async ({ page, 
   await expect(chairLink).toContainText(/\d+X\d+/);
   const chairCode = /\((WC-\d+)\)/.exec((await chairLink.getAttribute('aria-label'))!)![1]!;
 
-  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
+  await patientMenu(page, 'עריכה');
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
   // Editing shows the three states.
   await expect(dialog.getByRole('radio', { name: 'במוסד' })).toBeChecked();
@@ -85,7 +85,11 @@ test('moving a patient to another department moves their chair', async ({ page, 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('– ענבר');
   await expect(page.getByText('מחלקת ענבר', { exact: true }).first()).toBeVisible();
   // The movement history is on the computer chair page only.
-  if (!isMobile) await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
+  if (!isMobile) {
+    // The history opens on click (4R-f).
+    await page.locator('[data-chair-history-section] summary').click();
+    await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
+  }
 });
 
 test('the chair list finds a chair by the patient name', async ({ page }) => {
@@ -117,7 +121,8 @@ test('"מחלקות": cards with floor, patients and chairs (no per-model rows);
   await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toHaveCount(0);
 
   await page.goto('/locations');
-  await page.getByRole('button', { name: 'הוספת מחסן' }).click();
+  await page.getByRole('button', { name: 'הוספת מחלקה או מחסן' }).click();
+  await page.getByRole('button', { name: 'הוספת מחסן', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'הוספת מחסן' });
   await dialog.getByLabel('שם המחסן').fill(name);
   await dialog.getByLabel('קומה').fill('מינוס 1');

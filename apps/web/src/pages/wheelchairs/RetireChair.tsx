@@ -34,7 +34,7 @@ export function RetireChairButton({ chair, assigned }: { chair: Wheelchair; assi
   );
 }
 
-function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => void }) {
+export function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: () => void }) {
   const retire = useRetireWheelchair(chair.id);
   const toast = useToast();
   const [reason, setReason] = useState('');

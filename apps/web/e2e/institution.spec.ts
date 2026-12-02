@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, openDepartment, openPatient, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, openDepartment, openPatient, PHYSIO, patientMenu } from './fixtures.ts';
 
 /** A small fictional PNG (solid color) – a stand-in for a logo. */
 function solidPng(width: number, height: number): Buffer {
@@ -161,14 +161,14 @@ test('name labels: a missing English name is completed before printing (editable
   await loginViaApi(page, PHYSIO);
   await openPatient(page, `הדגמה ${firstName}`);
   // Remove the English name, so the print screen must complete it.
-  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
+  await patientMenu(page, 'עריכה');
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
   await dialog.getByLabel('שם משפחה באנגלית').fill('');
   await dialog.getByLabel('שם פרטי באנגלית').fill('');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText('נשמרו')).toBeVisible();
 
-  await page.getByRole('link', { name: 'מדבקת שם' }).click();
+  await patientMenu(page, 'מדבקת שם');
   await expect(page).toHaveURL(/\/labels\?patients=/);
   const completions = page.getByRole('region', { name: 'השלמות שם לבדיקה לפני ההדפסה' });
   await expect(completions.getByLabel('שם משפחה באנגלית')).toHaveValue('Hadgama');
@@ -194,7 +194,8 @@ test('name labels: a missing English name is completed before printing (editable
 test('management: institution settings (computer) but no name-label printing and no accessory editing', async ({ page, isMobile }) => {
   await loginViaApi(page, BOARD);
   await openPatient(page, 'הדגמה מטופל/ת 01');
-  await expect(page.getByRole('link', { name: 'מדבקת שם' })).toHaveCount(0);
+  // No ⋮ at all: nothing to edit or print.
+  await expect(page.getByRole('button', { name: /^פעולות עבור / })).toHaveCount(0);
   // Since 2026-12-02 management sees and edits "הגדרות מוסד" (a computer-only screen).
   if (isMobile) await expect(page.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
   else await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'הגדרות מוסד' })).toBeVisible();

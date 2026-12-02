@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginViaApi, openDepartment, openPatient, PHYSIO } from './fixtures.ts';
+import { loginViaApi, openDepartment, openPatient, PHYSIO, patientMenu } from './fixtures.ts';
 
 /**
  * Patient names on a phone (fix after the 4R-c review, 2026-12-02): typing the Hebrew name
@@ -43,7 +43,7 @@ test('phone: the English name follows the Hebrew letter by letter, in the right 
 
   // Edit: the automatic English last name still follows the Hebrew.
   await openPatient(page, 'שמש נעה');
-  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
+  await patientMenu(page, 'עריכה');
   const edit = page.getByRole('dialog', { name: /עריכת/ });
   const editLast = edit.getByRole('textbox', { name: 'שם משפחה', exact: true });
   await editLast.press('End');

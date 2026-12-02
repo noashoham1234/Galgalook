@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, loginViaApi, PHYSIO, openChairMenu } from './fixtures.ts';
 import { E2E_QR_CHAIR, E2E_QR_TOKEN } from './env.ts';
 
 const chairHeading = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -70,6 +70,10 @@ test('the chair page shows its QR code; a physiotherapist cannot replace it', as
   test.skip(testInfo.project.name === 'phone', 'the QR section is on the computer chair page only');
   await loginViaApi(page, PHYSIO);
   await openChair(page, 'WC-10');
+  // The barcode is in ⋮ → "ברקוד הכיסא" (4R-f); no "הוצאה משימוש" for a physiotherapist.
+  await openChairMenu(page);
+  await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'ברקוד הכיסא', exact: true }).click();
   const qr = page.getByRole('img', { name: 'ברקוד של הכיסא WC-10' });
   await expect(qr).toHaveAttribute('data-qr-value', /^http:\/\/localhost:\d+\/c\/[A-Za-z0-9_-]{22}$/);
   // Only the physio manager may replace it: the button is not shown at all.
@@ -84,6 +88,8 @@ test('the physio manager replaces a QR code; the old label stops working', async
   const code = 'WC-11';
   await loginViaApi(page, ADMIN);
   await openChair(page, code);
+  await openChairMenu(page);
+  await page.getByRole('button', { name: 'ברקוד הכיסא', exact: true }).click();
   const qr = page.getByRole('img', { name: `ברקוד של הכיסא ${code}` });
   const oldLink = await qr.getAttribute('data-qr-value');
   expect(oldLink).toBeTruthy();

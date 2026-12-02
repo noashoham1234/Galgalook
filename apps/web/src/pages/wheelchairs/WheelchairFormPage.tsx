@@ -373,7 +373,6 @@ export function WheelchairFormPage() {
       {back}
       <PageHeader
         title={existing.data ? <>{title} <span className="ltr-nums">{existing.data.wheelchair.assetCode}</span></> : title}
-        description="שדות המסומנים ב־* הם שדות חובה."
       />
       <div className="mb-6">
         <DemoNotice />

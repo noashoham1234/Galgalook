@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { DEFAULT_QR_TEMPLATE_ID } from '../../labels/qrLabels.ts';
 import { NameLabelsSection } from './NameLabelsSection.tsx';
 import { QrLabelsSection } from './QrLabelsSection.tsx';
+import { LabelsStart } from './LabelsStart.tsx';
 
 /**
  * "הדפסת מדבקות". The address holds the choice, so it survives a refresh:
@@ -24,10 +25,23 @@ export function LabelsPage() {
       { replace: true },
     );
 
+  // Nothing chosen yet: "מדבקות שם" or "ברקודים לכיסאות" (4R-f – also on phones).
+  if (patientIds.length === 0 && ids.length === 0) {
+    return (
+      <>
+        <PageHeader title="הדפסת מדבקות" />
+        <LabelsStart
+          onPatients={(chosen) => update((p) => p.set('patients', chosen.join(',')))}
+          onChairs={(chosen) => update((p) => p.set('chairs', chosen.join(',')))}
+        />
+      </>
+    );
+  }
+
   if (patientIds.length > 0) {
     return (
       <>
-        <PageHeader title="הדפסת מדבקות" description="מדבקות שם למטופלים: חצי דף A4 לכל מדבקה." />
+        <PageHeader title="הדפסת מדבקות" />
         <NameLabelsSection ids={patientIds} onRemove={(id) => update((p) => p.set('patients', patientIds.filter((x) => x !== id).join(',')))} />
       </>
     );
@@ -35,7 +49,7 @@ export function LabelsPage() {
 
   return (
     <>
-      <PageHeader title="הדפסת מדבקות" description="ברקודים לכיסאות, מוכנות להדפסה." />
+      <PageHeader title="הדפסת מדבקות" />
       <QrLabelsSection
         ids={ids}
         templateId={templateId}

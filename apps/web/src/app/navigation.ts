@@ -54,7 +54,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'כלים',
     items: [
-      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print', desktopOnly: true },
+      { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print' },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
     ],

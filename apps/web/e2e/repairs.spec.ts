@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, PHYSIO, openChairMenu } from './fixtures.ts';
 
 /** Maintenance (4R-d): "שליחה לתיקון" / "חזר מתיקון" and the maintenance form link. Each test makes its own chair. */
 
@@ -106,20 +106,21 @@ test('the maintenance form: without a link only the mark; with a link it opens i
   }
 });
 
-test('the chair page buttons share one height, and a reason under a greyed button stays on the screen', async ({ page, isMobile }) => {
+test('the chair page header buttons share one height; "הוצאה משימוש" is in ⋮, greyed out with its reason on the screen', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the full set of buttons is on the computer chair page');
   await loginViaApi(page, ADMIN);
-  // An assigned chair: "הוצאה משימוש" is greyed out with its reason.
   await page.goto('/wheelchairs?status=assigned');
   await page.locator('main li a[href^="/wheelchairs/"]').first().click();
-  await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toBeDisabled();
+  // Wait for the chair page (its ⋮) before measuring.
+  await expect(page.getByRole('button', { name: /^פעולות נוספות עבור WC-/ })).toBeVisible();
   const header = page.locator('h1').locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
-  const buttons = header.locator('a, button');
+  const buttons = header.locator('a, button').filter({ visible: true });
   const heights = await buttons.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   expect(heights.length).toBeGreaterThanOrEqual(3);
   expect(new Set(heights).size).toBe(1);
-  await expect(header.getByRole('link', { name: 'הדפסת ברקוד' })).toBeVisible();
-  const hint = header.locator('p', { hasText: 'אי אפשר להוציא משימוש' });
+  await openChairMenu(page);
+  await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toBeDisabled();
+  const hint = page.getByText('אי אפשר להוציא משימוש', { exact: false }).filter({ visible: true }).first();
   const box = (await hint.boundingBox())!;
   const width = page.viewportSize()!.width;
   expect(box.x).toBeGreaterThanOrEqual(0);

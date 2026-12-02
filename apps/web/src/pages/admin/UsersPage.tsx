@@ -339,7 +339,7 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title="ניהול משתמשים" description="הוספת משתמשים, תפקידים וסיסמאות. משתמשים לא נמחקים – רק מושבתים." />
+      <PageHeader title="ניהול משתמשים" />
       <div role="tablist" aria-label="ניהול משתמשים" className="mb-5 flex gap-2 border-b border-navy-100">
         {tabs.map((t, index) => (
           <button

@@ -1,15 +1,12 @@
 import { useCan } from '../auth/useCan.ts';
-import { OPERATIONAL_STATUSES, WHEELCHAIR_STATUSES, type WheelchairStatus } from '@galgalook/shared';
-import { ArrowLeftRight, Plus, Warehouse } from 'lucide-react';
+import { OPERATIONAL_STATUSES, type WheelchairStatus } from '@galgalook/shared';
+import { ArrowLeftRight, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { useDashboard } from '../api/hooks.ts';
 import { GuardedLink } from '../auth/permissions.tsx';
-import type { LocationCount } from '../api/types.ts';
-import { DemoNotice } from '../components/DemoBadge.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { buttonClass, cardClass } from '../components/ui.ts';
-import { statusLabels } from '../i18n/he.ts';
 import { formatRelative } from '../lib/format.ts';
 import { DepartmentModelChart } from './dashboard/DepartmentModelChart.tsx';
 
@@ -53,31 +50,6 @@ function StatCard({
   );
 }
 
-function StorageCounts({ data }: { data: LocationCount[] }) {
-  return (
-    <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="storage-title">
-      <h2 id="storage-title" className="flex items-center gap-2 text-lg font-bold text-navy-950">
-        <Warehouse aria-hidden="true" className="size-5 text-teal-700" />
-        כיסאות במחסנים
-      </h2>
-      <p className="mt-1 text-sm text-navy-600">כיסאות שאינם משויכים, כולל כיסאות בתיקון.</p>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-        {data.map((d) => (
-          <li key={d.locationId}>
-            <Link
-              to={`/wheelchairs?location=${d.locationId}`}
-              className="block rounded-lg border border-navy-100 px-4 py-3 transition-shadow hover:shadow-md"
-            >
-              <p className="text-sm font-medium text-navy-600">{d.name}</p>
-              <p className="mt-1 text-2xl font-bold text-navy-950">{d.chairs}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 export function DashboardPage() {
   const { data, isPending, isError, refetch } = useDashboard();
   const canManageRequests = useCan('requests.manage');
@@ -87,7 +59,6 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="לוח בקרה"
-        description="תמונת מצב של מלאי כיסאות הגלגלים"
         actions={
           <GuardedLink permission="chairs.edit" to="/wheelchairs/new" className={buttonClass('primary')}>
             <Plus aria-hidden="true" className="size-5" />
@@ -95,9 +66,6 @@ export function DashboardPage() {
           </GuardedLink>
         }
       />
-      <div className="mb-6">
-        <DemoNotice />
-      </div>
 
       {isPending ? (
         <LoadingState />
@@ -105,41 +73,44 @@ export function DashboardPage() {
         <ErrorState onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-6">
-          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {/* One row of 4 cards (4R-f, 2026-12-02): what needs attention at a glance. */}
+          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
-              label="סה״כ כיסאות תקינים"
-              hint="זמינים + משויכים"
+              label="כיסאות תקינים"
+              hint={`זמינים ${data.byStatus.available} · משויכים ${data.byStatus.assigned}`}
               value={data.totalOperational}
               accent="border-s-navy-300"
-              to={`/wheelchairs?${OPERATIONAL_STATUSES.map((s) => `status=${s}`).join('&')}`}
-              wide
+              to={`/wheelchairs?${OPERATIONAL_STATUSES.map((st) => `status=${st}`).join('&')}`}
             />
-            {WHEELCHAIR_STATUSES.map((status) => (
-              <StatCard
-                key={status}
-                label={statusLabels[status]}
-                hint={
-                  status === 'assigned'
-                    ? 'משויכים ותקינים'
-                    : status === 'in_repair'
-                      ? `מתוכם ${data.inRepairAssigned} משויכים למטופלים`
-                      : undefined
-                }
-                value={data.byStatus[status]}
-                accent={statusCardStyle[status]}
-                to={`/wheelchairs?status=${status}`}
-              />
-            ))}
+            <StatCard
+              label="בתיקון"
+              hint={data.inRepairAssigned ? `מתוכם ${data.inRepairAssigned} משויכים למטופלים` : undefined}
+              value={data.byStatus.in_repair}
+              accent={statusCardStyle.in_repair}
+              to="/maintenance"
+            />
+            {/* The waiting list: a physiotherapist counts only their own (no requests screen for them). */}
+            <StatCard
+              label={canManageRequests || !canCreateRequests ? 'בקשות פתוחות' : 'הבקשות הפתוחות שלך'}
+              hint={data.urgentRequests > 0 ? (data.urgentRequests === 1 ? 'מתוכן אחת דחופה' : `מתוכן ${data.urgentRequests} דחופות`) : 'אין בקשות דחופות'}
+              value={data.openRequests}
+              accent={data.urgentRequests > 0 ? 'border-s-red-500' : 'border-s-sky-400'}
+              to={canManageRequests ? '/requests' : undefined}
+            />
             {/* Chairs still assigned to patients who left: a reminder to bring them back to storage. */}
             <StatCard
               label="כיסאות של מטופלים שעזבו"
-              hint={data.leftPatientChairs > 0 ? 'יש להחזיר אותם למחסן' : 'אין כיסאות להחזרה'}
+              hint={data.leftPatientChairs > 0 ? 'יש להחזיר אותם למחסן' : undefined}
               value={data.leftPatientChairs}
               accent="border-s-rose-500"
               to="/wheelchairs?left=1"
-              wide
             />
           </section>
+          {data.privateChairs > 0 ? (
+            <p className="text-sm text-navy-600" data-private-count>
+              כיסאות פרטיים של מטופלים: {data.privateChairs} (לא נספרים למעלה)
+            </p>
+          ) : null}
 
           <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
             <div className="min-w-0 xl:col-span-2">
@@ -155,7 +126,7 @@ export function DashboardPage() {
                 <p className="mt-4 text-navy-600">אין תנועות להצגה.</p>
               ) : (
                 <ul className="mt-4 divide-y divide-navy-100">
-                  {data.recentMoves.map((m) => (
+                  {data.recentMoves.slice(0, 4).map((m) => (
                     <li key={m.id} className="py-3">
                       <Link to={`/wheelchairs/${m.wheelchairId}`} className="font-semibold text-navy-900 underline-offset-2 hover:underline">
                         <span className="ltr-nums">{m.assetCode}</span>
@@ -173,20 +144,6 @@ export function DashboardPage() {
               )}
             </section>
           </div>
-
-          <StorageCounts data={data.byStorage} />
-
-          <section aria-label="בקשות לכיסאות" className="grid gap-3 sm:grid-cols-2">
-            {/* The waiting list (4d): active requests the viewer may see; a physiotherapist – their own. */}
-            <StatCard
-              label={canManageRequests || !canCreateRequests ? 'בקשות פתוחות לכיסאות' : 'הבקשות הפתוחות שלך'}
-              hint={data.urgentRequests > 0 ? (data.urgentRequests === 1 ? 'מתוכן אחת דחופה' : `מתוכן ${data.urgentRequests} דחופות`) : 'אין בקשות דחופות'}
-              value={data.openRequests}
-              accent={data.urgentRequests > 0 ? 'border-s-red-500' : 'border-s-sky-400'}
-              // The requests screen is for the physio manager and management only (2026-12-02).
-              to={canManageRequests ? '/requests' : undefined}
-            />
-          </section>
         </div>
       )}
     </>
