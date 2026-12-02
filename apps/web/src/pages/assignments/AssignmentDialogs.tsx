@@ -3,6 +3,8 @@ import { ArrowRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAssignChair, useReturnChair } from '../../api/assignments.ts';
+import { useInstitutionSettings } from '../../api/institution.ts';
+import { openMaintenanceForm } from '../repairs/maintenanceForm.ts';
 import { usePatientActiveRequest } from '../../api/chairRequests.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
@@ -39,6 +41,7 @@ function useDoneToast() {
   const toast = useToast();
   const navigate = useNavigate();
   const canPrint = useCanOfferNameLabel();
+  const formUrl = useInstitutionSettings().data?.maintenanceFormUrl ?? null;
   return (flow: Flow, r: AssignmentResult) => {
     const name = r.patientDisplayName;
     const printLabel = () => navigate(`/labels?patients=${r.patientId}`);
@@ -56,6 +59,11 @@ function useDoneToast() {
     } else if (flow === 'return' && r.returned) {
       toast.show(`הכיסא ${r.returned.assetCode} הוחזר ל${r.returned.storageName}`, 'success', {
         details: removeNameLabelReminder(name, r.returned.assetCode),
+        // "צריך תיקון": the maintenance team's form (4R-d), when its link is set.
+        action:
+          r.returned.condition === 'in_repair' && formUrl
+            ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(formUrl), variant: 'button' }
+            : undefined,
         durationMs: LABEL_TOAST_MS,
       });
     }

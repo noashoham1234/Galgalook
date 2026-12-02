@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { REPAIR_MESSAGES, REPAIR_PHOTO_LIMITS, type OpenRepairItem, type WheelchairDetail } from '@galgalook/shared';
+import { REPAIR_MESSAGES, type OpenRepairItem, type WheelchairDetail } from '@galgalook/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
@@ -27,12 +27,6 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-/** A tiny "JPEG": only the signature matters to the server check. */
-const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]).toString('base64')}`;
-const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64')}`;
-/** Says PNG but the bytes are not. */
-const fakePng = `data:image/png;base64,${Buffer.from('not an image at all').toString('base64')}`;
-
 const detail = async (id: string) => (await physio.get(`/wheelchairs/${id}`)).body as WheelchairDetail;
 const ready = (assigned: boolean) =>
   prisma.wheelchair.findFirstOrThrow({
@@ -40,56 +34,46 @@ const ready = (assigned: boolean) =>
     orderBy: { assetNumber: 'asc' },
   });
 
-describe('repairs (Phase 4b)', () => {
+describe('repairs (Phase 4b, simplified in 4R-d)', () => {
   it('demo chairs in repair each have one open repair (in repair ⇔ open repair)', async () => {
     const inRepair = await prisma.wheelchair.count({ where: { condition: 'in_repair', lifecycle: 'active' } });
     expect(inRepair).toBeGreaterThan(0);
     expect(await prisma.repair.count({ where: { closedAt: null } })).toBe(inRepair);
   });
 
-  it('"העברה לתיקון" of an ASSIGNED chair keeps the assignment; "סיום תיקון" makes it ready again; photos and notes kept', async () => {
+  it('"שליחה לתיקון" of an ASSIGNED chair keeps the assignment; "חזר מתיקון" makes it ready again (4R-d: a note, no photos)', async () => {
     const chair = await ready(true);
     const patientId = (await detail(chair.id)).currentAssignment!.patientId;
 
-    const opened = await physio.post(`/wheelchairs/${chair.id}/repairs`, { note: 'בלם שמאלי רופף', photos: [jpeg, png] });
+    const opened = await physio.post(`/wheelchairs/${chair.id}/repairs`, { note: 'בלם שמאלי רופף' });
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     let d = await detail(chair.id);
     expect(d.status).toBe('in_repair');
     expect(d.currentAssignment?.patientId).toBe(patientId);
-    expect(d.repairs[0]).toMatchObject({ faultNote: 'בלם שמאלי רופף', openedBy: 'physio', closedAt: null });
-    expect(d.repairs[0]!.photos.map((p) => p.stage)).toEqual(['opened', 'opened']);
-
-    // A photo is served as a data URL, to logged-in users only.
-    const photo = await board.get(`/repair-photos/${d.repairs[0]!.photos[0]!.id}`);
-    expect(photo.status).toBe(200);
-    expect(photo.body.dataUrl).toBe(jpeg);
+    expect(d.repairs[0]).toEqual({ id: expect.any(String), openedAt: expect.any(String), openedBy: 'physio', faultNote: 'בלם שמאלי רופף', closedAt: null, closedBy: null });
 
     // The "תחזוקה" list shows it with its patient and place.
     const list = (await board.get('/repairs')).body as OpenRepairItem[];
-    expect(list.find((r) => r.wheelchairId === chair.id)).toMatchObject({ faultNote: 'בלם שמאלי רופף', photoCount: 2, patientDisplayName: expect.any(String) });
+    expect(list.find((r) => r.wheelchairId === chair.id)).toMatchObject({ faultNote: 'בלם שמאלי רופף', patientDisplayName: expect.any(String) });
+    // No photo endpoint any more (old photos stay in the database, unseen).
+    expect((await board.get('/repair-photos/00000000-0000-0000-0000-000000000000')).status).toBe(404);
 
     const again = await physio.post(`/wheelchairs/${chair.id}/repairs`, {});
     expect(again.status).toBe(409);
     expect(again.body.message).toBe(REPAIR_MESSAGES.alreadyInRepair);
 
-    const closed = await physio.post(`/wheelchairs/${chair.id}/repairs/close`, { note: 'הוחלף בלם', photos: [jpeg] });
+    const closed = await physio.post(`/wheelchairs/${chair.id}/repairs/close`, {});
     expect(closed.status).toBe(200);
     d = await detail(chair.id);
     expect(d.status).toBe('assigned');
     expect(d.currentAssignment?.patientId).toBe(patientId);
-    expect(d.repairs[0]).toMatchObject({ fixNote: 'הוחלף בלם', closedBy: 'physio' });
-    expect(d.repairs[0]!.photos.map((p) => p.stage)).toEqual(['opened', 'opened', 'closed']);
+    expect(d.repairs[0]).toMatchObject({ closedBy: 'physio' });
     expect((await physio.post(`/wheelchairs/${chair.id}/repairs/close`, {})).body.message).toBe(REPAIR_MESSAGES.notInRepair);
     expect(await prisma.auditLog.count({ where: { entityId: chair.id, action: { in: ['repair.opened', 'repair.closed'] } } })).toBe(2);
   });
 
-  it('refuses a fake image (file signature), too many photos, and management (nothing written)', async () => {
+  it('management cannot send a chair to repair (nothing written)', async () => {
     const chair = await ready(false);
-    const fake = await physio.post(`/wheelchairs/${chair.id}/repairs`, { photos: [jpeg, fakePng] });
-    expect(fake.status).toBe(400);
-    expect(fake.body.message).toBe(REPAIR_MESSAGES.badPhoto);
-    const many = await physio.post(`/wheelchairs/${chair.id}/repairs`, { photos: Array(REPAIR_PHOTO_LIMITS.maxPhotos + 1).fill(jpeg) });
-    expect(many.status).toBe(400);
     expect((await board.post(`/wheelchairs/${chair.id}/repairs`, {})).status).toBe(403);
     expect(await prisma.repair.count({ where: { wheelchairId: chair.id } })).toBe(0);
     expect((await detail(chair.id)).status).toBe('available');

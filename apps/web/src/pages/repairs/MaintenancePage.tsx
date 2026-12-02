@@ -1,70 +1,65 @@
-import { daysOpen, type OpenRepairItem } from '@galgalook/shared';
-import { CheckCircle2, ImageIcon } from 'lucide-react';
-import { useState } from 'react';
+import { daysOpen } from '@galgalook/shared';
+import { CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { useOpenRepairs } from '../../api/repairs.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
-import { formatDate } from '../../lib/format.ts';
-import { RepairDialog } from './RepairParts.tsx';
+import { useBackFromRepair } from './useBackFromRepair.ts';
 import { repairDaysText } from './repairText.ts';
 
-
 /**
- * "תחזוקה" (Phase 4b, also on phones): every chair in repair now, the oldest
- * first – where it is, its patient (repair does not end an assignment), since
- * when, who opened it and what is wrong; "סיום תיקון" for chairs.edit.
+ * "תחזוקה" (4R-d: a simple list, also on phones): the chairs in repair now, the oldest first –
+ * where each one is, its patient (repair does not end an assignment), how long and the note;
+ * "חזר מתיקון" next to each (chairs.edit).
  */
 export function MaintenancePage() {
   const repairs = useOpenRepairs();
   const canEdit = useCan('chairs.edit');
-  const [closing, setClosing] = useState<OpenRepairItem | null>(null);
+  const back = useBackFromRepair();
 
   return (
     <>
-      <PageHeader title="תחזוקה" description="הכיסאות שבתיקון עכשיו, מהוותיק לחדש. כיסא משויך נשאר אצל המטופל/ת גם בזמן התיקון." />
+      <PageHeader title="תחזוקה" />
       <section className={cardClass} aria-label="כיסאות בתיקון">
         {repairs.isPending ? (
-          <LoadingState label="טוען תיקונים…" />
+          <LoadingState label="טוען…" />
         ) : repairs.isError ? (
           <ErrorState onRetry={() => void repairs.refetch()} />
         ) : repairs.data.length === 0 ? (
-          <EmptyState title="אין כיסאות בתיקון" description="כל הכיסאות תקינים כרגע." />
+          <EmptyState title="אין כיסאות בתיקון" />
         ) : (
           <ul className="divide-y divide-navy-100">
             {repairs.data.map((r) => (
-              <li key={r.repairId} data-repair-row={r.assetCode} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start">
+              <li key={r.repairId} data-repair-row={r.assetCode} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-lg font-semibold text-navy-950">
                     <Link to={`/wheelchairs/${r.wheelchairId}`} className="hover:text-teal-700 hover:underline">
                       <span className="ltr-nums">{r.assetCode}</span>
                     </Link>
-                  </p>
-                  <p className="font-medium text-navy-900">
-                    <span className="whitespace-nowrap">{r.modelName}</span> · <span className="ltr-nums">{r.seatSizeLabel}</span>
+                    <span className="font-medium text-navy-800">
+                      {' · '}
+                      <span className="whitespace-nowrap">{r.modelName}</span> · <span className="ltr-nums whitespace-nowrap">{r.seatSizeLabel}</span>
+                    </span>
                   </p>
                   <p className="text-navy-700">
+                    {r.patientDisplayName ? <>{r.patientDisplayName} · </> : null}
                     {r.locationName ?? 'ללא מיקום'}
-                    {r.patientDisplayName ? <> · משויך ל{r.patientDisplayName}</> : null}
+                    {' · '}
+                    <strong className="whitespace-nowrap text-amber-800">{repairDaysText(daysOpen(r.openedAt))}</strong>
                   </p>
-                  <p className="text-sm text-navy-700">
-                    <strong className="text-amber-800">{repairDaysText(daysOpen(r.openedAt))}</strong> · מאז{' '}
-                    <span className="ltr-nums">{formatDate(r.openedAt)}</span> · נפתח על ידי {r.openedBy}
-                    {r.photoCount ? (
-                      <span className="ms-2 inline-flex items-center gap-1">
-                        <ImageIcon aria-hidden="true" className="size-4" />
-                        {r.photoCount === 1 ? 'תמונה אחת' : `${r.photoCount} תמונות`}
-                      </span>
-                    ) : null}
-                  </p>
-                  {r.faultNote ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-950">התקלה: {r.faultNote}</p> : null}
+                  {r.faultNote ? <p className="text-navy-800">{r.faultNote}</p> : null}
                 </div>
                 {canEdit ? (
-                  <button type="button" className={buttonClass('secondary', 'w-full sm:w-auto')} onClick={() => setClosing(r)}>
+                  <button
+                    type="button"
+                    className={buttonClass('secondary', 'w-full sm:w-auto')}
+                    disabled={back.pending}
+                    onClick={() => void back.run({ id: r.wheelchairId, assetCode: r.assetCode })}
+                  >
                     <CheckCircle2 aria-hidden="true" className="size-5" />
-                    סיום תיקון
+                    חזר מתיקון
                   </button>
                 ) : null}
               </li>
@@ -72,7 +67,6 @@ export function MaintenancePage() {
           </ul>
         )}
       </section>
-      {closing ? <RepairDialog kind="close" chair={{ id: closing.wheelchairId, assetCode: closing.assetCode }} onClose={() => setClosing(null)} /> : null}
     </>
   );
 }

@@ -47,6 +47,8 @@ export interface InstitutionSettings {
   backgroundColor: string | null;
   stripColor: string;
   departmentColor: string;
+  /** The maintenance team's form (4R-d); null = not set yet ("שליחה לתיקון" then only marks the chair). */
+  maintenanceFormUrl: string | null;
   updatedAt: string | null;
 }
 
@@ -79,6 +81,17 @@ export const hexColorSchema = z
   .regex(/^#[0-9a-fA-F]{6}$/, { error: 'יש לבחור צבע' })
   .transform((v) => v.toLowerCase());
 
+export const MAINTENANCE_FORM_URL_ERROR = 'יש להזין קישור מלא שמתחיל ב-https://';
+
+/** The maintenance form link: a full https address, or empty (→ null). */
+export const maintenanceFormUrlSchema = z
+  .string()
+  .trim()
+  .max(1000, { error: 'הקישור ארוך מדי' })
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .refine((v) => v === null || /^https:\/\/[^\s]+$/i.test(v), { error: MAINTENANCE_FORM_URL_ERROR });
+
 export const updateInstitutionSchema = z.object({
   name: z
     .string()
@@ -92,6 +105,8 @@ export const updateInstitutionSchema = z.object({
   departmentColor: hexColorSchema,
   backgroundMode: z.enum(LABEL_BACKGROUND_MODES, { error: 'יש לבחור רקע' }).optional(),
   backgroundColor: hexColorSchema.nullable().optional(),
+  /** "קישור לטופס התחזוקה": https only; "" = none; missing = unchanged. */
+  maintenanceFormUrl: maintenanceFormUrlSchema.optional(),
 });
 export type UpdateInstitutionInput = z.input<typeof updateInstitutionSchema>;
 

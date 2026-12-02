@@ -62,6 +62,7 @@ export class SettingsService {
       backgroundColor: row?.backgroundColor ?? null,
       stripColor: row?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
       departmentColor: row?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
+      maintenanceFormUrl: row?.maintenanceFormUrl ?? null,
       updatedAt: row?.updatedAt.toISOString() ?? null,
     };
   }
@@ -91,6 +92,7 @@ export class SettingsService {
         departmentColor: values.departmentColor,
         backgroundMode,
         backgroundColor,
+        ...(values.maintenanceFormUrl === undefined ? {} : { maintenanceFormUrl: values.maintenanceFormUrl }),
         updatedById: actorId,
         ...(logo === undefined ? {} : logo === null ? { logo: null, logoMime: null } : { logo: logo.bytes, logoMime: logo.mime }),
         ...(background === undefined
@@ -101,13 +103,21 @@ export class SettingsService {
       };
       await tx.institutionSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, ...data }, update: data });
       const snapshot = (
-        r: { name: string | null; stripColor: string; departmentColor: string; backgroundMode?: string; backgroundColor?: string | null } | null,
+        r: {
+          name: string | null;
+          stripColor: string;
+          departmentColor: string;
+          backgroundMode?: string;
+          backgroundColor?: string | null;
+          maintenanceFormUrl?: string | null;
+        } | null,
       ) => ({
         name: r?.name ?? null,
         stripColor: r?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
         departmentColor: r?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
         backgroundMode: r?.backgroundMode ?? 'none',
         backgroundColor: r?.backgroundColor ?? null,
+        maintenanceFormUrl: r?.maintenanceFormUrl ?? null,
       });
       await writeAudit(tx, {
         actorId,
@@ -116,7 +126,12 @@ export class SettingsService {
         entityId: String(SETTINGS_ID),
         before: snapshot(current),
         after: {
-          ...snapshot({ ...values, backgroundMode, backgroundColor }),
+          ...snapshot({
+            ...values,
+            backgroundMode,
+            backgroundColor,
+            maintenanceFormUrl: values.maintenanceFormUrl === undefined ? (current?.maintenanceFormUrl ?? null) : values.maintenanceFormUrl,
+          }),
           ...(logo === undefined ? {} : { logo: logo === null ? 'removed' : 'replaced' }),
           ...(background === undefined ? {} : { background: background === null ? 'removed' : 'replaced' }),
         },

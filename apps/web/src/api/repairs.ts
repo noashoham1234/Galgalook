@@ -1,32 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OpenRepairItem, RepairPhotoData, RepairStepInput } from '@galgalook/shared';
+import type { OpenRepairInput, OpenRepairItem } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
-/** Repairs (Phase 4b) – always the real API. */
+/** Repairs ("בתיקון" as a simple state, 4R-d) – always the real API. */
 
 export function useOpenRepairs() {
   return useQuery({ queryKey: ['repairs', 'open'] as const, queryFn: () => authedRequest<OpenRepairItem[]>('/repairs') });
 }
 
-/** One photo (data URL). Photos never change, so they are kept for the whole visit. */
-export function useRepairPhoto(id: string) {
-  return useQuery({
-    queryKey: ['repair-photo', id] as const,
-    queryFn: () => authedRequest<RepairPhotoData>(`/repair-photos/${encodeURIComponent(id)}`),
-    staleTime: Infinity,
-  });
-}
-
-/** Opening / closing changes the chair, the lists and the dashboard: refresh them. */
-function useRepairMutation(path: (wheelchairId: string) => string) {
+/** Sending / getting back changes the chair, the lists and the dashboard: refresh them. */
+function useRepairMutation<T extends { wheelchairId: string }>(request: (vars: T) => Promise<{ repairId: string }>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ wheelchairId, input }: { wheelchairId: string; input: RepairStepInput }) =>
-      authedRequest<{ repairId: string }>(path(wheelchairId), { method: 'POST', body: input }),
+    mutationFn: request,
     onSettled: () =>
       Promise.all(['wheelchairs', 'repairs', 'patients', 'places', 'dashboard', 'chair-requests', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
-export const useStartRepair = () => useRepairMutation((id) => `/wheelchairs/${encodeURIComponent(id)}/repairs`);
-export const useFinishRepair = () => useRepairMutation((id) => `/wheelchairs/${encodeURIComponent(id)}/repairs/close`);
+/** "שליחה לתיקון" */
+export const useStartRepair = () =>
+  useRepairMutation(({ wheelchairId, note }: { wheelchairId: string; note: OpenRepairInput['note'] }) =>
+    authedRequest<{ repairId: string }>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs`, { method: 'POST', body: { note } }),
+  );
+
+/** "חזר מתיקון" */
+export const useFinishRepair = () =>
+  useRepairMutation(({ wheelchairId }: { wheelchairId: string }) =>
+    authedRequest<{ repairId: string }>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs/close`, { method: 'POST', body: {} }),
+  );

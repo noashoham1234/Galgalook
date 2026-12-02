@@ -1,2 +1,2 @@
-/** "פתוח 3 ימים" – how long a repair has been open (also on the "תחזוקה" screen). */
-export const repairDaysText = (n: number) => (n === 0 ? 'נפתח היום' : n === 1 ? 'פתוח יום אחד' : `פתוח ${n} ימים`);
+/** "בתיקון 3 ימים" – how long a chair has been in repair (the "תחזוקה" list). */
+export const repairDaysText = (n: number) => (n === 0 ? 'בתיקון מהיום' : n === 1 ? 'בתיקון יום אחד' : `בתיקון ${n} ימים`);

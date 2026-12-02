@@ -1,56 +1,27 @@
 import { z } from 'zod';
 import { noteField } from './assignments.ts';
-import { dataUrlBytes, parseImageDataUrl } from './institution.ts';
 
 /**
- * Repairs (Phase 4b). A chair is "בתיקון" exactly while it has an open repair:
- * "העברה לתיקון" (or a return / replacement with "צריך תיקון") opens one,
- * "סיום תיקון – הכיסא תקין" closes it. Repair never ends an assignment.
- * Photos of the CHAIR (never of patients) may be added when opening and closing.
+ * Repairs (since 2026-12-02 – 4R-d – a simple state, no repair management): "שליחה לתיקון"
+ * marks the chair "בתיקון" (optional short note) and opens the maintenance team's form;
+ * "חזר מתיקון" marks it "תקין" again. A chair is "בתיקון" exactly while it has ONE open
+ * repair row (who sent it, when, the note). Repair never ends an assignment. Photos and
+ * fix notes of the earlier repair management stay in the database, unseen.
  */
-
-export const REPAIR_PHOTO_LIMITS = {
-  /** Per step (opening / closing). */
-  maxPhotos: 4,
-  /** Bytes of one photo after it was shrunk on the device. */
-  maxBytes: 1_000_000,
-  /** The device shrinks a photo to at most this many pixels on its long side. */
-  maxLongSide: 1600,
-} as const;
-
-/** Shown next to the photo button. */
-export const PHOTO_PRIVACY_NOTE = 'לצלם את הכיסא בלבד, בלי מטופלים';
 
 export const REPAIR_MESSAGES = {
   alreadyInRepair: 'הכיסא כבר בתיקון.',
   notInRepair: 'הכיסא אינו בתיקון.',
   retired: 'הכיסא הוצא משימוש.',
-  badPhoto: 'אחת התמונות אינה קובץ JPG או PNG תקין.',
-  tooManyPhotos: `אפשר לצרף עד ${REPAIR_PHOTO_LIMITS.maxPhotos} תמונות.`,
-  photoTooBig: 'התמונה גדולה מדי גם אחרי הקטנה. נסו תמונה אחרת.',
-  photoNotFound: 'התמונה לא נמצאה.',
 } as const;
 
-const photoSchema = z
-  .string()
-  .refine((v) => parseImageDataUrl(v) !== null, { error: REPAIR_MESSAGES.badPhoto })
-  .refine((v) => dataUrlBytes(v) <= REPAIR_PHOTO_LIMITS.maxBytes, { error: REPAIR_MESSAGES.photoTooBig });
+/** POST /wheelchairs/:id/repairs – "שליחה לתיקון" (an optional short note). */
+export const openRepairSchema = z.object({ note: noteField });
+/** POST /wheelchairs/:id/repairs/close – "חזר מתיקון" (nothing to fill in). */
+export const closeRepairSchema = z.object({});
+export type OpenRepairInput = z.input<typeof openRepairSchema>;
 
-const repairStepSchema = z.object({
-  note: noteField,
-  /** JPEG / PNG data URLs, already shrunk on the device. */
-  photos: z.array(photoSchema).max(REPAIR_PHOTO_LIMITS.maxPhotos, { error: REPAIR_MESSAGES.tooManyPhotos }).default([]),
-});
-
-/** POST /wheelchairs/:id/repairs – "העברה לתיקון" (note = "מה התקלה?"). */
-export const openRepairSchema = repairStepSchema;
-/** POST /wheelchairs/:id/repairs/close – "סיום תיקון – הכיסא תקין" (note = "מה תוקן?"). */
-export const closeRepairSchema = repairStepSchema;
-export type RepairStepInput = z.input<typeof repairStepSchema>;
-
-export type RepairPhotoStage = 'opened' | 'closed';
-
-/** One repair in a chair's history (newest first). */
+/** One send-to-repair in a chair's history (newest first). */
 export interface RepairView {
   id: string;
   openedAt: string;
@@ -58,8 +29,6 @@ export interface RepairView {
   faultNote: string | null;
   closedAt: string | null;
   closedBy: string | null;
-  fixNote: string | null;
-  photos: Array<{ id: string; stage: RepairPhotoStage }>;
 }
 
 /** A row on the "תחזוקה" screen: a chair with an open repair. */
@@ -76,14 +45,6 @@ export interface OpenRepairItem {
   openedAt: string;
   openedBy: string;
   faultNote: string | null;
-  photoCount: number;
-}
-
-/** GET /repair-photos/:id */
-export interface RepairPhotoData {
-  id: string;
-  /** "data:image/jpeg;base64,…" */
-  dataUrl: string;
 }
 
 /** Whole days between the opening and `now` (for "פתוח X ימים"). */

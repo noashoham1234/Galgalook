@@ -78,3 +78,21 @@ describe('stars: a user marks their own departments', () => {
     expect((await board.put('/auth/me/departments', { departmentIds: [] })).status).toBe(200);
   });
 });
+
+describe('maintenance form link ("הגדרות מוסד", 4R-d)', () => {
+  const body = (maintenanceFormUrl: string | undefined) => ({ name: null, stripColor: '#a9b7a0', departmentColor: '#8b1a1a', maintenanceFormUrl });
+  it('empty by default; https only; "" removes it; missing keeps it; audited', async () => {
+    expect((await physio.get('/settings/institution')).body.maintenanceFormUrl).toBeNull();
+    const bad = await board.put('/settings/institution', body('http://forms.example/x'));
+    expect(bad.status).toBe(400);
+    const saved = await board.put('/settings/institution', body('https://forms.example/maintenance'));
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.maintenanceFormUrl).toBe('https://forms.example/maintenance');
+    // Everyone logged in reads it (the chair page opens it).
+    expect((await physio.get('/settings/institution')).body.maintenanceFormUrl).toBe('https://forms.example/maintenance');
+    expect((await board.put('/settings/institution', body(undefined))).body.maintenanceFormUrl).toBe('https://forms.example/maintenance');
+    expect((await board.put('/settings/institution', body(''))).body.maintenanceFormUrl).toBeNull();
+    const audit = await prisma.auditLog.findMany({ where: { action: 'settings.updated' }, orderBy: { at: 'asc' } });
+    expect(audit[0]!.after).toMatchObject({ maintenanceFormUrl: 'https://forms.example/maintenance' });
+  });
+});

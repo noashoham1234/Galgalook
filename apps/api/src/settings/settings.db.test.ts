@@ -53,6 +53,7 @@ describe('institution settings ("הגדרות מוסד")', () => {
       backgroundColor: null,
       stripColor: INSTITUTION_DEFAULTS.stripColor,
       departmentColor: INSTITUTION_DEFAULTS.departmentColor,
+      maintenanceFormUrl: null,
       updatedAt: null,
     });
     expect((await physio.put('/settings/institution', settingsBody())).status).toBe(403);

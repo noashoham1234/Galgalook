@@ -404,21 +404,23 @@ enum LabelBackgroundMode {
 }
 
 model InstitutionSettings {
-  id              Int                 @id @default(1)
-  name            String?
-  logo            Bytes?
-  logoMime        String?             @map("logo_mime")
-  background      Bytes?
-  backgroundMime  String?             @map("background_mime")
+  id                 Int                 @id @default(1)
+  name               String?
+  logo               Bytes?
+  logoMime           String?             @map("logo_mime")
+  background         Bytes?
+  backgroundMime     String?             @map("background_mime")
   /// Name-label background: none (white), a color (backgroundColor) or the picture.
-  backgroundMode  LabelBackgroundMode @default(none) @map("background_mode")
-  backgroundColor String?             @map("background_color")
+  backgroundMode     LabelBackgroundMode @default(none) @map("background_mode")
+  backgroundColor    String?             @map("background_color")
+  /// The maintenance team's form ("שליחה לתיקון" opens it); https only (CHECK in SQL). Null = not set yet.
+  maintenanceFormUrl String?             @map("maintenance_form_url")
   /// Name label: the strip and the department name ("#rrggbb").
-  stripColor      String              @map("strip_color")
-  departmentColor String              @map("department_color")
-  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById     String?             @map("updated_by_id") @db.Uuid
-  updatedBy       User?               @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  stripColor         String              @map("strip_color")
+  departmentColor    String              @map("department_color")
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById        String?             @map("updated_by_id") @db.Uuid
+  updatedBy          User?               @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("institution_settings")
 }

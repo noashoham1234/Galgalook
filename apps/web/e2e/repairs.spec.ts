@@ -1,10 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
-/** 4b – repairs with photos. Each test makes its own chair (desktop and phone run in parallel). */
-
-/** A real 1×1 PNG: the browser decodes it, shrinks it and sends a JPEG. */
-const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+/** Maintenance (4R-d): "שליחה לתיקון" / "חזר מתיקון" and the maintenance form link. Each test makes its own chair. */
 
 async function newChair(page: Page): Promise<{ id: string; assetCode: string }> {
   const login = await page.request.post('/api/v1/auth/login', {
@@ -33,72 +30,80 @@ async function newChair(page: Page): Promise<{ id: string; assetCode: string }> 
   return res.json();
 }
 
-test('"העברה לתיקון" with a note and a photo, then "סיום תיקון" from the maintenance screen', async ({ page, isMobile }) => {
+test('"שליחה לתיקון" with a short note, then "חזר מתיקון" from the "תחזוקה" list', async ({ page }) => {
   const chair = await newChair(page);
   await loginViaApi(page, PHYSIO);
   await page.goto(`/wheelchairs/${chair.id}`);
-  await page.getByRole('button', { name: 'העברה לתיקון' }).click();
-  const dialog = page.getByRole('dialog', { name: `העברת ${chair.assetCode} לתיקון` });
-  await expect(dialog.getByText('לצלם את הכיסא בלבד, בלי מטופלים')).toBeVisible();
-  // Phones: camera or gallery; computers: one "בחירת תמונות".
-  if (isMobile) {
-    await expect(dialog.getByRole('button', { name: 'צילום' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'בחירה מהגלריה' })).toBeVisible();
-  } else {
-    await expect(dialog.getByRole('button', { name: 'בחירת תמונות' })).toBeVisible();
-  }
-  await dialog.getByLabel('מה התקלה?').fill('ריפוד המושב קרוע');
-  await dialog.locator('[data-photo-input="gallery"]').setInputFiles({ name: 'chair.png', mimeType: 'image/png', buffer: PNG_1PX });
-  await expect(dialog.getByRole('img', { name: 'תמונה 1' })).toBeVisible();
-  // Shrunk on the device: sent as JPEG.
-  await expect(dialog.getByRole('img', { name: 'תמונה 1' })).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
-  await dialog.getByRole('button', { name: 'העברה לתיקון' }).click();
-  await expect(page.getByTestId('toasts')).toContainText(`הכיסא ${chair.assetCode} הועבר לתיקון`);
+  await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  const dialog = page.getByRole('dialog', { name: `שליחת ${chair.assetCode} לתיקון` });
+  // No photos any more.
+  await expect(dialog.getByText('לצלם את הכיסא')).toHaveCount(0);
+  await dialog.getByLabel('הערה קצרה (רשות)').fill('ריפוד המושב קרוע');
+  await dialog.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  await expect(page.getByTestId('toasts')).toContainText(`הכיסא ${chair.assetCode} סומן "בתיקון"`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – מחסן מבואה`);
-  // "בתיקון" only in the status tag; the box under the title says the rest (2026-12-01).
-  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('– בתיקון');
-  const box = page.locator('[data-open-repair]');
-  await expect(box.getByRole('heading', { name: 'הכיסא בתיקון' })).toBeVisible();
-  await expect(box).toContainText('ריפוד המושב קרוע');
-  await expect(box).toContainText('נפתח היום');
-  await expect(box).toContainText(`נפתח על ידי ${PHYSIO.fullName}`);
-  await expect(box.getByRole('button', { name: 'סיום תיקון' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /סיום תיקון/ })).toHaveCount(1);
-
-  if (!isMobile) {
-    // The repair history with the note and the photo (computers): the fault is in the box and in the history.
-    await expect(page.getByText('התקלה: ריפוד המושב קרוע')).toHaveCount(2);
-    await expect(page.getByRole('img', { name: 'תמונה 1 מפתיחת התיקון' })).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
-  }
+  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
 
   await page.goto('/maintenance');
   const row = page.locator(`[data-repair-row="${chair.assetCode}"]`);
-  await expect(row).toContainText('התקלה: ריפוד המושב קרוע');
-  await expect(row).toContainText('נפתח היום');
-  await expect(row).toContainText('תמונה אחת');
-  await row.getByRole('button', { name: 'סיום תיקון' }).click();
-  const close = page.getByRole('dialog', { name: `סיום תיקון של ${chair.assetCode}` });
-  await close.getByLabel('מה תוקן?').fill('הוחלף ריפוד');
-  await close.getByRole('button', { name: 'סיום תיקון' }).click();
+  await expect(row).toContainText('ריפוד המושב קרוע');
+  await expect(row).toContainText('בתיקון מהיום');
+  await row.getByRole('button', { name: 'חזר מתיקון' }).click();
   await expect(row).toHaveCount(0);
 
   await page.goto(`/wheelchairs/${chair.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי – מחסן מבואה`);
-  await expect(page.getByRole('button', { name: 'העברה לתיקון' })).toBeVisible();
-  if (!isMobile) await expect(page.getByText('מה תוקן: הוחלף ריפוד')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'שליחה לתיקון' })).toBeVisible();
 });
 
-test('"סיום תיקון" from the box on the chair page', async ({ page }) => {
+test('the maintenance form: without a link only the mark; with a link it opens in a new tab', async ({ page }, testInfo) => {
+  // One shared settings row: on the computer only.
+  test.skip(testInfo.project.name !== 'desktop', 'the institution settings are one shared row');
   const chair = await newChair(page);
-  await loginViaApi(page, PHYSIO);
+  await loginViaApi(page, ADMIN);
+  // Every window.open is recorded instead of opening a tab.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __opened: string[] };
+    w.__opened = [];
+    window.open = ((url: string) => {
+      w.__opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
   await page.goto(`/wheelchairs/${chair.id}`);
-  await page.getByRole('button', { name: 'העברה לתיקון' }).click();
-  await page.getByRole('dialog', { name: `העברת ${chair.assetCode} לתיקון` }).getByRole('button', { name: 'העברה לתיקון' }).click();
-  const box = page.locator('[data-open-repair]');
-  await box.getByRole('button', { name: 'סיום תיקון' }).click();
-  await page.getByRole('dialog', { name: `סיום תיקון של ${chair.assetCode}` }).getByRole('button', { name: 'סיום תיקון' }).click();
-  await expect(box).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי – מחסן מבואה`);
+  await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  let dialog = page.getByRole('dialog', { name: `שליחת ${chair.assetCode} לתיקון` });
+  await expect(dialog.locator('[data-no-form-link]')).toContainText('יש להגדיר קישור לטופס התחזוקה');
+  await expect(dialog.getByRole('link', { name: 'להגדרות מוסד' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual([]);
+  await page.getByRole('button', { name: 'חזר מתיקון' }).click();
+
+  // The link in "הגדרות מוסד".
+  await page.goto('/admin/institution');
+  const field = page.getByLabel('קישור לטופס התחזוקה');
+  await field.fill('http://not-secure.example');
+  await page.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByText('יש להזין קישור מלא שמתחיל ב-https://')).toBeVisible();
+  await field.fill('https://forms.example/maintenance');
+  await page.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+  try {
+    await page.goto(`/wheelchairs/${chair.id}`);
+    await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
+    dialog = page.getByRole('dialog', { name: `שליחת ${chair.assetCode} לתיקון` });
+    await expect(dialog.getByText('טופס התחזוקה ייפתח בלשונית חדשה.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'שליחה לתיקון' }).click();
+    await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual(['https://forms.example/maintenance']);
+  } finally {
+    // Back to no link (other tests expect the default).
+    await page.goto('/admin/institution');
+    await page.getByLabel('קישור לטופס התחזוקה').fill('');
+    await page.getByRole('button', { name: 'שמירה' }).click();
+    await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+  }
 });
 
 test('the chair page buttons share one height, and a reason under a greyed button stays on the screen', async ({ page, isMobile }) => {
@@ -126,7 +131,7 @@ test('the edit form shows the condition but does not change it', async ({ page, 
   const chair = await newChair(page);
   await loginViaApi(page, PHYSIO);
   await page.goto(`/wheelchairs/${chair.id}/edit`);
-  await expect(page.getByText('משתנה רק דרך "העברה לתיקון" / "סיום תיקון" בדף הכיסא.')).toBeVisible();
+  await expect(page.getByText('משתנה רק דרך "שליחה לתיקון" / "חזר מתיקון" בדף הכיסא.')).toBeVisible();
   await expect(page.getByLabel('מצב תקינות')).toHaveCount(0);
 });
 
@@ -136,8 +141,8 @@ test('management sees the maintenance screen without repair buttons', async ({ p
   await page.goto('/maintenance');
   await expect(page.getByRole('heading', { level: 1, name: 'תחזוקה' })).toBeVisible();
   await expect(page.locator('[data-repair-row]').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'סיום תיקון' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toHaveCount(0);
   await page.goto(`/wheelchairs/${chair.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(chair.assetCode);
-  await expect(page.getByRole('button', { name: /העברה לתיקון|סיום תיקון/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /שליחה לתיקון|חזר מתיקון/ })).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { closeRepairSchema, openRepairSchema, type OpenRepairItem, type RepairPhotoData } from '@galgalook/shared';
+import { openRepairSchema, type OpenRepairItem } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
@@ -15,12 +15,7 @@ export class RepairsController {
     return this.repairs.listOpen();
   }
 
-  @Get('repair-photos/:id')
-  photo(@Param('id') id: string): Promise<RepairPhotoData> {
-    return this.repairs.photo(id);
-  }
-
-  /** "העברה לתיקון" */
+  /** "שליחה לתיקון" (an optional note; the web opens the maintenance form). */
   @RequirePermission('chairs.edit')
   @Post('wheelchairs/:id/repairs')
   @HttpCode(200)
@@ -32,15 +27,11 @@ export class RepairsController {
     return this.repairs.open(auth.userId, id, body);
   }
 
-  /** "סיום תיקון – הכיסא תקין" */
+  /** "חזר מתיקון" */
   @RequirePermission('chairs.edit')
   @Post('wheelchairs/:id/repairs/close')
   @HttpCode(200)
-  close(
-    @CurrentAuth() auth: AuthContext,
-    @Param('id') id: string,
-    @Body(new ZodValidationPipe(closeRepairSchema)) body: z.output<typeof closeRepairSchema>,
-  ): Promise<{ repairId: string }> {
-    return this.repairs.close(auth.userId, id, body);
+  close(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<{ repairId: string }> {
+    return this.repairs.close(auth.userId, id);
   }
 }

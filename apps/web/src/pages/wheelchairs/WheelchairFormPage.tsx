@@ -162,11 +162,11 @@ function WheelchairForm({
           )}
         </Field>
         {wheelchairId ? (
-          // Editing: the condition changes only through "העברה לתיקון" / "סיום תיקון" on the chair page (repair records).
+          // Editing: the condition changes only through "שליחה לתיקון" / "חזר מתיקון" on the chair page.
           <div className="flex flex-col gap-1.5">
             <p className="font-medium text-navy-900">מצב תקינות</p>
             <p className="flex min-h-11 items-center rounded-lg bg-navy-50 px-3 font-medium text-navy-950">{conditionLabels[watch('condition') ?? 'ready']}</p>
-            <p className="text-sm text-navy-600">משתנה רק דרך "העברה לתיקון" / "סיום תיקון" בדף הכיסא.</p>
+            <p className="text-sm text-navy-600">משתנה רק דרך "שליחה לתיקון" / "חזר מתיקון" בדף הכיסא.</p>
           </div>
         ) : (
           <Field label="מצב תקינות" required error={errors.condition?.message}>

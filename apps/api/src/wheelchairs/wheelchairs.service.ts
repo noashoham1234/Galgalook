@@ -233,8 +233,6 @@ export class WheelchairsService {
         include: {
           openedBy: { select: { fullName: true } },
           closedBy: { select: { fullName: true } },
-          // Only ids here; each photo is loaded on its own (GET /repair-photos/:id).
-          photos: { select: { id: true, stage: true }, orderBy: { createdAt: 'asc' } },
         },
         orderBy: { openedAt: 'desc' },
       }),
@@ -258,8 +256,6 @@ export class WheelchairsService {
         faultNote: r.faultNote,
         closedAt: r.closedAt?.toISOString() ?? null,
         closedBy: r.closedAt ? (r.closedBy?.fullName ?? SYSTEM_ACTOR) : null,
-        fixNote: r.fixNote,
-        photos: r.photos.map((ph) => ({ id: ph.id, stage: ph.stage })),
       })),
       qrToken: chair.qrToken,
     };

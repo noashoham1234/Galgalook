@@ -141,6 +141,7 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
   const [backgroundColor, setBackgroundColor] = useState(settings.backgroundColor ?? INSTITUTION_DEFAULTS.backgroundColor);
   const [stripColor, setStripColor] = useState(settings.stripColor);
   const [departmentColor, setDepartmentColor] = useState(settings.departmentColor);
+  const [maintenanceFormUrl, setMaintenanceFormUrl] = useState(settings.maintenanceFormUrl ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -163,6 +164,7 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
         name,
         stripColor,
         departmentColor,
+        maintenanceFormUrl,
         backgroundMode,
         backgroundColor: backgroundMode === 'color' ? backgroundColor : (settings.backgroundColor ?? null),
         // Only changed pictures are sent (a picture can be a few MB).
@@ -200,6 +202,21 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
             onChange={setLogo}
             error={errors.logo}
           />
+          {/* 4R-d: "שליחה לתיקון" opens this form; empty = the chair is only marked "בתיקון". */}
+          <Field label="קישור לטופס התחזוקה" hint="רשות. כתובת מלאה שמתחילה ב-https://" error={errors.maintenanceFormUrl}>
+            {(p) => (
+              <input
+                {...p}
+                type="url"
+                dir="ltr"
+                value={maintenanceFormUrl}
+                onChange={(e) => setMaintenanceFormUrl(e.target.value)}
+                className={`${inputClass} text-left`}
+                autoComplete="off"
+                placeholder="https://"
+              />
+            )}
+          </Field>
         </section>
 
         <section className={`${cardClass} space-y-5 p-4 sm:p-6`} aria-labelledby="name-label-title">

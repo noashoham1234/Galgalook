@@ -188,28 +188,16 @@ test('repairs', async ({ page }, testInfo) => {
   const project = testInfo.project.name;
   if (project === 'desktop') await page.setViewportSize({ width: 1280, height: 800 });
   const shot = (name: string, fullPage = false) => page.screenshot({ path: `${dir}/repairs-${project}-${name}.png`, fullPage });
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await loginViaApi(page, ADMIN);
   // A free chair of this project (desktop WC-3 area, phone further down the list).
   await page.goto('/wheelchairs?status=available');
   await page.getByRole('link', { name: /WC-\d+ – פנוי/ }).filter({ visible: true }).nth(project === 'phone' ? 3 : 1).click();
-  await page.getByRole('button', { name: 'העברה לתיקון' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('מה התקלה?').fill('גלגל אחורי מתנדנד');
-  await dialog.locator('[data-photo-input="gallery"]').setInputFiles([
-    { name: 'a.png', mimeType: 'image/png', buffer: png },
-    { name: 'b.png', mimeType: 'image/png', buffer: png },
-  ]);
-  await expect(dialog.getByRole('img', { name: 'תמונה 2' })).toBeVisible();
-  await shot('open-dialog');
-  await dialog.getByRole('button', { name: 'העברה לתיקון' }).click();
-  await expect(page.getByTestId('toasts')).toContainText('הועבר לתיקון');
-  await shot('chair-page', true);
+  await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  await shot('send-to-repair-dialog');
+  await page.getByRole('dialog').getByRole('button', { name: 'שליחה לתיקון' }).click();
   await page.goto('/maintenance');
-  await expect(page.locator('[data-repair-row]').first()).toBeVisible();
   await shot('maintenance', true);
-  await page.locator('[data-repair-row]').first().getByRole('button', { name: 'סיום תיקון' }).click();
-  await shot('close-dialog');
+  await page.locator('[data-repair-row]').first().getByRole('button', { name: 'חזר מתיקון' }).click();
 });
 
 test('chair requests, the bell and the dashboard card', async ({ page }, testInfo) => {

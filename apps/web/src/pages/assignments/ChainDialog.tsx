@@ -3,6 +3,8 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useChainChairs } from '../../api/assignments.ts';
+import { useInstitutionSettings } from '../../api/institution.ts';
+import { openMaintenanceForm } from '../repairs/maintenanceForm.ts';
 import { usePatientActiveRequest } from '../../api/chairRequests.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCan } from '../../auth/useCan.ts';
@@ -60,6 +62,7 @@ function useChainToast() {
   const toast = useToast();
   const navigate = useNavigate();
   const canPrint = useCanOfferNameLabel();
+  const formUrl = useInstitutionSettings().data?.maintenanceFormUrl ?? null;
   return (r: ChainResult) => {
     const first = r.steps[0]!;
     const message =
@@ -73,9 +76,13 @@ function useChainToast() {
     const lines = chainLabelLines(r);
     if (r.waiting) lines.push(`${r.waiting.displayName} נשאר/ה בלי כיסא (ממתין/ה לכיסא).`);
     const firstLabel = r.steps.find((s) => s.firstChair);
+    // The old chair went to storage needing repair: the maintenance form first (4R-d).
+    const repairForm = r.returned?.condition === 'in_repair' && formUrl ? formUrl : null;
     toast.show(message, 'success', {
       details: lines.join('\n'),
-      action: !canPrint
+      action: repairForm
+        ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(repairForm), variant: 'button' }
+        : !canPrint
         ? undefined
         : firstLabel
           ? { label: 'הדפסת מדבקת שם', onClick: () => navigate(`/labels?patients=${firstLabel.patientId}`), variant: 'button' }
