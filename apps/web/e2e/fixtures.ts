@@ -12,6 +12,9 @@ export const logoutAllUser = (testInfo: TestInfo) => ({ fullName: `יציאה כ
 /** Asks for a new password ("שכחתי סיסמה") in this browser project; has a mobile phone. */
 export const forgetfulUser = (testInfo: TestInfo) => ({ fullName: `שכחה ${projectWord(testInfo)}`, password: E2E_PASSWORD });
 
+/** A physiotherapist who stars departments ("המחלקות שלי") in this browser project. */
+export const starUser = (testInfo: TestInfo) => ({ fullName: `כוכבים ${projectWord(testInfo)}`, password: E2E_PASSWORD });
+
 /** The test user with a temporary password for this browser project. */
 export const tempUser = (testInfo: TestInfo) => ({ fullName: `משתמש זמני ${projectWord(testInfo)}`, password: E2E_PASSWORD });
 
@@ -38,3 +41,18 @@ export const homeHeading = (page: Page) => page.getByRole('heading', { level: 1,
 
 /** The phone bottom bar's "תפריט" button. */
 export const phoneMenuButton = (page: Page) => page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('button', { name: 'תפריט' });
+
+/** Opens a department page from "מחלקות" (the main screen since 2026-12-02). */
+export async function openDepartment(page: Page, name: string) {
+  await page.goto('/locations');
+  await page.getByRole('region', { name: 'מחלקות' }).getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+}
+
+/** The patient search on "מחלקות" (all departments) → the patient page. */
+export async function openPatient(page: Page, name: string) {
+  await page.goto('/locations');
+  await page.getByLabel('חיפוש מטופל/ת').fill(name);
+  await page.locator(`[data-patient-result="${name}"]`).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
+}

@@ -1,61 +1,73 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, homeHeading, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
+import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser } from './fixtures.ts';
 
-test('physiotherapist adds a patient (no ID field); same name warns but may continue', async ({ page }, testInfo) => {
+test('a patient is added on the department page (department fixed, may be expected); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
   await loginViaApi(page, PHYSIO);
+  // No separate patients screen any more.
   await page.goto('/patients');
-  await expect(page.getByRole('heading', { level: 1, name: 'מטופלים' })).toBeVisible();
+  await expect(page).toHaveURL(/\/locations$/);
 
-  const add = async (department: string) => {
+  const add = async (department: string, expected = false) => {
+    await openDepartment(page, department);
     await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
     const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
     await expect(dialog.getByLabel('מזהה פנימי')).toHaveCount(0);
+    // The department is the page's: no department field.
+    await expect(dialog.getByLabel('מחלקה')).toHaveCount(0);
     await expect(dialog.getByLabel('נמצא/ת במוסד')).toBeChecked();
+    if (expected) await dialog.getByLabel('נמצא/ת במוסד').uncheck();
     await dialog.getByRole('textbox', { name: 'שם משפחה', exact: true }).fill('כהן');
     await dialog.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill(firstName);
-    await dialog.getByLabel('מחלקה').selectOption({ label: department });
     await dialog.getByRole('button', { name: 'שמירה' }).click();
     return dialog;
   };
 
   await add('ספיר');
   await expect(page.getByText(`כהן ${firstName} נוסף/ה`)).toBeVisible();
+  const card = page.locator(`[data-patient-card="כהן ${firstName}"]`);
+  await expect(card).toContainText('ללא כיסא');
+  // "פעיל/ה" is never shown; a patient in the institution has no state tag.
+  await expect(card).not.toContainText('פעיל');
+  await expect(card.locator('[data-presence]')).toHaveCount(0);
 
-  // Same name again → warning naming the department, then "להמשיך בכל זאת".
-  const dialog = await add('אודם');
+  // Same name in another department → warning naming the department, then "להמשיך בכל זאת".
+  // This one has not arrived yet: "עתיד/ה להיכנס".
+  const dialog = await add('אודם', true);
   await expect(dialog.getByRole('alert')).toContainText('קיים/ת כבר מטופל/ת בשם הזה במחלקה ספיר.');
   await dialog.getByRole('button', { name: 'להמשיך בכל זאת' }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator(`[data-patient-card="כהן ${firstName}"]`).locator('[data-presence="expected"]')).toHaveText('עתיד/ה להיכנס');
 
-  await page.getByLabel('חיפוש').fill(`כהן ${firstName}`);
-  const rows = page.getByRole('listitem').filter({ hasText: `כהן ${firstName}` });
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText('ללא כיסא');
-  // "פעיל/ה" is not shown next to patients who are in the institution.
-  await expect(rows.first()).not.toContainText('פעיל');
+  // The search on "מחלקות" finds both, in all departments.
+  await page.goto('/locations');
+  await page.getByLabel('חיפוש מטופל/ת').fill(`כהן ${firstName}`);
+  const results = page.locator(`[data-patient-result="כהן ${firstName}"]`);
+  await expect(results).toHaveCount(2);
+  await expect(results.filter({ hasText: 'מחלקת ספיר' })).toHaveCount(1);
+  await expect(results.filter({ hasText: 'עתיד/ה להיכנס' })).toContainText('מחלקת אודם');
 });
 
-test('moving a patient to another department moves their chair; the chair shows as model · size', async ({ page, isMobile }, testInfo) => {
+test('moving a patient to another department moves their chair', async ({ page, isMobile }, testInfo) => {
   // One demo patient per browser project (tests run in parallel); both have a chair.
-  const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 19' : 'מטופל/ת 20';
+  const name = testInfo.project.name === 'desktop' ? 'הדגמה מטופל/ת 19' : 'הדגמה מטופל/ת 20';
   await loginViaApi(page, PHYSIO);
-  await page.goto('/patients');
-  await page.getByLabel('חיפוש').fill(firstName);
-  const row = page.getByRole('listitem').filter({ hasText: `הדגמה ${firstName}` });
-  const chairLink = row.getByRole('link', { name: /^כיסא / });
-  await expect(chairLink).toHaveText(/^.+ · \d+X\d+$/);
+  await openPatient(page, name);
+  const chairLink = page.getByRole('link', { name: /^כיסא / });
+  await expect(chairLink).toContainText(/\d+X\d+/);
   const chairCode = /\((WC-\d+)\)/.exec((await chairLink.getAttribute('aria-label'))!)![1]!;
 
-  await row.getByRole('button', { name: /עריכת/ }).click();
+  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
+  // Editing shows the three states.
+  await expect(dialog.getByRole('radio', { name: 'במוסד' })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'עתיד/ה להיכנס' })).toBeVisible();
   await dialog.getByLabel('מחלקה').selectOption({ label: 'ענבר' });
   await expect(dialog.getByText(`הכיסא ${chairCode} יעבור יחד איתו/ה`)).toBeVisible();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();
 
-  // The name label on the chair is now out of date: on a computer the app offers a new one
-  // (printing is a computer-only screen, so a phone shows no offer).
+  // The name label on the chair is now out of date: on a computer the app offers a new one.
   const offer = page.getByRole('dialog', { name: 'להדפיס מדבקת שם חדשה?' });
   if (isMobile) {
     await expect(offer).toHaveCount(0);
@@ -66,10 +78,11 @@ test('moving a patient to another department moves their chair; the chair shows 
     await expect(page.getByTestId('label-page-preview').getByText('מחלקת ענבר')).toBeVisible();
     await page.goBack();
   }
+  // The back link goes to the new department.
+  await expect(page.getByRole('link', { name: 'חזרה למחלקת ענבר' })).toBeVisible();
 
   await chairLink.click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/– (ענבר|בתיקון)/);
-  // In the location section (and again under the current assignment).
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('– ענבר');
   await expect(page.getByText('מחלקת ענבר', { exact: true }).first()).toBeVisible();
   // The movement history is on the computer chair page only.
   if (!isMobile) await expect(page.getByText('העברת מטופל/ת בין מחלקות').first()).toBeVisible();
@@ -82,7 +95,7 @@ test('the chair list finds a chair by the patient name', async ({ page }) => {
   await expect(page.getByRole('link', { name: /WC-\d+ – הדגמה מטופל\/ת 01/ }).filter({ visible: true })).toHaveCount(1);
 });
 
-test('places as cards: floor, patients, chairs per model; adding a storage room with a floor', async ({ page }, testInfo) => {
+test('"מחלקות": cards with floor, patients and chairs (no per-model rows); adding a storage room with a floor', async ({ page }, testInfo) => {
   const name = `מחסן בדיקה ${testInfo.project.name}`;
   await loginViaApi(page, PHYSIO);
   await page.goto('/locations');
@@ -94,14 +107,14 @@ test('places as cards: floor, patients, chairs per model; adding a storage room 
   await expect(odem).toHaveAttribute('data-place-color', '#c62828');
   const yahalom = departments.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'יהלום', exact: true }) });
   await expect(yahalom.getByRole('heading', { name: 'יהלום' })).toHaveCSS('color', 'rgb(11, 26, 46)');
-  await expect(odem).toContainText(/\d+ מטופלים/);
+  await expect(odem).toContainText(/\d+ מטופלים · \d+ כיסאות/);
   await expect(odem).not.toContainText('פעילים');
-  // A model row opens the chair list filtered to this department and model.
-  const modelRow = odem.getByRole('list', { name: 'לפי דגם' }).getByRole('link').first();
-  const modelName = (await modelRow.locator('span').first().textContent())!.trim();
-  await modelRow.click();
-  await expect(page.getByRole('button', { name: `הסרת סינון: דגם: ${modelName}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'הסרת סינון: מיקום: אודם' })).toBeVisible();
+  // Statistics per model are on the dashboard only (2026-12-02).
+  await expect(odem.getByRole('list', { name: 'לפי דגם' })).toHaveCount(0);
+  // A department page has no chart either.
+  await odem.getByRole('link', { name: 'אודם', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'אודם' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toHaveCount(0);
 
   await page.goto('/locations');
   await page.getByRole('button', { name: 'הוספת מחסן' }).click();
@@ -117,22 +130,22 @@ test('places as cards: floor, patients, chairs per model; adding a storage room 
   await expect(card).toHaveAttribute('data-place-color', '#c2b8a3');
 });
 
-test('management: patients and places are view-only (actions not shown at all)', async ({ page }) => {
+test('management: departments and patients are view-only (actions not shown at all)', async ({ page }) => {
   await loginViaApi(page, BOARD);
-  await page.goto('/patients');
-  await expect(page.getByRole('heading', { level: 1, name: 'מטופלים' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /הוספת מטופל\/ת/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /עריכת|שיוך כיסא/ })).toHaveCount(0);
-  // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
-  await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
   await page.goto('/locations');
-  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות ומיקומים' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'הוספת מחלקה' })).toHaveCount(0);
+  // No stars for management (they see everything).
+  await expect(page.locator('[data-star]')).toHaveCount(0);
+  await openDepartment(page, 'ספיר');
+  await expect(page.getByRole('button', { name: /הוספת מטופל\/ת/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^פעולות עבור/ })).toHaveCount(0);
+  await expect(page.locator('[data-swipe-row]')).toHaveCount(0);
   // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
   await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });
 
-test('phone: no dashboard – the first screen is the chair list, also when its address is opened', async ({ page }, testInfo) => {
+test('phone: no dashboard – the first screen is "מחלקות", also when the dashboard address is opened', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'phone layout');
   await loginViaApi(page, BOARD);
   await page.goto('/');
@@ -179,4 +192,68 @@ test('dashboard (computer): per-model chart with legend and table view; "כיס�
   // Nothing scrolls sideways with the larger text.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('stars: a physiotherapist marks own departments; they come first and "המחלקות שלי" shows only them and the storage rooms', async ({ page, browser }, testInfo) => {
+  // Its own physiotherapist per project (stars are per user; projects run in parallel).
+  await loginViaApi(page, starUser(testInfo));
+  await page.goto('/locations');
+  const cards = page.getByRole('region', { name: 'מחלקות' }).getByRole('listitem');
+  const star = (name: string) => cards.filter({ has: page.getByRole('heading', { name, exact: true }) }).locator('[data-star]');
+  // Start from no stars.
+  for (const s of await page.locator('[data-star="on"]').all()) {
+    await s.click();
+  }
+  await expect(page.locator('[data-star="on"]')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
+
+  await star('שוהם').click();
+  await expect(page.getByText('שוהם סומנה כמחלקה שלך')).toBeVisible();
+  // "המחלקות שלי" is on by default: only the starred department, and the storage rooms.
+  await expect(page.getByRole('button', { name: 'המחלקות שלי', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.getByRole('heading', { level: 3 })).toHaveText(['שוהם']);
+  // Storage rooms always (other tests may add more than the 3 real ones).
+  await expect(page.getByRole('region', { name: 'מחסנים' }).getByRole('heading', { name: 'מחסן מבואה', exact: true })).toBeVisible();
+  // All departments: the starred one first.
+  await page.getByRole('button', { name: 'כל המחלקות', exact: true }).click();
+  await expect(cards.getByRole('heading', { level: 3 }).first()).toHaveText('שוהם');
+  await expect(cards.getByRole('heading', { level: 3 })).toHaveCount(10);
+  // Remembered after a reload; kept on the server (another device sees the star).
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'כל המחלקות', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const other = await browser.newContext(testInfo.project.use);
+  const otherPage = await other.newPage();
+  await loginViaApi(otherPage, starUser(testInfo));
+  await otherPage.goto('/locations');
+  await expect(otherPage.locator('[data-star="on"]')).toHaveCount(1);
+  await other.close();
+  // Unstar: back to all departments, no switch.
+  await star('שוהם').click();
+  await expect(page.locator('[data-star="on"]')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
+});
+
+test('swipe right on a patient opens "שיוך כיסא" (finger on a phone, mouse on a computer); ⋮ is the alternative', async ({ page }) => {
+  await loginViaApi(page, PHYSIO);
+  await openDepartment(page, 'לשם');
+  const row = page.locator('[data-swipe-row]').filter({ hasText: 'ללא כיסא' }).first();
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeInViewport();
+  const box = (await row.boundingBox())!;
+  const y = box.y + box.height - 12;
+  // Drag from the middle to the right, slowly, like a finger.
+  await page.mouse.move(box.x + box.width * 0.4, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width * 0.4 + i * 15, y);
+  await page.mouse.up();
+  const dialog = page.getByRole('dialog', { name: /שיוך כיסא/ });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // A short move does nothing.
+  await page.mouse.move(box.x + box.width * 0.4, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4 + 30, y);
+  await page.mouse.up();
+  await expect(dialog).toHaveCount(0);
 });

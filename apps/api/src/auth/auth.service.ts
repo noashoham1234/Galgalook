@@ -4,6 +4,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import { APP_CONFIG, type AppConfig } from '../config/env.ts';
 import type { User } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
+import { replaceUserDepartments } from '../users/user-departments.ts';
 import { toAuthUser } from './auth-user.ts';
 import { LoginRateLimiter } from './login-rate-limiter.ts';
 import { hashPassword, verifyPassword } from './password.ts';
@@ -221,6 +222,29 @@ export class AuthService {
   async me(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     return toAuthUser(user, await this.departmentsOf(userId));
+  }
+
+  /**
+   * Stars (2026-12-02): a user marks / unmarks their own departments ("המחלקות שלי").
+   * A display preference, not a permission; recorded in the audit log like the
+   * manager's change.
+   */
+  async setMyDepartments(userId: string, departmentIds: string[]): Promise<AuthUser> {
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await replaceUserDepartments(tx, userId, departmentIds);
+      if (changed) {
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'user.updated',
+          entityType: 'user',
+          entityId: userId,
+          targetUserId: userId,
+          before: { departments: changed.before },
+          after: { departments: changed.after },
+        });
+      }
+    });
+    return this.me(userId);
   }
 
   /** "המחלקות שלי" of the user (a list preference). */

@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, openDepartment, openPatient, PHYSIO } from './fixtures.ts';
 
 /** A small fictional PNG (solid color) – a stand-in for a logo. */
 function solidPng(width: number, height: number): Buffer {
@@ -120,11 +120,10 @@ test('patient form: a name typed in one language is suggested in the other, mark
   const lastEn = testInfo.project.name === 'phone' ? 'Golan' : 'Barak';
   const lastHe = testInfo.project.name === 'phone' ? 'גולן' : 'ברק';
   await loginViaApi(page, PHYSIO);
-  await page.goto('/patients');
+  await openDepartment(page, 'ספיר');
   await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
   const dialog = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
   // Nothing at all → each part is required in at least one language.
-  await dialog.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(dialog.getByText('יש להזין שם משפחה, בעברית או באנגלית')).toBeVisible();
   // The cursor goes to the first field with an error.
@@ -160,20 +159,16 @@ test('name labels: a missing English name is completed before printing (editable
   const firstName = testInfo.project.name === 'desktop' ? 'מטופל/ת 12' : 'מטופל/ת 13';
   await stubPrint(page);
   await loginViaApi(page, PHYSIO);
-  await page.goto('/patients');
-  await page.getByLabel('חיפוש').fill(firstName);
-  const row = page.getByRole('listitem').filter({ hasText: `הדגמה ${firstName}` });
+  await openPatient(page, `הדגמה ${firstName}`);
   // Remove the English name, so the print screen must complete it.
-  await row.getByRole('button', { name: /עריכת/ }).click();
+  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: /עריכת/ });
   await dialog.getByLabel('שם משפחה באנגלית').fill('');
   await dialog.getByLabel('שם פרטי באנגלית').fill('');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText('נשמרו')).toBeVisible();
 
-  await row.getByRole('checkbox', { name: /בחירת/ }).check();
-  await expect(page.getByText('נבחר/ה מטופל/ת אחד/ת')).toBeVisible();
-  await page.getByRole('button', { name: 'הדפסת מדבקות שם' }).click();
+  await page.getByRole('link', { name: 'מדבקת שם' }).click();
   await expect(page).toHaveURL(/\/labels\?patients=/);
   const completions = page.getByRole('region', { name: 'השלמות שם לבדיקה לפני ההדפסה' });
   await expect(completions.getByLabel('שם משפחה באנגלית')).toHaveValue('Hadgama');
@@ -198,9 +193,8 @@ test('name labels: a missing English name is completed before printing (editable
 
 test('management: institution settings (computer) but no name-label printing and no accessory editing', async ({ page, isMobile }) => {
   await loginViaApi(page, BOARD);
-  await page.goto('/patients');
-  await expect(page.getByRole('checkbox', { name: /בחירת/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /הדפסת מדבקת שם/ })).toHaveCount(0);
+  await openPatient(page, 'הדגמה מטופל/ת 01');
+  await expect(page.getByRole('link', { name: 'מדבקת שם' })).toHaveCount(0);
   // Since 2026-12-02 management sees and edits "הגדרות מוסד" (a computer-only screen).
   if (isMobile) await expect(page.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
   else await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'הגדרות מוסד' })).toBeVisible();

@@ -13,9 +13,9 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type PatientListItem, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, GripVertical, PackageOpen, Shuffle, Warehouse } from 'lucide-react';
+import { Accessibility, ArrowLeftRight, GripVertical, PackageOpen, Pencil, Printer, Shuffle, Warehouse } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
 import { useCan } from '../../auth/useCan.ts';
@@ -27,8 +27,10 @@ import { useToast } from '../../components/toast-context.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
+import { useSwipeRight } from '../../lib/useSwipeRight.ts';
+import { PatientDialog } from '../patients/PatientDialog.tsx';
 import { AssignDialog, ReplaceDialog, ReturnDialog, TransferDialog } from './AssignmentDialogs.tsx';
-import { LeftTag } from './history.tsx';
+import { PresenceTag } from '../patients/PresenceTag.tsx';
 import type { PickedPatient } from './Pickers.tsx';
 import { OrderedTag, RequestSentTag } from '../requests/RequestParts.tsx';
 
@@ -100,6 +102,7 @@ function PatientCard({
   dragging,
   actions,
   onAssign,
+  onSwipe,
 }: {
   patient: PatientListItem;
   dragEnabled: boolean;
@@ -107,7 +110,10 @@ function PatientCard({
   actions: ReactNode;
   /** "שיוך בכל זאת" from the request tag (users who may assign). */
   onAssign?: () => void;
+  /** Swipe right = "שיוך כיסא" (or "החלפת כיסא" when the patient has one); undefined = no swipe. */
+  onSwipe?: () => void;
 }) {
+  const swipe = useSwipeRight(() => onSwipe?.(), Boolean(onSwipe));
   const label = `${patient.displayName}${patient.currentChair ? ` (יש כיסא ${patient.currentChair.assetCode})` : ''}`;
   // A patient who left cannot receive a chair: not a drop target.
   const { setNodeRef, isOver } = useDroppable({
@@ -128,15 +134,33 @@ function PatientCard({
     <li
       ref={setNodeRef}
       data-patient-card={patient.displayName}
-      className={`${cardClass} flex flex-col gap-2 p-3 transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
+      // Clipped only while swiping (the ⋮ menu opens outside the card).
+      className={`${cardClass} relative ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
     >
+      {onSwipe ? (
+        // Revealed while the row is pulled to the right (on the left side in RTL).
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 end-0 flex items-center gap-2 bg-teal-700 px-4 font-semibold text-white"
+          style={{ opacity: swipe.swiping ? 0.4 + swipe.progress * 0.6 : 0 }}
+        >
+          <Accessibility className="size-5" />
+          {patient.currentChair ? 'החלפת כיסא' : 'שיוך כיסא'}
+        </div>
+      ) : null}
+      <div
+        {...swipe.handlers}
+        data-swipe-row={onSwipe ? patient.displayName : undefined}
+        style={swipe.style}
+        className={`relative flex flex-col gap-2 bg-inherit p-3 ${onSwipe ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
+      >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
             <Link to={`/patients/${patient.id}`} className="hover:text-teal-700 hover:underline">
               {patient.displayName}
             </Link>
-            {patient.active ? null : <LeftTag />}
+            <PresenceTag presence={patient.presence} />
             {!chair && request?.status === 'ordered' ? <OrderedTag /> : null}
           </p>
         </div>
@@ -151,6 +175,7 @@ function PatientCard({
           {target ? 'שחררו כאן כדי לשייך' : 'ללא כיסא'}
         </p>
       )}
+      </div>
     </li>
   );
 }
@@ -182,7 +207,11 @@ function StorageDropZone({ dragging }: { dragging: boolean }) {
  */
 export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const canManage = useCan('assignments.manage');
+  const canEditPatients = useCan('patients.edit');
   const phone = useIsPhone();
+  // Name labels are printed on computers (the print screen comes to phones in 4R-f).
+  const canPrintLabel = useCan('labels.print') && !phone;
+  const navigate = useNavigate();
   const dragEnabled = canManage && !phone;
   const catalogs = useCatalogs();
   const toast = useToast();
@@ -241,11 +270,21 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
     setOpen(<TransferDialog chair={chair} from={chair.from} to={toPicked(to)} onClose={close} />);
   };
 
+  /** Swipe right on a patient: assign, or replace when the patient has a chair (not for those who left). */
+  const swipeFor = (p: PatientListItem) => {
+    if (!canManage || !p.active) return undefined;
+    const chair = p.currentChair;
+    return chair
+      ? () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />)
+      : () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />);
+  };
+
   const actionsFor = (p: PatientListItem): ReactNode => {
-    if (!canManage) return null;
     const items: ActionMenuItem[] = [];
     const chair = p.currentChair;
-    if (!chair) {
+    if (!canManage) {
+      // Nothing to assign; editing / printing alone (if allowed) still gets a menu.
+    } else if (!chair) {
       if (p.active) items.push({ label: 'שיוך כיסא', icon: Accessibility, onSelect: () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) });
     } else {
       items.push({
@@ -267,6 +306,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
           setOpen(<TransferDialog chair={chair} from={{ id: p.id, displayName: p.displayName }} onClose={close} />),
       });
     }
+    if (canEditPatients) items.push({ label: 'עריכה', icon: Pencil, onSelect: () => setOpen(<PatientDialog patient={p} onClose={close} />) });
+    if (canPrintLabel) items.push({ label: 'מדבקת שם', icon: Printer, onSelect: () => navigate(`/labels?patients=${p.id}`) });
     return items.length ? <ActionMenu label={`פעולות עבור ${p.displayName}`} items={items} /> : null;
   };
 
@@ -307,6 +348,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
               dragging={Boolean(dragging)}
               actions={actionsFor(p)}
               onAssign={canManage && p.active ? () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) : undefined}
+              onSwipe={swipeFor(p)}
             />
           ))}
         </ul>
@@ -348,8 +390,10 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
 
   return (
     <div data-department-board>
-      {dragEnabled ? (
-        <p className="mb-4 text-navy-700">גוררים כיסא אל מטופל/ת כדי לשייך או להעביר, או אל "מחסנים" כדי להחזיר. לפני כל שמירה נפתח חלון אישור.</p>
+      {canManage ? (
+        <p className="mb-4 text-navy-700">
+          {dragEnabled ? 'גוררים כיסא אל מטופל/ת או אל "מחסנים". ' : null}החלקה ימינה על מטופל/ת פותחת שיוך כיסא. לפני כל שמירה נפתח חלון אישור.
+        </p>
       ) : null}
       <DndContext
         sensors={sensors}
@@ -367,10 +411,14 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
           },
         }}
       >
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">{patientsSection}</div>
-          <ScrollArea className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start">{chairsSection}</ScrollArea>
-        </div>
+        {phone ? (
+          patientsSection
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">{patientsSection}</div>
+            <ScrollArea className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start">{chairsSection}</ScrollArea>
+          </div>
+        )}
         <DragOverlay dropAnimation={null}>
           {dragging ? (
             <div className="flex min-h-12 items-center gap-2 rounded-lg border-2 border-teal-600 bg-white px-2 py-1.5 shadow-xl">

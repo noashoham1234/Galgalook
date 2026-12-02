@@ -31,7 +31,6 @@ const form = () =>
       </RequirePermission>
     ),
   }));
-const patients = () => import('../pages/patients/PatientsPage.tsx').then((m) => ({ Component: m.PatientsPage }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
 const maintenance = () => import('../pages/repairs/MaintenancePage.tsx').then((m) => ({ Component: m.MaintenancePage }));
 // "בקשות לכיסאות": physio manager and management only (2026-12-02).
@@ -104,7 +103,8 @@ export const routes: RouteObject[] = [
       { path: 'assignments', element: <Navigate to="/locations" replace /> },
       { path: 'maintenance', lazy: maintenance },
       { path: 'requests', lazy: requests },
-      { path: 'patients', lazy: patients },
+      // No separate patients screen (2026-12-02): patients are reached from "מחלקות".
+      { path: 'patients', element: <Navigate to="/locations" replace /> },
       { path: 'patients/:id', lazy: patientDetail },
       { path: 'locations', lazy: locations },
       { path: 'locations/:kind/:id', lazy: place },

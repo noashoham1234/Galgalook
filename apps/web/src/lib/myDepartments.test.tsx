@@ -33,20 +33,17 @@ describe('"המחלקות שלי" (a display preference)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('a physiotherapist with departments sees their own by default, can switch, and each screen remembers', async () => {
+  it('a physiotherapist with stars sees their own by default, can switch, and the screen remembers', async () => {
     setAuthStateForTests({ status: 'authenticated', user: physio });
-    const { unmount } = render(<Screen screen="chairs" />);
+    const { unmount } = render(<Screen screen="locations" />);
     expect(screen.getByTestId('filter')).toHaveTextContent('d-sapir,d-odem');
     expect(screen.getByRole('button', { name: 'המחלקות שלי' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'כל המחלקות' }));
     expect(screen.getByTestId('filter')).toHaveTextContent('הכול');
     unmount();
-    // Remembered for the chairs screen; another screen keeps its own default.
-    const again = render(<Screen screen="chairs" />);
+    // Remembered.
+    render(<Screen screen="locations" />);
     expect(screen.getByTestId('filter')).toHaveTextContent('הכול');
-    again.unmount();
-    render(<Screen screen="patients" />);
-    expect(screen.getByTestId('filter')).toHaveTextContent('d-sapir,d-odem');
   });
 
   it('managers, management and physiotherapists without departments see everything, with no switch', () => {
@@ -56,7 +53,7 @@ describe('"המחלקות שלי" (a display preference)', () => {
       { ...physio, departmentIds: [] },
     ]) {
       setAuthStateForTests({ status: 'authenticated', user });
-      const { unmount } = render(<Screen screen="requests" />);
+      const { unmount } = render(<Screen screen="locations" />);
       expect(screen.getByTestId('filter')).toHaveTextContent('הכול');
       expect(screen.queryByRole('button', { name: 'המחלקות שלי' })).toBeNull();
       unmount();

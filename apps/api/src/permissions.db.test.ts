@@ -130,6 +130,7 @@ const cases: Case[] = [
   { name: 'add an accessory', allowed: EDITORS, run: (a) => a.post('/accessories', { name: `ציוד בדיקה ${unique()}` }) },
   { name: 'print name labels', allowed: EDITORS, run: (a) => a.post('/patients/name-labels', { ids: [ids.patient] }) },
   { name: 'see own notifications', allowed: ALL, run: (a) => a.get('/notifications') },
+  { name: 'star own departments ("המחלקות שלי")', allowed: ALL, run: (a) => a.put('/auth/me/departments', { departmentIds: [ids.sapir] }) },
   { name: 'complete a patient name', allowed: EDITORS, run: (a) => a.patch(`/patients/${ids.patient}/names`, { lastNameEn: 'Hadgama' }) },
   {
     name: 'assign a chair',

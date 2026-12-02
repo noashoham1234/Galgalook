@@ -1,14 +1,16 @@
-import { placeTextColor, type ModelCount } from '@galgalook/shared';
-import { ArrowRight, ChevronLeft } from 'lucide-react';
+import { placeTextColor } from '@galgalook/shared';
+import { ArrowRight, ChevronLeft, UserPlus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchairList } from '../../api/hooks.ts';
 import { usePlaces } from '../../api/patients.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
-import { cardClass } from '../../components/ui.ts';
+import { buttonClass, cardClass } from '../../components/ui.ts';
 import { DepartmentBoard } from '../assignments/DepartmentBoard.tsx';
-import { PlaceModelChart } from './PlaceModelChart.tsx';
+import { PatientDialog } from '../patients/PatientDialog.tsx';
 
 interface PlaceHeader {
   name: string;
@@ -16,20 +18,26 @@ interface PlaceHeader {
   color: string;
   active: boolean;
   locationId: string;
-  byModel: ModelCount[];
 }
 
 /** The title in the place color (text white or dark, whichever reads better), with the floor when entered. */
-function ColoredTitle({ place, kindWord, facts }: { place: PlaceHeader; kindWord: string; facts: string }) {
+function ColoredTitle({ place, kindWord, facts, action }: { place: PlaceHeader; kindWord: string; facts: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 rounded-xl px-5 py-4 shadow-sm" style={{ backgroundColor: place.color, color: placeTextColor(place.color) }} data-place-color={place.color}>
-      <p className="text-sm font-medium">{kindWord}</p>
-      <h1 className="text-2xl font-bold sm:text-3xl">{place.name}</h1>
-      <p className="mt-1">
-        {place.floor ? <>קומה {place.floor} · </> : null}
-        {facts}
-        {place.active ? null : ' · מושבת/ת'}
-      </p>
+    <div
+      className="mb-6 flex flex-wrap items-center gap-3 rounded-xl px-5 py-4 shadow-sm"
+      style={{ backgroundColor: place.color, color: placeTextColor(place.color) }}
+      data-place-color={place.color}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{kindWord}</p>
+        <h1 className="text-2xl font-bold sm:text-3xl">{place.name}</h1>
+        <p className="mt-1">
+          {place.floor ? <>קומה {place.floor} · </> : null}
+          {facts}
+          {place.active ? null : ' · מושבת/ת'}
+        </p>
+      </div>
+      {action}
     </div>
   );
 }
@@ -76,17 +84,20 @@ function StorageChairs({ locationId }: { locationId: string }) {
 }
 
 /**
- * The page of a department or a storage room (from a card on "מחלקות ומיקומים"):
- * the colored title; a department: its assignment board (patients, free chairs,
- * "מחסנים") and chairs per model; a storage room: its chairs and chairs per model. Phones too.
+ * The page of a department or a storage room (from a card on "מחלקות"): the colored
+ * title; a department: "הוספת מטופל/ת" and its patients with their chairs (the
+ * assignment board on computers); a storage room: its chairs. Phones too. No statistics
+ * here (2026-12-02: per-model charts are on the dashboard only).
  */
 export function PlacePage() {
   const { kind, id } = useParams();
   const places = usePlaces();
+  const canAddPatient = useCan('patients.edit');
+  const [adding, setAdding] = useState(false);
   const back = (
     <Link to="/locations" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
       <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה למחלקות ומיקומים
+      חזרה למחלקות
     </Link>
   );
   if (places.isPending) return <>{back}<LoadingState /></>;
@@ -98,11 +109,21 @@ export function PlacePage() {
     return (
       <>
         {back}
-        <ColoredTitle place={d} kindWord="מחלקה" facts={`${patientsLabel(d.activePatients)} · ${chairsLabel(d.chairs)}`} />
+        <ColoredTitle
+          place={d}
+          kindWord="מחלקה"
+          facts={`${patientsLabel(d.activePatients)} · ${chairsLabel(d.chairs)}`}
+          action={
+            canAddPatient && d.active ? (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setAdding(true)}>
+                <UserPlus aria-hidden="true" className="size-5" />
+                הוספת מטופל/ת
+              </button>
+            ) : null
+          }
+        />
         <DepartmentBoard departmentId={d.id} />
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <PlaceModelChart byModel={d.byModel} description="הכיסאות של מטופלי המחלקה (גם בתיקון), לפי דגם." />
-        </div>
+        {adding ? <PatientDialog patient={null} fixedDepartmentId={d.id} onClose={() => setAdding(false)} /> : null}
       </>
     );
   }
@@ -112,10 +133,7 @@ export function PlacePage() {
     <>
       {back}
       <ColoredTitle place={{ ...s, locationId: s.id }} kindWord="מחסן" facts={chairsLabel(s.chairs)} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <StorageChairs locationId={s.id} />
-        <PlaceModelChart byModel={s.byModel} description="הכיסאות שבמחסן (גם בתיקון), לפי דגם." />
-      </div>
+      <StorageChairs locationId={s.id} />
     </>
   );
 }

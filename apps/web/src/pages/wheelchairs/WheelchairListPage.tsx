@@ -14,8 +14,6 @@ import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { SearchField } from '../../components/SearchField.tsx';
-import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
-import { useMyDepartments } from '../../lib/myDepartments.ts';
 import { sortOptions } from '../../i18n/he.ts';
 import { buildFilterChips } from '../../lib/activeFilters.ts';
 import {
@@ -196,8 +194,7 @@ export function WheelchairListPage() {
   const selectable = useCan('labels.print') && !phone;
 
   const catalogs = useCatalogs();
-  const myDepartments = useMyDepartments('chairs');
-  const list = useWheelchairList(myDepartments.departmentIds ? { ...query, myDepartmentIds: [...myDepartments.departmentIds] } : query);
+  const list = useWheelchairList(query);
 
   // Built from the LATEST address (not this render's copy): two quick changes in a row
   // (e.g. "ניקוי הכול" and then a location) must not bring back an old filter.
@@ -232,11 +229,6 @@ export function WheelchairListPage() {
         }
       />
 
-      {myDepartments.available ? (
-        <div className="mb-3">
-          <MyDepartmentsToggle state={myDepartments} />
-        </div>
-      ) : null}
       <section className={`${cardClass} mb-4 space-y-4 p-4`} aria-label="חיפוש וסינון">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <SearchField

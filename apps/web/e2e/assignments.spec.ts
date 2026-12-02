@@ -71,10 +71,10 @@ test('patient page: assign a chair with a note, then return it for repair with t
   const patient = await server.newPatient(unique(testInfo, 'שיוך'));
   await loginViaApi(page, PHYSIO);
 
-  // From the patients list: the name opens the patient page.
-  await page.goto('/patients');
-  await page.getByLabel('חיפוש').fill(patient.displayName);
-  await page.getByRole('link', { name: patient.displayName, exact: true }).click();
+  // The patient search on "מחלקות" opens the patient page.
+  await page.goto('/locations');
+  await page.getByLabel('חיפוש מטופל/ת').fill(patient.displayName);
+  await page.locator(`[data-patient-result="${patient.displayName}"]`).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(patient.displayName);
   await expect(page.getByText('אין למטופל/ת כיסא כרגע.')).toBeVisible();
 
@@ -261,31 +261,17 @@ test('phone: the chair page shows only title, model and size, location and the a
   await expect(page.getByRole('button', { name: /הוצאה משימוש/ })).toHaveCount(0);
 });
 
-test('place pages: a department card opens its assignment board and chairs per model; a storage room its chairs', async ({ page, isMobile }) => {
+test('place pages: a department card opens its patients (and the board on a computer); a storage room its chairs', async ({ page, isMobile }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/locations');
   await page.getByRole('link', { name: 'אודם', exact: true }).click();
   await expect(page).toHaveURL(/\/locations\/department\//);
   await expect(page.getByRole('heading', { level: 1, name: 'אודם' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'מטופלי המחלקה' })).toBeVisible();
-  // The department's assignment board (2026-12-01): its patients, the free chairs.
+  // The department's patients; on a computer also the board's free chairs. No statistics (dashboard only).
   await expect(page.locator('[data-department-board]')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toBeVisible();
-  const table = page.getByRole('table', { name: 'כיסאות לפי דגם' });
-  if (isMobile) {
-    // Phones show only the table.
-    await expect(table).toBeVisible();
-    await expect(page.getByTestId('place-model-chart')).toHaveCount(0);
-  } else {
-    await expect(page.getByTestId('place-model-chart')).toBeVisible();
-    await page.getByRole('button', { name: 'הצגה כטבלה' }).click();
-    await expect(table).toBeVisible();
-    await page.reload();
-    // Remembered on this device.
-    await page.getByRole('button', { name: 'הצגה כגרף' }).click();
-    await expect(page.getByTestId('place-model-chart')).toBeVisible();
-  }
+  await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toHaveCount(isMobile ? 0 : 1);
+  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toHaveCount(0);
   // A patient row opens the patient page.
   await page.getByRole('link', { name: /הדגמה מטופל\/ת/ }).first().click();
   await expect(page).toHaveURL(/\/patients\//);

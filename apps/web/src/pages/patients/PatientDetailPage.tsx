@@ -17,8 +17,9 @@ import { formatDate } from '../../lib/format.ts';
 import { AssignDialog, ReplaceDialog, ReturnDialog } from '../assignments/AssignmentDialogs.tsx';
 import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
 import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
-import { AssignmentNotes, LeftTag } from '../assignments/history.tsx';
-import { NewLabelOffer, PatientDialog } from './PatientsPage.tsx';
+import { AssignmentNotes } from '../assignments/history.tsx';
+import { PresenceTag } from './PresenceTag.tsx';
+import { NewLabelOffer, PatientDialog } from './PatientDialog.tsx';
 
 function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
@@ -51,10 +52,16 @@ export function PatientDetailPage() {
   const [moved, setMoved] = useState<Parameters<typeof NewLabelOffer>[0]['patient'] | null>(null);
   const close = () => setOpen(null);
 
-  const backLink = (
-    <Link to="/patients" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
+  // Back to the patient's department page (no patients screen since 2026-12-02).
+  const backLink = patient.data ? (
+    <Link to={`/locations/department/${patient.data.departmentId}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
       <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה לרשימת המטופלים
+      חזרה למחלקת {patient.data.departmentName}
+    </Link>
+  ) : (
+    <Link to="/locations" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
+      <ArrowRight aria-hidden="true" className="size-5" />
+      חזרה למחלקות
     </Link>
   );
   if (patient.isPending) return <>{backLink}<LoadingState label="טוען פרטי מטופל/ת…" /></>;
@@ -63,7 +70,7 @@ export function PatientDetailPage() {
       <>
         {backLink}
         {patient.error instanceof ApiError && patient.error.status === 404 ? (
-          <EmptyState title="המטופל/ת לא נמצא/ה" description="ייתכן שהקישור שגוי. אפשר לחפש ברשימת המטופלים." />
+          <EmptyState title="המטופל/ת לא נמצא/ה" description='ייתכן שהקישור שגוי. אפשר לחפש מטופל/ת במסך "מחלקות".' />
         ) : (
           <ErrorState onRetry={() => void patient.refetch()} />
         )}
@@ -83,7 +90,7 @@ export function PatientDetailPage() {
         title={
           <span className="flex flex-wrap items-center gap-3">
             <span>{p.displayName}</span>
-            {p.active ? null : <LeftTag />}
+            <PresenceTag presence={p.presence} />
           </span>
         }
         description={

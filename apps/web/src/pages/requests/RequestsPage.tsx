@@ -6,8 +6,6 @@ import { useCan } from '../../auth/useCan.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
-import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
-import { useMyDepartments } from '../../lib/myDepartments.ts';
 import { RequestDialog, RequestRow } from './RequestParts.tsx';
 
 /**
@@ -21,8 +19,7 @@ export function RequestsPage() {
   const manager = useCan('requests.manage');
   const [showDone, setShowDone] = useState(false);
   const [creating, setCreating] = useState(false);
-  const departments = useMyDepartments('requests');
-  const requests = useChairRequests({ status: showDone ? 'all' : 'active', departmentIds: departments.departmentIds ? [...departments.departmentIds] : undefined });
+  const requests = useChairRequests({ status: showDone ? 'all' : 'active' });
   const groups = groupRequestsByModelAndSize(requests.data ?? []);
   const seesAll = !canCreate || manager;
 
@@ -41,7 +38,6 @@ export function RequestsPage() {
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <MyDepartmentsToggle state={departments} />
         <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium text-navy-900">
           <input type="checkbox" className="size-5 accent-teal-700" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
           הצגת בקשות שהתקבלו או בוטלו

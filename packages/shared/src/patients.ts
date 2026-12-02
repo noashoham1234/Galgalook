@@ -8,9 +8,18 @@ import type { Condition, WheelchairStatus } from './domain.ts';
  * in Hebrew and two in English; each part (first / last) is required in at
  * least ONE language (decided 2026-11-26). Always displayed as "שם משפחה שם
  * פרטי" (last name, then first name), in Hebrew when there is one.
- * `active` means "נמצא/ת במוסד" (still in the institution); a patient who left
- * is shown with the tag "עזב/ה את המוסד".
+ * `presence` (2026-12-02): "במוסד", "עתיד/ה להיכנס" (expected – may already get a
+ * chair and a request) or "עזב/ה את המוסד". `active` = not left (kept for every rule
+ * that means "still with us"; the database keeps both in step).
  */
+
+export const PATIENT_PRESENCES = ['present', 'expected', 'left'] as const;
+export type PatientPresence = (typeof PATIENT_PRESENCES)[number];
+export const PRESENCE_LABELS: Record<PatientPresence, string> = {
+  present: 'במוסד',
+  expected: 'עתיד/ה להיכנס',
+  left: 'עזב/ה את המוסד',
+};
 
 export interface PatientName {
   firstName: string | null;
@@ -104,8 +113,10 @@ export const patientFormSchema = z
   /** "שם משפחה באנגלית" – optional, for the name label. */
   lastNameEn: englishNameField,
   departmentId: z.string({ error: 'יש לבחור מחלקה' }).min(1, { error: 'יש לבחור מחלקה' }),
-  /** "נמצא/ת במוסד" (checked by default). */
-  active: z.boolean(),
+  /** The three states (edit dialog). Without it, `active` decides: false → left. */
+  presence: z.enum(PATIENT_PRESENCES).optional(),
+  /** "נמצא/ת במוסד" (add dialog: unchecked = expected, sent as presence). Ignored when `presence` is sent. */
+  active: z.boolean().optional(),
   /** Which parts were suggested automatically and not checked (see `NameAuto`). */
   nameAuto: nameAutoSchema,
   /**
@@ -117,6 +128,10 @@ export const patientFormSchema = z
   .superRefine((v, ctx) => {
     if (!v.firstName && !v.firstNameEn) ctx.addIssue({ code: 'custom', path: ['firstName'], message: NAME_PART_REQUIRED.firstName });
     if (!v.lastName && !v.lastNameEn) ctx.addIssue({ code: 'custom', path: ['lastName'], message: NAME_PART_REQUIRED.lastName });
+  })
+  .transform((v) => {
+    const presence: PatientPresence = v.presence ?? (v.active === false ? 'left' : 'present');
+    return { ...v, presence, active: presence !== 'left' };
   });
 /** PATCH /patients/:id/names – only the parts sent change ("" clears a part); a part sent counts as checked (not automatic). */
 export const patientNamesSchema = z.object({
@@ -148,8 +163,9 @@ export interface PatientListItem {
   lastNameEn: string | null;
   departmentId: string;
   departmentName: string;
-  /** In the institution ("נמצא/ת במוסד"); false = "עזב/ה את המוסד". */
+  /** Not left ("במוסד" or "עתיד/ה להיכנס"); false = "עזב/ה את המוסד". */
   active: boolean;
+  presence: PatientPresence;
   /** The chair assigned to the patient now (also while in repair). */
   currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; status: WheelchairStatus } | null;
   /** Which name parts are automatic suggestions not checked yet. */

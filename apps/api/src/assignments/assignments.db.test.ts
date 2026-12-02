@@ -40,7 +40,7 @@ async function freeChair(skip = 0) {
 /** A new patient without a chair, in ספיר. */
 async function newPatient(active = true) {
   const department = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
-  return prisma.patient.create({ data: { firstName: `בדיקה ${++counter}`, lastName: 'שיוך', departmentId: department.id, active } });
+  return prisma.patient.create({ data: { firstName: `בדיקה ${++counter}`, lastName: 'שיוך', departmentId: department.id, active, presence: active ? 'present' : 'left' } });
 }
 
 const chairDetail = async (id: string) => (await physio.get(`/wheelchairs/${id}`)).body as WheelchairDetail;
@@ -146,7 +146,7 @@ describe('POST /wheelchairs/:id/return', () => {
 
   it('works for the chair of a patient who left; refuses a chair that is not assigned or a non-storage place', async () => {
     const { chair, patient } = await assigned();
-    await prisma.patient.update({ where: { id: patient.id }, data: { active: false } });
+    await prisma.patient.update({ where: { id: patient.id }, data: { active: false, presence: 'left' } });
     const ward = await locationId('ספיר');
     const bad = await physio.post(`/wheelchairs/${chair.id}/return`, { storageLocationId: ward, condition: 'ready' });
     expect(bad.status).toBe(400);
@@ -161,7 +161,7 @@ describe('POST /wheelchairs/:id/return', () => {
     expect(again.body.message).toBe(ASSIGNMENT_MESSAGES.chairNotAssigned);
 
     // A patient who had a chair before already has a name label: firstChair is false.
-    await prisma.patient.update({ where: { id: patient.id }, data: { active: true } });
+    await prisma.patient.update({ where: { id: patient.id }, data: { active: true, presence: 'present' } });
     const secondTime = await physio.post('/assignments', { wheelchairId: chair.id, patientId: patient.id });
     expect(secondTime.status).toBe(200);
     expect(secondTime.body.firstChair).toBe(false);
@@ -207,7 +207,7 @@ describe('POST /patients/:id/replace-chair', () => {
     expect(same.status).toBe(409);
     expect(same.body.message).toBe(ASSIGNMENT_MESSAGES.sameChair);
 
-    await prisma.patient.update({ where: { id: patient.id }, data: { active: false } });
+    await prisma.patient.update({ where: { id: patient.id }, data: { active: false, presence: 'left' } });
     const left = await physio.post(`/patients/${patient.id}/replace-chair`, { wheelchairId: (await freeChair(0)).id, storageLocationId: storage, condition: 'ready' });
     expect(left.status).toBe(409);
     expect(left.body.message).toBe(ASSIGNMENT_MESSAGES.patientLeft);

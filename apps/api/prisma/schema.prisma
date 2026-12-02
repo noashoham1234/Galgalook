@@ -143,32 +143,41 @@ model AccessoryType {
 
 /// Minimal patient record. No medical details.
 model Patient {
-  id              String         @id @default(uuid(7)) @db.Uuid
+  id              String          @id @default(uuid(7)) @db.Uuid
   /// Identified by `id` only – the institution has no internal patient ID.
   /// Hebrew name parts are optional when the English part is entered (CHECK in SQL: each part in at least one language).
-  firstName       String?        @map("first_name")
+  firstName       String?         @map("first_name")
   /// Shown first: "שם משפחה שם פרטי".
-  lastName        String?        @map("last_name")
+  lastName        String?         @map("last_name")
   /// Optional English name for the name label (printed "LASTNAME FIRSTNAME" in capitals).
-  firstNameEn     String?        @map("first_name_en")
-  lastNameEn      String?        @map("last_name_en")
-  departmentId    String         @map("department_id") @db.Uuid
-  department      Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  active          Boolean        @default(true)
+  firstNameEn     String?         @map("first_name_en")
+  lastNameEn      String?         @map("last_name_en")
+  departmentId    String          @map("department_id") @db.Uuid
+  department      Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  /// false = "עזב/ה את המוסד". Always equal to presence <> left (CHECK in SQL).
+  active          Boolean         @default(true)
+  /// "במוסד" / "עתיד/ה להיכנס" (expected – may already get a chair and a request) / "עזב/ה את המוסד" (2026-12-02).
+  presence        PatientPresence @default(present)
   /// Per name part: true = suggested automatically (transliteration) and not yet checked by a person.
   /// A later change of the other language updates it; the name-label completions list it before printing.
-  firstNameAuto   Boolean        @default(false) @map("first_name_auto")
-  lastNameAuto    Boolean        @default(false) @map("last_name_auto")
-  firstNameEnAuto Boolean        @default(false) @map("first_name_en_auto")
-  lastNameEnAuto  Boolean        @default(false) @map("last_name_en_auto")
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  firstNameAuto   Boolean         @default(false) @map("first_name_auto")
+  lastNameAuto    Boolean         @default(false) @map("last_name_auto")
+  firstNameEnAuto Boolean         @default(false) @map("first_name_en_auto")
+  lastNameEnAuto  Boolean         @default(false) @map("last_name_en_auto")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   assignments     Assignment[]
   chairRequests   ChairRequest[]
 
   @@index([departmentId])
   @@index([lastName, firstName])
   @@map("patients")
+}
+
+enum PatientPresence {
+  present
+  expected
+  left
 }
 
 // ---------- Assets ----------

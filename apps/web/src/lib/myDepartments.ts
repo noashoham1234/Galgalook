@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/useAuth.ts';
 
-/** The screens that remember "המחלקות שלי / כל המחלקות" each on their own. */
-export type MyDepartmentsScreen = 'chairs' | 'patients' | 'locations' | 'requests';
+/** The screens that remember "המחלקות שלי / כל המחלקות" (since 2026-12-02 only "מחלקות"). */
+export type MyDepartmentsScreen = 'locations';
 
 const storageKey = (screen: MyDepartmentsScreen) => `galgalook.myDepartments.${screen}`;
 
@@ -15,7 +15,11 @@ function readChoice(screen: MyDepartmentsScreen): boolean {
 }
 
 export interface MyDepartments {
-  /** The toggle is offered: a physiotherapist with departments set in user management. */
+  /** Stars exist for this user (a physiotherapist); managers and management see everything. */
+  canStar: boolean;
+  /** The starred departments ("המחלקות שלי"). */
+  starred: readonly string[];
+  /** The toggle is offered: a physiotherapist with at least one star. */
   available: boolean;
   /** "המחלקות שלי" is on (the default). */
   mine: boolean;
@@ -25,15 +29,18 @@ export interface MyDepartments {
 }
 
 /**
- * "המחלקות שלי" (2026-12-01): a physiotherapist's lists show their own departments by default,
- * with a switch to "כל המחלקות" that each screen remembers. A display preference only – they
- * may still work in any department. Physio managers and management always see everything.
+ * "המחלקות שלי" = stars (2026-12-02): a physiotherapist's starred departments are shown
+ * first, and by default only they (plus the storage rooms), with a switch to "כל
+ * המחלקות" that the screen remembers. They star / unstar departments themselves. A
+ * display preference only – they may still work in any department. Physio managers and
+ * management always see everything.
  */
 export function useMyDepartments(screen: MyDepartmentsScreen): MyDepartments {
   const auth = useAuth();
   const [mine, setMineState] = useState(() => readChoice(screen));
-  const own = auth.status === 'authenticated' && auth.user.role === 'physiotherapist' ? auth.user.departmentIds : [];
-  const available = own.length > 0;
+  const canStar = auth.status === 'authenticated' && auth.user.role === 'physiotherapist';
+  const starred = canStar ? auth.user.departmentIds : [];
+  const available = starred.length > 0;
   const setMine = (next: boolean) => {
     setMineState(next);
     try {
@@ -42,5 +49,5 @@ export function useMyDepartments(screen: MyDepartmentsScreen): MyDepartments {
       // Private mode: the choice lasts until the page is left.
     }
   };
-  return { available, mine: available && mine, setMine, departmentIds: available && mine ? own : undefined };
+  return { canStar, starred, available, mine: available && mine, setMine, departmentIds: available && mine ? starred : undefined };
 }

@@ -9,6 +9,7 @@ import {
   formatPatientName,
   NAME_PART_REQUIRED,
   type PatientNamesInput,
+  type PatientPresence,
   type NameLabelPatient,
   formatSeatSize,
   PATIENT_MOVE_REASON,
@@ -62,6 +63,7 @@ function toListItem(p: PatientRow): PatientListItem {
     departmentId: p.departmentId,
     departmentName: p.department.name,
     active: p.active,
+    presence: p.presence,
     currentChair: chair
       ? {
           id: chair.id,
@@ -94,6 +96,7 @@ type Snapshot = {
   lastNameEn: string | null;
   departmentId: string;
   active: boolean;
+  presence: PatientPresence;
   /** "Suggested automatically, not checked" per part (cleaned: only for a part with a value). */
   firstNameAuto: boolean;
   lastNameAuto: boolean;
@@ -115,7 +118,9 @@ const snapshot = (v: Omit<Snapshot, 'firstNameAuto' | 'lastNameAuto' | 'firstNam
   return {
     ...names,
     departmentId: v.departmentId,
-    active: v.active,
+    // `active` always follows presence (CHECK in SQL).
+    active: v.presence !== 'left',
+    presence: v.presence,
     firstNameAuto: auto.firstName,
     lastNameAuto: auto.lastName,
     firstNameEnAuto: auto.firstNameEn,

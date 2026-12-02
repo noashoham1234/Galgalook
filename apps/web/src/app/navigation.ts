@@ -8,7 +8,6 @@ import {
   ScanLine,
   Settings,
   UserCog,
-  Users,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -48,7 +47,6 @@ export const navGroups: NavGroup[] = [
       { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine },
       { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print', desktopOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility },
-      { to: '/patients', label: 'מטופלים', icon: Users },
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },

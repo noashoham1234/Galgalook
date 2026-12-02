@@ -45,10 +45,10 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
       <section className={cardClass}>
         <EmptyState
           title="המטופלים שנבחרו לא נמצאו"
-          description="בחרו את המטופלים מחדש ברשימת המטופלים."
+          description="בחרו את המטופלים מחדש בדף המחלקה."
           action={
-            <Link to="/patients" className={buttonClass('primary')}>
-              מעבר לרשימת המטופלים
+            <Link to="/locations" className={buttonClass('primary')}>
+              מעבר למחלקות
             </Link>
           }
         />

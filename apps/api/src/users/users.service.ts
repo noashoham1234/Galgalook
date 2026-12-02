@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   alreadyResetMessage,
   DUPLICATE_USER_NAME_MESSAGE,
@@ -14,6 +14,7 @@ import { hashPassword } from '../auth/password.ts';
 import type { Prisma, User } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { generateTemporaryPassword } from './temporary-password.ts';
+import { DEPARTMENT_UNKNOWN_MESSAGE, replaceUserDepartments } from './user-departments.ts';
 
 export const USER_MESSAGES = {
   notFound: 'המשתמש לא נמצא.',
@@ -22,7 +23,7 @@ export const USER_MESSAGES = {
   selfDeactivate: 'אי אפשר להשבית את עצמך.',
   selfReset: 'כדי לשנות את הסיסמה שלך, השתמשו ב"החלפת סיסמה".',
   lastManager: 'חייב להישאר לפחות מנהל/ת פיזיותרפיה פעיל/ה אחד/ת.',
-  departmentUnknown: 'יש לבחור מחלקות פעילות מהרשימה.',
+  departmentUnknown: DEPARTMENT_UNKNOWN_MESSAGE,
 } as const;
 
 /** Actions shown in the user-changes log ("יומן שינויים"). */
@@ -42,7 +43,6 @@ export const USER_AUDIT_ACTIONS = [
 
 type Tx = Prisma.TransactionClient;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface UserListQuery {
   q?: string;
@@ -102,21 +102,6 @@ export class UsersService {
    * Replaces "המחלקות שלי" of a user (only active departments; unknown ids are refused).
    * Returns the names before / after for the audit log, or null when nothing changed.
    */
-  private async setDepartments(tx: Tx, userId: string, ids: string[]): Promise<{ before: string[]; after: string[] } | null> {
-    const wanted = [...new Set(ids)];
-    const found = wanted.length
-      ? await tx.department.findMany({ where: { id: { in: wanted.filter((id) => UUID.test(id)) }, active: true }, select: { id: true } })
-      : [];
-    if (found.length !== wanted.length) throw new BadRequestException({ statusCode: 400, message: USER_MESSAGES.departmentUnknown, errors: [{ path: 'departmentIds', message: USER_MESSAGES.departmentUnknown }] });
-    const current = await tx.userDepartment.findMany({ where: { userId }, include: { department: { select: { name: true } } } });
-    const currentIds = new Set(current.map((c) => c.departmentId));
-    if (currentIds.size === wanted.length && wanted.every((id) => currentIds.has(id))) return null;
-    await tx.userDepartment.deleteMany({ where: { userId, departmentId: { notIn: wanted } } });
-    await tx.userDepartment.createMany({ data: wanted.filter((id) => !currentIds.has(id)).map((departmentId) => ({ userId, departmentId })) });
-    const names = await tx.department.findMany({ where: { id: { in: wanted } }, select: { name: true }, orderBy: { sortOrder: 'asc' } });
-    return { before: current.map((c) => c.department.name).sort((a, b) => a.localeCompare(b, 'he')), after: names.map((n) => n.name) };
-  }
-
   private async findOrThrow(tx: Tx, id: string): Promise<User> {
     const user = await tx.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException(USER_MESSAGES.notFound);
@@ -185,7 +170,7 @@ export class UsersService {
         targetUserId: created.id,
         after: { fullName: created.fullName, role: created.role, ...(created.mobilePhone ? { mobilePhone: created.mobilePhone } : {}) },
       });
-      const departments = await this.setDepartments(tx, created.id, input.departmentIds ?? []);
+      const departments = await replaceUserDepartments(tx, created.id, input.departmentIds ?? []);
       if (departments) {
         await writeAudit(tx, { actorId, action: 'user.updated', entityType: 'user', entityId: created.id, targetUserId: created.id, before: { departments: [] }, after: { departments: departments.after } });
       }
@@ -225,7 +210,7 @@ export class UsersService {
         before.role = current.role;
         after.role = input.role!;
       }
-      const departments = input.departmentIds !== undefined ? await this.setDepartments(tx, id, input.departmentIds) : null;
+      const departments = input.departmentIds !== undefined ? await replaceUserDepartments(tx, id, input.departmentIds) : null;
       if (departments) {
         before.departments = departments.before;
         after.departments = departments.after;

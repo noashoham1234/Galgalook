@@ -1,8 +1,9 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Post, Put, Req, Res } from '@nestjs/common';
 import {
   changePasswordSchema,
   CLIENT_HEADER,
   loginSchema,
+  myDepartmentsSchema,
   type AuthSettings,
   type AuthTokenResponse,
   type AuthUser,
@@ -98,6 +99,15 @@ export class AuthController {
   @Get('me')
   me(@CurrentAuth() auth: AuthContext): Promise<AuthUser> {
     return this.auth.me(auth.userId);
+  }
+
+  /** Stars: the user's own "המחלקות שלי" (any logged-in user; a display preference). */
+  @Put('me/departments')
+  setMyDepartments(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(myDepartmentsSchema)) body: z.output<typeof myDepartmentsSchema>,
+  ): Promise<AuthUser> {
+    return this.auth.setMyDepartments(auth.userId, body.departmentIds);
   }
 
   @AllowPendingPasswordChange()

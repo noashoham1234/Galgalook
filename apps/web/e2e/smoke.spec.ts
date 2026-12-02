@@ -182,7 +182,7 @@ test('retire is for the physio manager only, and never for an assigned chair', a
 });
 
 test('no screen scrolls sideways (larger text, phone and desktop)', async ({ page }) => {
-  for (const path of ['/', '/wheelchairs', '/patients', '/locations', '/admin/users']) {
+  for (const path of ['/', '/wheelchairs', '/locations', '/admin/users']) {
     await page.goto(path);
     await page.locator('h1').first().waitFor();
     await page.waitForLoadState('networkidle');

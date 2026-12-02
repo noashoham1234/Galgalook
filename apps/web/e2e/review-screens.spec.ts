@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, PHYSIO, openPatient } from './fixtures.ts';
 
 /**
  * A screenshot tour of the Phase 4 screens and dialogs, on the computer AND the
@@ -92,13 +92,8 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await page.goto('/locations');
   await shot('locations', true);
   await page.getByRole('link', { name: 'ספיר', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toBeVisible();
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await shot('department-page', true);
-  if (project === 'desktop') {
-    await page.getByRole('button', { name: 'הצגה כטבלה' }).click();
-    await shot('department-page-table', true);
-    await page.getByRole('button', { name: 'הצגה כגרף' }).click();
-  }
   await page.goto('/locations');
   await page.getByRole('link', { name: 'מחסן פיזיותרפיה', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'הכיסאות במחסן' })).toBeVisible();
@@ -121,7 +116,6 @@ for (const [role, user] of [
     await loginViaApi(page, user);
     const screens: Array<[string, string]> = [
       ['chairs', '/wheelchairs'],
-      ['patients', '/patients'],
       ['locations', '/locations'],
       ['accessories', '/admin/accessories'],
       ['dashboard', '/'],
@@ -144,8 +138,7 @@ for (const [role, user] of [
     await page.goto('/wheelchairs?q=WC-3');
     await page.getByRole('link', { name: /WC-3/ }).first().click();
     await check('chair-free');
-    await page.goto('/patients');
-    await page.getByRole('link', { name: 'הדגמה מטופל/ת 02', exact: true }).click();
+    await openPatient(page, 'הדגמה מטופל/ת 02');
     await check('patient');
     await page.goto('/locations');
     await page.getByRole('link', { name: 'אודם', exact: true }).click();

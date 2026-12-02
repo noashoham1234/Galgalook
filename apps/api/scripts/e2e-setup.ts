@@ -38,6 +38,9 @@ try {
       // "שכחתי סיסמה" – one per browser project (one request per name per 10 minutes).
       { loginName: normalizeLoginName('שכחה מחשב'), fullName: 'שכחה מחשב', role: 'physiotherapist', passwordHash, mobilePhone: '+972501234567' },
       { loginName: normalizeLoginName('שכחה טלפון'), fullName: 'שכחה טלפון', role: 'physiotherapist', passwordHash, mobilePhone: '+972501234567' },
+      // Stars ("המחלקות שלי") – one per browser project, so other tests never see a filtered list.
+      { loginName: normalizeLoginName('כוכבים מחשב'), fullName: 'כוכבים מחשב', role: 'physiotherapist', passwordHash },
+      { loginName: normalizeLoginName('כוכבים טלפון'), fullName: 'כוכבים טלפון', role: 'physiotherapist', passwordHash },
       // One user with a temporary password per browser project (tests run in parallel).
       { loginName: normalizeLoginName('משתמש זמני מחשב'), fullName: 'משתמש זמני מחשב', role: 'physiotherapist', passwordHash, mustChangePassword: true },
       { loginName: normalizeLoginName('משתמש זמני טלפון'), fullName: 'משתמש זמני טלפון', role: 'physiotherapist', passwordHash, mustChangePassword: true },

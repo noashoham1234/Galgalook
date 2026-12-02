@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, loginViaApi, phoneMenuButton } from './fixtures.ts';
+import { ADMIN, loginViaApi, phoneMenuButton, openDepartment, openPatient } from './fixtures.ts';
 
 /**
  * A screenshot tour of every screen in phone view (pages, dialogs, menus), for
@@ -81,9 +81,9 @@ test('phone screens', async ({ page }, testInfo) => {
   await page.goto('/c/AAAAAAAAAAAAAAAAAAAAAA');
   await shot(page, 'qr-link-unknown');
 
-  // Patients.
-  await page.goto('/patients');
-  await shot(page, 'patients');
+  // Patients (on the department page since 2026-12-02).
+  await openDepartment(page, 'ספיר');
+  await shot(page, 'department');
   await page.getByRole('button', { name: 'הוספת מטופל/ת' }).click();
   const add = page.getByRole('dialog', { name: 'הוספת מטופל/ת' });
   await add.getByLabel('שם משפחה באנגלית').fill('Levi');
@@ -91,7 +91,9 @@ test('phone screens', async ({ page }, testInfo) => {
   await add.getByRole('textbox', { name: 'שם פרטי', exact: true }).blur();
   await shot(page, 'patient-add-suggestions', false);
   await add.getByRole('button', { name: 'ביטול' }).click();
-  await page.getByRole('button', { name: /^עריכת / }).first().click();
+  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
+  await shot(page, 'patient-actions', false);
+  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
   await shot(page, 'patient-edit', false);
   await page.keyboard.press('Escape');
 
@@ -142,9 +144,7 @@ test('phone screens – Phase 4', async ({ page }, testInfo) => {
   await page.getByRole('link', { name: 'אודם', exact: true }).click();
   await page.locator('[data-patient-card]').first().waitFor();
   await shot4('department-board');
-  await page.goto('/patients');
-  await page.getByRole('link', { name: 'הדגמה מטופל/ת 03', exact: true }).click();
-  await page.locator('h1').first().waitFor();
+  await openPatient(page, 'הדגמה מטופל/ת 03');
   await shot4('patient-page');
   await page.getByRole('button', { name: 'החזרה למחסן' }).click();
   await shot4('return-dialog', false);

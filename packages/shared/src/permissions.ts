@@ -134,6 +134,9 @@ export function smsLink(phone: string, text: string): string {
  */
 export const userDepartmentsSchema = z.array(z.string().min(1)).max(50).transform((ids) => [...new Set(ids)]);
 
+/** PUT /auth/me/departments – a user stars their own departments (2026-12-02). */
+export const myDepartmentsSchema = z.object({ departmentIds: userDepartmentsSchema });
+
 export const createUserSchema = z.object({
   fullName: fullNameSchema,
   role: userRoleSchema,

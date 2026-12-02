@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ADMIN, loginViaApi } from './fixtures.ts';
+import { ADMIN, loginViaApi, openPatient } from './fixtures.ts';
 
 /** Phone view only (the "phone" browser project). */
 test.beforeEach(({ isMobile }) => {
@@ -80,10 +80,9 @@ test('no printing on a phone: no selection in the lists, no print button on the 
   await page.getByRole('link', { name: /WC-1/ }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
-  await page.goto('/patients');
-  await expect(page.getByRole('button', { name: /^עריכת / }).first()).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /בחירת/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /הדפסת מדבקת שם/ })).toHaveCount(0);
+  await openPatient(page, 'הדגמה מטופל/ת 01');
+  await expect(page.getByRole('button', { name: 'עריכה', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'מדבקת שם' })).toHaveCount(0);
 });
 
 test('bell on a phone: full width, the request readable, a big "איפוס סיסמה" that resets right there', async ({ page }) => {

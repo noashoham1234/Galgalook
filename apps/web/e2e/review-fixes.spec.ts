@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, loginViaApi, openDepartment, PHYSIO } from './fixtures.ts';
 
 /** Fixes after the Phase 4 review (2026-12-01) that are checked in the browser. */
 
@@ -13,11 +13,11 @@ test('a search keeps the space between words while typing (chairs and patients)'
   await expect(page).toHaveURL(/q=%D7%94%D7%93%D7%92%D7%9E%D7%94(\+|%20)%D7%9E%D7%98%D7%95%D7%A4%D7%9C/);
   await expect(page.locator('main li a[href^="/wheelchairs/"]').first()).toContainText('הדגמה מטופל/ת');
 
-  await page.goto('/patients');
-  const patients = page.getByLabel('חיפוש', { exact: true });
+  await page.goto('/locations');
+  const patients = page.getByLabel('חיפוש מטופל/ת');
   await patients.pressSequentially('הדגמה מטופל/ת 0');
   await expect(patients).toHaveValue('הדגמה מטופל/ת 0');
-  await expect(page.getByRole('link', { name: /^הדגמה מטופל\/ת 0\d$/ }).first()).toBeVisible();
+  await expect(page.locator('[data-patient-result^="הדגמה מטופל/ת 0"]').first()).toBeVisible();
 });
 
 test('the bell box always stays inside the window', async ({ page, isMobile }) => {
@@ -36,8 +36,9 @@ test('the bell box always stays inside the window', async ({ page, isMobile }) =
 
 test('the size select reads right to left like every other field', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
-  await page.goto('/patients');
-  await page.getByRole('button', { name: /^שיוך כיסא ל/ }).first().click();
+  await openDepartment(page, 'לשם');
+  await page.locator('[data-patient-card]').filter({ hasText: 'ללא כיסא' }).first().getByRole('button', { name: /^פעולות עבור/ }).click();
+  await page.getByRole('button', { name: 'שיוך כיסא', exact: true }).click();
   const dialog = page.getByRole('dialog');
   for (const label of ['דגם', 'מידה']) {
     await expect(dialog.getByLabel(label, { exact: true })).toHaveCSS('direction', 'rtl');

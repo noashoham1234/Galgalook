@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createPlaceSchema, defaultPlaceColor, placeTextColor, type CreatePlaceInput, type ModelCount } from '@galgalook/shared';
-import { Building2, ChevronLeft, Pencil, Plus, Power, Warehouse } from 'lucide-react';
+import { createPlaceSchema, defaultPlaceColor, placeTextColor, type CreatePlaceInput } from '@galgalook/shared';
+import { Building2, Pencil, Plus, Power, Star, Warehouse } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/http.ts';
 import { useAddPlace, usePlaces, useUpdatePlace } from '../../api/patients.ts';
+import { setMyDepartments } from '../../auth/session.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
@@ -15,6 +16,8 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { MyDepartmentsToggle } from '../../components/MyDepartmentsToggle.tsx';
 import { useMyDepartments } from '../../lib/myDepartments.ts';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
+import { SearchField } from '../../components/SearchField.tsx';
+import { PatientSearchResults } from './PatientSearchResults.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
@@ -88,27 +91,6 @@ function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Ed
   );
 }
 
-/** Counts per model; each row opens the chair list filtered to this place and model. */
-function ModelBreakdown({ locationId, byModel }: { locationId: string; byModel: ModelCount[] }) {
-  if (byModel.length === 0) return null;
-  return (
-    <ul aria-label="לפי דגם" className="mt-3 divide-y divide-navy-50 border-t border-navy-100">
-      {byModel.map((m) => (
-        <li key={m.modelId}>
-          <Link
-            to={`/wheelchairs?location=${locationId}&model=${m.modelId}`}
-            className="relative z-10 flex min-h-10 items-center gap-2 py-1.5 text-navy-800 hover:text-teal-800"
-          >
-            <span className="flex-1">{m.modelName}</span>
-            <span className="font-semibold tabular-nums">{m.chairs}</span>
-            <ChevronLeft aria-hidden="true" className="size-4 text-navy-400" />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function PlaceCard({
   name,
   floor,
@@ -116,8 +98,7 @@ function PlaceCard({
   active,
   facts,
   chairs,
-  locationId,
-  byModel,
+  star,
   actions,
   href,
 }: {
@@ -129,8 +110,8 @@ function PlaceCard({
   active: boolean;
   facts?: string;
   chairs: string;
-  locationId: string;
-  byModel: ModelCount[];
+  /** The star of "המחלקות שלי" (physiotherapists, departments only). */
+  star?: ReactNode;
   actions: ReactNode;
 }) {
   return (
@@ -146,6 +127,7 @@ function PlaceCard({
           </h3>
           {floor ? <p>קומה {floor}</p> : null}
         </div>
+        {star}
         {actions ? <div className="relative z-10 rounded-lg bg-white/90 text-navy-900">{actions}</div> : null}
       </div>
       {active ? null : (
@@ -153,15 +135,11 @@ function PlaceCard({
           מושבת/ת
         </span>
       )}
-      <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-4 text-navy-800">
-        {facts ? <span>{facts}</span> : null}
-        <Link to={`/wheelchairs?location=${locationId}`} className="relative z-10 font-semibold underline underline-offset-2 hover:text-teal-700">
-          {chairs}
-        </Link>
+      {/* Statistics per model are on the dashboard only (2026-12-02). */}
+      <p className="mt-3 px-4 pb-4 text-navy-800">
+        {facts ? <>{facts} · </> : null}
+        {chairs}
       </p>
-      <div className="px-4 pb-4">
-        <ModelBreakdown locationId={locationId} byModel={byModel} />
-      </div>
     </li>
   );
 }
@@ -169,13 +147,52 @@ function PlaceCard({
 const chairsLabel = (n: number) => (n === 1 ? 'כיסא אחד' : `${n} כיסאות`);
 const patientsLabel = (n: number) => (n === 1 ? 'מטופל/ת אחד/ת' : `${n} מטופלים`);
 
+/**
+ * The star of "המחלקות שלי" on a department card (physiotherapists, 2026-12-02): marks or
+ * unmarks the department for this user only. Starred departments come first and, with
+ * "המחלקות שלי" on, are the only ones shown (with the storage rooms).
+ */
+function StarButton({ name, starred, onToggle }: { name: string; starred: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={starred}
+      aria-label={starred ? `הסרת ${name} מהמחלקות שלי` : `סימון ${name} כמחלקה שלי`}
+      title={starred ? 'מהמחלקות שלי – לחיצה להסרה' : 'סימון כמחלקה שלי'}
+      onClick={onToggle}
+      data-star={starred ? 'on' : 'off'}
+      className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/90 text-amber-500 hover:bg-white"
+    >
+      <Star aria-hidden="true" className="size-6" fill={starred ? 'currentColor' : 'none'} strokeWidth={starred ? 1.5 : 2} />
+    </button>
+  );
+}
+
+/**
+ * "מחלקות" – the main screen (2026-12-02): the departments (a physiotherapist's starred
+ * ones first) and the storage rooms as cards; a card opens its page with the patients
+ * and their chairs. A patient search across all departments replaces the old patients
+ * screen. Statistics per model are on the dashboard only.
+ */
 export function LocationsPage() {
   const places = usePlaces();
   const canEdit = useCan('catalogs.edit');
   const update = useUpdatePlace();
   const toast = useToast();
   const [editing, setEditing] = useState<Editing>(null);
+  const [patientQ, setPatientQ] = useState<string | undefined>(undefined);
   const myDepartments = useMyDepartments('locations');
+  const starred = new Set(myDepartments.starred);
+
+  const toggleStar = async (id: string, name: string) => {
+    const next = starred.has(id) ? myDepartments.starred.filter((d) => d !== id) : [...myDepartments.starred, id];
+    try {
+      await setMyDepartments(next);
+      toast.show(starred.has(id) ? `${name} הוסרה מהמחלקות שלך` : `${name} סומנה כמחלקה שלך`, 'success');
+    } catch (error) {
+      toast.show(error instanceof ApiError ? error.message : 'השמירה נכשלה. נסו שוב.', 'error');
+    }
+  };
 
   const setActive = async (kind: Kind, id: string, name: string, active: boolean) => {
     try {
@@ -215,13 +232,25 @@ export function LocationsPage() {
     </div>
   );
 
+  // Starred first (stable: the catalog order otherwise); with "המחלקות שלי" on, only those.
+  const departments = (places.data?.departments ?? [])
+    .filter((d) => !myDepartments.departmentIds || myDepartments.departmentIds.includes(d.id))
+    .sort((a, b) => Number(starred.has(b.id)) - Number(starred.has(a.id)));
+
   return (
     <>
-      <PageHeader
-        title="מחלקות ומיקומים"
-        description="כל מחלקה היא גם מיקום. כיסא משויך נמצא במחלקה של המטופל/ת; כיסא לא משויך נמצא במחסן."
+      <PageHeader title="מחלקות" />
+      <SearchField
+        id="patient-search"
+        label="חיפוש מטופל/ת"
+        placeholder="שם משפחה או שם פרטי, בכל המחלקות"
+        value={patientQ}
+        onChange={setPatientQ}
+        className="mb-6 flex flex-col gap-1.5 sm:max-w-md"
       />
-      {places.isPending ? (
+      {patientQ ? (
+        <PatientSearchResults q={patientQ} />
+      ) : places.isPending ? (
         <LoadingState />
       ) : places.isError ? (
         <ErrorState onRetry={() => void places.refetch()} />
@@ -235,7 +264,7 @@ export function LocationsPage() {
               </div>
             ) : null}
             <ul className={grid}>
-              {places.data.departments.filter((d) => !myDepartments.departmentIds || myDepartments.departmentIds.includes(d.id)).map((d) => (
+              {departments.map((d) => (
                 <PlaceCard
                   key={d.id}
                   href={`/locations/department/${d.id}`}
@@ -245,8 +274,7 @@ export function LocationsPage() {
                   active={d.active}
                   facts={patientsLabel(d.activePatients)}
                   chairs={chairsLabel(d.chairs)}
-                  locationId={d.locationId}
-                  byModel={d.byModel}
+                  star={myDepartments.canStar ? <StarButton name={d.name} starred={starred.has(d.id)} onToggle={() => void toggleStar(d.id, d.name)} /> : null}
                   actions={actions('departments', d)}
                 />
               ))}
@@ -265,8 +293,6 @@ export function LocationsPage() {
                   color={s.color}
                   active={s.active}
                   chairs={chairsLabel(s.chairs)}
-                  locationId={s.id}
-                  byModel={s.byModel}
                   actions={actions('storage', s)}
                 />
               ))}

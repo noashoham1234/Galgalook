@@ -131,6 +131,13 @@ export async function changePassword(input: ChangePasswordInput): Promise<AuthUs
   return user;
 }
 
+/** Stars (2026-12-02): the user's own "המחלקות שלי"; the logged-in user is updated at once. */
+export async function setMyDepartments(departmentIds: string[]): Promise<AuthUser> {
+  const user = await authedRequest<AuthUser>('/auth/me/departments', { method: 'PUT', body: { departmentIds } });
+  setState({ status: 'authenticated', user });
+  return user;
+}
+
 /** Tests only: put the store in a given state. */
 export function setAuthStateForTests(next: AuthState, token: string | null = null) {
   accessToken = token;

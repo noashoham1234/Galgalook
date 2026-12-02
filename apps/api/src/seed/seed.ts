@@ -178,6 +178,7 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
             lastNameEn: p.lastNameEn ?? null,
             departmentId: required(departmentIds, p.departmentId),
             active: p.active,
+            presence: p.active ? 'present' : 'left',
           },
         }));
       patientIds.set(p.id, row.id);

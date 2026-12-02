@@ -25,6 +25,7 @@ describe('patients', () => {
       lastNameEn: null,
       departmentId: 'd1',
       active: true,
+      presence: 'present',
       // Nothing suggested automatically unless the form says so.
       nameAuto: { firstName: false, lastName: false, firstNameEn: false, lastNameEn: false },
     });

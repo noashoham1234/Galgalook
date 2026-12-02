@@ -192,11 +192,11 @@ test('the ⋮ menu moves a chair too (keyboard and phone alternative)', async ({
   await expect(card(page, a.displayName)).toContainText('ללא כיסא');
 });
 
-test('the old board address goes to "מחלקות ומיקומים"; the board is no longer in the menu', async ({ page }) => {
+test('the old board address goes to "מחלקות"; the board is no longer in the menu', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/assignments');
   await expect(page).toHaveURL(/\/locations$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות ומיקומים' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'מחלקות' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'לוח שיוכים' })).toHaveCount(0);
 });
 

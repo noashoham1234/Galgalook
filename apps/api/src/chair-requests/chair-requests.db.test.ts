@@ -34,7 +34,7 @@ afterAll(async () => {
 
 async function newPatient(active = true) {
   const department = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
-  return prisma.patient.create({ data: { firstName: `בקשה ${++counter}`, lastName: 'המתנה', departmentId: department.id, active } });
+  return prisma.patient.create({ data: { firstName: `בקשה ${++counter}`, lastName: 'המתנה', departmentId: department.id, active, presence: active ? 'present' : 'left' } });
 }
 const catalog = async () => ({
   model: await prisma.wheelchairModel.findUniqueOrThrow({ where: { name: 'TIS' } }),
