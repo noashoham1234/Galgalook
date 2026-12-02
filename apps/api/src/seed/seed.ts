@@ -241,6 +241,15 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
       });
     }
 
+    // Accessories belong to the patient (4R-e): the demo chairs' accessories go to their patients,
+    // as the migration did for existing data.
+    await tx.$executeRaw`
+      INSERT INTO patient_accessories (patient_id, accessory_type_id)
+      SELECT DISTINCT a.patient_id, wa.accessory_type_id
+      FROM assignments a JOIN wheelchair_accessories wa ON wa.wheelchair_id = a.wheelchair_id
+      WHERE a.ended_at IS NULL
+      ON CONFLICT DO NOTHING`;
+
     // Explicit chair numbers were inserted: move the number sequence past them,
     // so the next chair added in the app gets the next free code.
     await tx.$executeRaw`SELECT setval(pg_get_serial_sequence('wheelchairs', 'asset_number'), (SELECT MAX(asset_number) FROM wheelchairs))`;

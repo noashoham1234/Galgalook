@@ -79,7 +79,7 @@ export function WheelchairDetailPage() {
     );
   }
 
-  const { wheelchair: w, status, model, seatSize, accessories, location, currentAssignment } = data;
+  const { wheelchair: w, status, model, seatSize, location, currentAssignment } = data;
   const titleParts = {
     assetCode: w.assetCode,
     lifecycle: w.lifecycle,
@@ -88,6 +88,7 @@ export function WheelchairDetailPage() {
       ? { displayName: currentAssignment.patientDisplayName, departmentName: currentAssignment.patientDepartmentName }
       : null,
     location,
+    ownership: w.ownership,
   };
 
   const locationText = location ? (
@@ -123,7 +124,6 @@ export function WheelchairDetailPage() {
               rows={[
                 ['דגם', model?.name ?? '—'],
                 ['מידה', seatSize ? <span key="size" className="ltr-nums">{formatSeatSize(seatSize)}</span> : '—'],
-                ...(accessories.length ? ([['ציוד נלווה', accessories.map((a) => a.name).join(', ')]] as Array<[string, ReactNode]>) : []),
               ]}
             />
           </Section>
@@ -211,20 +211,6 @@ export function WheelchairDetailPage() {
                 ['גיל (מחושב)', orNotEntered(w.acquisitionDate && common.years(ageInYears(w.acquisitionDate)))],
                 ['משענת רגליים', orNotEntered(w.footrestType && footrestLabels[w.footrestType])],
                 ['משענת ידיים', orNotEntered(w.armrestType && armrestLabels[w.armrestType])],
-                [
-                  'ציוד נלווה',
-                  accessories.length ? (
-                    <ul key="acc" className="flex flex-wrap gap-1.5 pt-1">
-                      {accessories.map((a) => (
-                        <li key={a.id} className="rounded-full bg-navy-50 px-2.5 py-0.5 text-sm ring-1 ring-navy-100">
-                          {a.name}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    'ללא'
-                  ),
-                ],
               ]}
             />
             {w.notes ? (

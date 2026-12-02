@@ -135,6 +135,7 @@ model AccessoryType {
   createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   wheelchairs WheelchairAccessory[]
+  patients    PatientAccessory[]
 
   @@map("accessory_types")
 }
@@ -143,33 +144,37 @@ model AccessoryType {
 
 /// Minimal patient record. No medical details.
 model Patient {
-  id              String          @id @default(uuid(7)) @db.Uuid
+  id              String             @id @default(uuid(7)) @db.Uuid
   /// Identified by `id` only – the institution has no internal patient ID.
   /// Hebrew name parts are optional when the English part is entered (CHECK in SQL: each part in at least one language).
-  firstName       String?         @map("first_name")
+  firstName       String?            @map("first_name")
   /// Shown first: "שם משפחה שם פרטי".
-  lastName        String?         @map("last_name")
+  lastName        String?            @map("last_name")
   /// Optional English name for the name label (printed "LASTNAME FIRSTNAME" in capitals).
-  firstNameEn     String?         @map("first_name_en")
-  lastNameEn      String?         @map("last_name_en")
-  departmentId    String          @map("department_id") @db.Uuid
-  department      Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  firstNameEn     String?            @map("first_name_en")
+  lastNameEn      String?            @map("last_name_en")
+  departmentId    String             @map("department_id") @db.Uuid
+  department      Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   /// false = "עזב/ה את המוסד". Always equal to presence <> left (CHECK in SQL).
-  active          Boolean         @default(true)
+  active          Boolean            @default(true)
   /// "במוסד" / "עתיד/ה להיכנס" (expected – may already get a chair and a request) / "עזב/ה את המוסד" (2026-12-02).
-  presence        PatientPresence @default(present)
+  presence        PatientPresence    @default(present)
   /// "ממתין/ה לכיסא": since when a transfer chain left the patient without a chair (null = not waiting).
-  waitingSince    DateTime?       @map("waiting_since") @db.Timestamptz(3)
+  waitingSince    DateTime?          @map("waiting_since") @db.Timestamptz(3)
   /// Per name part: true = suggested automatically (transliteration) and not yet checked by a person.
   /// A later change of the other language updates it; the name-label completions list it before printing.
-  firstNameAuto   Boolean         @default(false) @map("first_name_auto")
-  lastNameAuto    Boolean         @default(false) @map("last_name_auto")
-  firstNameEnAuto Boolean         @default(false) @map("first_name_en_auto")
-  lastNameEnAuto  Boolean         @default(false) @map("last_name_en_auto")
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  firstNameAuto   Boolean            @default(false) @map("first_name_auto")
+  lastNameAuto    Boolean            @default(false) @map("last_name_auto")
+  firstNameEnAuto Boolean            @default(false) @map("first_name_en_auto")
+  lastNameEnAuto  Boolean            @default(false) @map("last_name_en_auto")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   assignments     Assignment[]
   chairRequests   ChairRequest[]
+  /// "ציוד נלווה" of the patient (4R-e): printed on the name label.
+  accessories     PatientAccessory[]
+  /// Private chairs this patient owns ("פרטי").
+  ownedChairs     Wheelchair[]       @relation("ChairOwner")
 
   @@index([departmentId])
   @@index([lastName, firstName])
@@ -209,6 +214,10 @@ model Wheelchair {
   notes             String?
   condition         Condition             @default(ready)
   lifecycle         Lifecycle             @default(active)
+  /// "של המוסד" (default) or "פרטי" (4R-e): a private chair is only ever with its owner (CHECK: private ⇔ owner).
+  ownership         ChairOwnership        @default(institution)
+  ownerPatientId    String?               @map("owner_patient_id") @db.Uuid
+  ownerPatient      Patient?              @relation("ChairOwner", fields: [ownerPatientId], references: [id], onDelete: Restrict)
   retiredAt         DateTime?             @map("retired_at") @db.Timestamptz(3)
   retirementReason  String?               @map("retirement_reason")
   createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -223,7 +232,25 @@ model Wheelchair {
   @@index([seatSizeId])
   @@index([storageLocationId])
   @@index([lifecycle, condition])
+  @@index([ownerPatientId])
   @@map("wheelchairs")
+}
+
+enum ChairOwnership {
+  institution
+  private
+}
+
+/// A patient's accessory (4R-e). Replaces the chair's accessories in the UI; wheelchair_accessories are kept, unseen.
+model PatientAccessory {
+  patientId       String        @map("patient_id") @db.Uuid
+  patient         Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  accessoryTypeId String        @map("accessory_type_id") @db.Uuid
+  accessoryType   AccessoryType @relation(fields: [accessoryTypeId], references: [id], onDelete: Restrict)
+
+  @@id([patientId, accessoryTypeId])
+  @@index([accessoryTypeId])
+  @@map("patient_accessories")
 }
 
 model WheelchairAccessory {

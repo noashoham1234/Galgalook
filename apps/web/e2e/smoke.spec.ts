@@ -25,7 +25,8 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   await page.goto('/wheelchairs');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
   await page.getByLabel('חיפוש', { exact: true }).fill('WC-5');
-  const result = page.getByRole('link', { name: /WC-5/ }).filter({ visible: true }).first();
+  // The exact code is first once the new results are in (the old page stays on screen while loading).
+  const result = page.getByRole('link', { name: /^WC-5 – / }).filter({ visible: true }).first();
   await expect(result).toBeVisible();
 
   // Detail page

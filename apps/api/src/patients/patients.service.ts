@@ -18,6 +18,7 @@ import {
   type PatientFormValues,
   type PatientListItem,
   type PatientQuery,
+  PRIVATE_CHAIR_MESSAGES,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import { activeRequestInclude, activeRequestView, activeRequestWhere } from '../chair-requests/chair-requests.service.ts';
@@ -31,6 +32,7 @@ type Tx = Prisma.TransactionClient;
 export const PATIENT_MESSAGES = {
   notFound: 'המטופל/ת לא נמצא/ה.',
   departmentMissing: 'יש לבחור מחלקה פעילה מהרשימה.',
+  accessoryMissing: 'יש לבחור ציוד נלווה מהרשימה.',
 } as const;
 
 const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
@@ -44,10 +46,13 @@ const patientInclude = {
   assignments: {
     where: { endedAt: null },
     include: {
-      wheelchair: { select: { id: true, assetNumber: true, lifecycle: true, condition: true, model: { select: { name: true } }, seatSize: true } },
+      wheelchair: {
+        select: { id: true, assetNumber: true, lifecycle: true, condition: true, ownership: true, model: { select: { name: true } }, seatSize: true },
+      },
     },
   },
   chairRequests: { where: activeRequestWhere, include: activeRequestInclude, take: 1 },
+  accessories: { include: { accessoryType: true } },
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
@@ -71,11 +76,15 @@ function toListItem(p: PatientRow): PatientListItem {
           modelName: chair.model.name,
           seatSizeLabel: formatSeatSize(chair.seatSize),
           status: deriveWheelchairStatus({ lifecycle: chair.lifecycle, condition: chair.condition, hasActiveAssignment: true }),
+          ownership: chair.ownership,
         }
       : null,
     nameAuto: { firstName: p.firstNameAuto, lastName: p.lastNameAuto, firstNameEn: p.firstNameEnAuto, lastNameEn: p.lastNameEnAuto },
     activeRequest: p.chairRequests[0] ? activeRequestView(p.chairRequests[0]) : null,
     waitingSince: p.waitingSince?.toISOString() ?? null,
+    accessories: p.accessories
+      .map((a) => ({ id: a.accessoryType.id, name: a.accessoryType.name, active: a.accessoryType.active }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'he')),
   };
 }
 
@@ -197,6 +206,27 @@ export class PatientsService {
   }
 
   /**
+   * Replaces the patient's accessories (4R-e). Only accessories that are active, or that the
+   * patient already has (a deactivated one may stay). Returns the names before / after for
+   * the audit log, or null when nothing changed.
+   */
+  private async setAccessories(tx: Tx, patientId: string, ids: string[]): Promise<{ before: string[]; after: string[] } | null> {
+    const wanted = [...new Set(ids)];
+    const current = await tx.patientAccessory.findMany({ where: { patientId }, include: { accessoryType: true } });
+    const currentIds = new Set(current.map((c) => c.accessoryTypeId));
+    if (currentIds.size === wanted.length && wanted.every((x) => currentIds.has(x))) return null;
+    const found = wanted.length ? await tx.accessoryType.findMany({ where: { id: { in: wanted.filter(isUuid) } } }) : [];
+    const ok = found.filter((a) => a.active || currentIds.has(a.id));
+    if (ok.length !== wanted.length) {
+      throw new BadRequestException({ statusCode: 400, message: PATIENT_MESSAGES.accessoryMissing, errors: [{ path: 'accessoryIds', message: PATIENT_MESSAGES.accessoryMissing }] });
+    }
+    await tx.patientAccessory.deleteMany({ where: { patientId, accessoryTypeId: { notIn: wanted } } });
+    await tx.patientAccessory.createMany({ data: wanted.filter((x) => !currentIds.has(x)).map((accessoryTypeId) => ({ patientId, accessoryTypeId })) });
+    const names = (list: Array<{ name: string }>) => list.map((a) => a.name).sort((a, b) => a.localeCompare(b, 'he'));
+    return { before: names(current.map((c) => c.accessoryType)), after: names(found) };
+  }
+
+  /**
    * Same first + last name as another patient who is in the institution: a
    * warning (409, code DUPLICATE_PATIENT_NAME) unless the user chose to continue.
    */
@@ -220,7 +250,7 @@ export class PatientsService {
 
   /**
    * Data for name labels (no medical data, no ID): name, department, English
-   * name and the accessories of the chair assigned now. Unknown ids are skipped;
+   * name and the patient's accessories (4R-e). Unknown ids are skipped;
    * sorted by department, then name.
    */
   async nameLabels(ids: string[]): Promise<NameLabelPatient[]> {
@@ -228,10 +258,7 @@ export class PatientsService {
       where: { id: { in: [...new Set(ids)].filter(isUuid) } },
       include: {
         department: true,
-        assignments: {
-          where: { endedAt: null },
-          include: { wheelchair: { include: { accessories: { include: { accessoryType: true } } } } },
-        },
+        accessories: { include: { accessoryType: true } },
       },
       orderBy: [{ department: { sortOrder: 'asc' } }, { lastName: { sort: 'asc', nulls: 'last' } }, { firstName: { sort: 'asc', nulls: 'last' } }],
     });
@@ -246,7 +273,7 @@ export class PatientsService {
       englishName: formatEnglishName(p),
       firstNameEnAuto: p.firstNameEnAuto,
       lastNameEnAuto: p.lastNameEnAuto,
-      accessories: (p.assignments[0]?.wheelchair.accessories ?? [])
+      accessories: p.accessories
         .map((a) => a.accessoryType.name)
         .sort((a, b) => a.localeCompare(b, 'he')),
     }));
@@ -293,7 +320,14 @@ export class PatientsService {
       await this.assertDepartment(tx, values.departmentId);
       await this.warnSameName(tx, values);
       const created = await tx.patient.create({ data: snapshot(values) });
-      await writeAudit(tx, { actorId, action: 'patient.created', entityType: 'patient', entityId: created.id, after: snapshot(values) });
+      const accessories = await this.setAccessories(tx, created.id, values.accessoryIds ?? []);
+      await writeAudit(tx, {
+        actorId,
+        action: 'patient.created',
+        entityType: 'patient',
+        entityId: created.id,
+        after: { ...snapshot(values), ...(accessories ? { accessories: accessories.after } : {}) },
+      });
       return created.id;
     });
     return toListItem(await this.findOrThrow(this.prisma, id));
@@ -317,17 +351,41 @@ export class PatientsService {
       const before = snapshot(current);
       const after = snapshot(values);
       const changed = (Object.keys(after) as Array<keyof Snapshot>).filter((k) => before[k] !== after[k]);
-      if (changed.length === 0) return;
+      // "ציוד נלווה" (4R-e): sent = replace the set; missing = unchanged.
+      const accessories = values.accessoryIds === undefined ? null : await this.setAccessories(tx, id, values.accessoryIds);
+      if (changed.length === 0 && !accessories) return;
 
-      await tx.patient.update({ where: { id }, data: after });
+      if (changed.length) await tx.patient.update({ where: { id }, data: after });
       await writeAudit(tx, {
         actorId,
         action: 'patient.updated',
         entityType: 'patient',
         entityId: id,
-        before: Object.fromEntries(changed.map((k) => [k, before[k]])),
-        after: Object.fromEntries(changed.map((k) => [k, after[k]])),
+        before: { ...Object.fromEntries(changed.map((k) => [k, before[k]])), ...(accessories ? { accessories: accessories.before } : {}) },
+        after: { ...Object.fromEntries(changed.map((k) => [k, after[k]])), ...(accessories ? { accessories: accessories.after } : {}) },
       });
+
+      // Left the institution with a PRIVATE chair: the chair leaves with them (4R-e) – the
+      // assignment ends and the chair is retired with the reason; nothing is deleted.
+      const ownChair = current.assignments[0];
+      if (values.presence === 'left' && current.presence !== 'left' && ownChair?.wheelchair.ownership === 'private') {
+        const at = new Date();
+        await tx.assignment.update({ where: { id: ownChair.id }, data: { endedAt: at, endedById: actorId } });
+        await tx.wheelchair.update({
+          where: { id: ownChair.wheelchair.id },
+          data: { lifecycle: 'retired', retiredAt: at, retirementReason: PRIVATE_CHAIR_MESSAGES.leftWithOwner, storageLocationId: null },
+        });
+        await tx.repair.updateMany({ where: { wheelchairId: ownChair.wheelchair.id, closedAt: null }, data: { closedAt: at, closedById: actorId } });
+        await writeAudit(tx, {
+          actorId,
+          action: 'wheelchair.retired',
+          entityType: 'wheelchair',
+          entityId: ownChair.wheelchair.id,
+          before: { lifecycle: 'active', patientId: id },
+          after: { lifecycle: 'retired', reason: PRIVATE_CHAIR_MESSAGES.leftWithOwner, automatic: true },
+        });
+        return;
+      }
 
       const chair = current.assignments[0]?.wheelchair;
       if (moved && chair) {

@@ -183,6 +183,8 @@ describe('mock API – create and update', () => {
     footrestType: null,
     armrestType: null,
     accessoryIds: [],
+    ownership: 'institution',
+    ownerPatientId: null,
     notes: null,
   };
 

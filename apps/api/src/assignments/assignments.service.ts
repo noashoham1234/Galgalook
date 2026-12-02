@@ -33,6 +33,7 @@ const chairSelect = {
   lifecycle: true,
   condition: true,
   storageLocationId: true,
+  ownership: true,
   assignments: { where: { endedAt: null }, select: { id: true, patientId: true } },
 } satisfies Prisma.WheelchairSelect;
 type ChairState = Prisma.WheelchairGetPayload<{ select: typeof chairSelect }>;
@@ -99,6 +100,8 @@ export class AssignmentsService {
   }
 
   private static assertAssignable(chair: ChairState) {
+    // A private chair is only ever with its owner (4R-e).
+    if (chair.ownership === 'private') throw new ConflictException(ASSIGNMENT_MESSAGES.privateChair);
     const problem = chairAssignProblem({
       lifecycle: chair.lifecycle,
       condition: chair.condition,
@@ -230,6 +233,7 @@ export class AssignmentsService {
       const active = chair.assignments[0];
       // Someone else returned (or replaced) it meanwhile.
       if (!active || active.patientId !== patientId) throw new ConflictException(ASSIGNMENT_MESSAGES.chairNotAssigned);
+      if (chair.ownership === 'private') throw new ConflictException(ASSIGNMENT_MESSAGES.privateChair);
       const patient = await AssignmentsService.patient(tx, patientId);
 
       await AssignmentsService.end(tx, actorId, active.id, chair, patient, values, ASSIGNMENT_MOVE_REASONS.returned, new Date());
@@ -288,6 +292,8 @@ export class AssignmentsService {
       for (const id of oldChairId ? [...chairIds, oldChairId] : chairIds) chairs.set(id, await AssignmentsService.chair(tx, id));
       const first = patients.get(patientIds[0]!)!;
       if ((first.assignments[0]?.wheelchairId ?? null) !== oldChairId) throw new ConflictException(ASSIGNMENT_MESSAGES.chainChanged);
+      // An owner of a private chair gets no other chair while it is private (4R-e).
+      if (oldChairId && chairs.get(oldChairId)!.ownership === 'private') throw new ConflictException(ASSIGNMENT_MESSAGES.ownerHasPrivate);
 
       const last = input.links.length - 1;
       let waiting: PatientState | null = null;
@@ -296,6 +302,7 @@ export class AssignmentsService {
         const patient = patients.get(link.patientId)!;
         AssignmentsService.assertPatientCanReceive(patient);
         const chair = chairs.get(link.wheelchairId)!;
+        if (chair.ownership === 'private') throw new ConflictException(ASSIGNMENT_MESSAGES.privateChair);
         if (chair.lifecycle === 'retired') throw new ConflictException(ASSIGNMENT_MESSAGES.chairRetired);
         if (chair.condition === 'in_repair') throw new ConflictException(ASSIGNMENT_MESSAGES.chairInRepair);
         // Every later patient is the one who held the previous chair.

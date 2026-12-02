@@ -127,6 +127,19 @@ export function PatientDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-1">
+          <Section title="ציוד נלווה">
+            {p.accessories.length === 0 ? (
+              <p className="text-navy-700">ללא</p>
+            ) : (
+              <ul className="flex flex-wrap gap-1.5" data-patient-accessories>
+                {p.accessories.map((a) => (
+                  <li key={a.id} className="rounded-full bg-navy-50 px-2.5 py-0.5 text-sm ring-1 ring-navy-100">
+                    {a.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
           <Section title="הכיסא הנוכחי">
             {chair ? (
               <div className="space-y-3">
@@ -143,7 +156,10 @@ export function PatientDetailPage() {
                     <StatusBadge status={chair.status} />
                   </span>
                 </Link>
-                {canAssign ? (
+                {chair.ownership === 'private' ? (
+                  // A private chair stays with its owner (4R-e): nothing to return or replace.
+                  <p className="text-sm text-navy-700">כיסא פרטי של המטופל/ת.</p>
+                ) : canAssign ? (
                 <div className="flex flex-wrap gap-2">
                   <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={null}
                     onClick={() => setOpen(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />)}

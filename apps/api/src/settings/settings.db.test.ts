@@ -107,7 +107,7 @@ describe('accessories catalog ("ציוד נלווה")', () => {
     const added = await manager.post('/accessories', { name: 'משענת ראש מרופדת' });
     expect(added.status).toBe(201);
     const row = added.body.find((a: { name: string }) => a.name === 'משענת ראש מרופדת');
-    expect(row).toMatchObject({ active: true, chairs: 0 });
+    expect(row).toMatchObject({ active: true, patients: 0 });
 
     const dup = await manager.post('/accessories', { name: 'כרית ויסקואלסטית' });
     expect(dup.status).toBe(409);

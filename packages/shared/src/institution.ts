@@ -132,8 +132,8 @@ export interface AccessoryRow {
   id: string;
   name: string;
   active: boolean;
-  /** Active chairs that have it. */
-  chairs: number;
+  /** Patients in the institution (or expected) who have it (4R-e: accessories belong to the patient). */
+  patients: number;
 }
 
 export const ACCESSORY_NAME_TAKEN = 'כבר קיים ציוד נלווה בשם הזה.';

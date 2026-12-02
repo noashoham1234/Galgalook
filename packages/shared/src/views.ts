@@ -9,6 +9,7 @@ import type {
   Wheelchair,
   WheelchairModel,
   WheelchairStatus,
+  ChairOwnership,
 } from './domain.ts';
 import type { RepairView } from './repairs.ts';
 
@@ -53,12 +54,15 @@ export interface ChairTitleParts {
   /** The title needs only the name and the department. */
   patient: Pick<AssignedPatientSummary, 'displayName' | 'departmentName'> | null;
   location: ChairLocationSummary | null;
+  /** "פרטי" is shown as a tag next to the title (4R-e). */
+  ownership?: ChairOwnership;
 }
 
 /** One row in the wheelchair list (already joined with names for display). */
 export interface WheelchairListItem extends ChairTitleParts {
   id: string;
   patient: AssignedPatientSummary | null;
+  ownership: ChairOwnership;
   status: WheelchairStatus;
   modelName: string;
   /** e.g. "45X40" */
@@ -149,4 +153,6 @@ export interface DashboardSummary {
    */
   openRequests: number;
   urgentRequests: number;
+  /** Private chairs (4R-e, not retired): never in the counts above, shown as one small line. */
+  privateChairs: number;
 }

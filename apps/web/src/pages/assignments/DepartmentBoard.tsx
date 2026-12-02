@@ -123,7 +123,8 @@ function PatientCard({
   const { setNodeRef, isOver } = useDroppable({
     id: `patient:${patient.id}`,
     data: { kind: 'patient', patient, label } satisfies DropTarget,
-    disabled: !dragEnabled || !patient.active,
+    // A patient who left, or the owner of a private chair, receives no chair here.
+    disabled: !dragEnabled || !patient.active || patient.currentChair?.ownership === 'private',
   });
   const chair: BoardChair | null = patient.currentChair
     ? {
@@ -172,7 +173,7 @@ function PatientCard({
         {actions}
       </div>
       {chair ? (
-        <ChairChip chair={chair} draggable={dragEnabled} />
+        <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} />
       ) : request && !request.answered && !target ? (
         <RequestSentTag request={request} patientName={patient.displayName} onAssignAnyway={onAssign} />
       ) : (
@@ -276,6 +277,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const swipeFor = (p: PatientListItem) => {
     if (!canManage || !p.active) return undefined;
     const chair = p.currentChair;
+    // A private chair stays with its owner (4R-e).
+    if (chair?.ownership === 'private') return undefined;
     return chair
       ? () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />)
       : () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />);
@@ -294,8 +297,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const actionsFor = (p: PatientListItem): ReactNode => {
     const items: ActionMenuItem[] = [];
     const chair = p.currentChair;
-    if (!canManage) {
-      // Nothing to assign; editing / printing alone (if allowed) still gets a menu.
+    if (!canManage || chair?.ownership === 'private') {
+      // Nothing to assign (or a private chair, which stays with its owner); editing / printing may still be allowed.
     } else if (!chair) {
       if (p.active) items.push({ label: 'שיוך כיסא', icon: Accessibility, onSelect: () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) });
     } else {

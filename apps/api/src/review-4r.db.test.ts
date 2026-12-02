@@ -96,3 +96,89 @@ describe('maintenance form link ("הגדרות מוסד", 4R-d)', () => {
     expect(audit[0]!.after).toMatchObject({ maintenanceFormUrl: 'https://forms.example/maintenance' });
   });
 });
+
+describe('accessories belong to the patient (4R-e)', () => {
+  it('chosen in the patient form (replace; missing = unchanged), audited, printed on the name label', async () => {
+    const sapir = await department('ספיר');
+    const [a, b] = await prisma.accessoryType.findMany({ where: { active: true }, orderBy: { name: 'asc' }, take: 2 });
+    const body = { firstName: 'ציוד', lastName: 'בדיקה', departmentId: sapir.id };
+    const created = await physio.post('/patients', { ...body, accessoryIds: [a!.id] });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect((created.body as PatientListItem).accessories.map((x) => x.id)).toEqual([a!.id]);
+    const kept = await physio.put(`/patients/${created.body.id}`, { ...body });
+    expect((kept.body as PatientListItem).accessories).toHaveLength(1);
+    const both = await physio.put(`/patients/${created.body.id}`, { ...body, accessoryIds: [a!.id, b!.id] });
+    expect((both.body as PatientListItem).accessories).toHaveLength(2);
+    expect((await physio.put(`/patients/${created.body.id}`, { ...body, accessoryIds: ['nope'] })).status).toBe(400);
+    const labels = await physio.post('/patients/name-labels', { ids: [created.body.id] });
+    expect(labels.body[0].accessories.sort()).toEqual([a!.name, b!.name].sort());
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'patient.updated', entityId: created.body.id }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ accessories: expect.arrayContaining([a!.name, b!.name]) });
+  });
+
+  it('the demo data: the accessories of assigned chairs went to their patients', async () => {
+    const withChairAccessories = await prisma.wheelchairAccessory.findMany({ where: { wheelchair: { assignments: { some: { endedAt: null } } } }, include: { wheelchair: { include: { assignments: { where: { endedAt: null } } } } } });
+    expect(withChairAccessories.length).toBeGreaterThan(0);
+    for (const wa of withChairAccessories) {
+      const patientId = wa.wheelchair.assignments[0]!.patientId;
+      expect(await prisma.patientAccessory.count({ where: { patientId, accessoryTypeId: wa.accessoryTypeId } })).toBe(1);
+    }
+  });
+});
+
+describe('private chairs (4R-e)', () => {
+  const chairBody = async (extra: Record<string, unknown>) => {
+    const model = await prisma.wheelchairModel.findFirstOrThrow();
+    const size = await prisma.seatSize.findFirstOrThrow();
+    return { modelId: model.id, seatSizeId: size.id, condition: 'ready', storageLocationId: '', manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', notes: '', ...extra };
+  };
+  const newPatient = async (name: string) =>
+    prisma.patient.create({ data: { firstName: name, lastName: 'פרטי', departmentId: (await department('ספיר')).id } });
+
+  it('is created with its owner (assigned at once), is never assignable or movable, and leaves with its owner', async () => {
+    const owner = await newPatient('בעלים');
+    const missing = await physio.post('/wheelchairs', await chairBody({ ownership: 'private' }));
+    expect(missing.status).toBe(400);
+    const created = await physio.post('/wheelchairs', await chairBody({ ownership: 'private', ownerPatientId: owner.id }));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body).toMatchObject({ ownership: 'private', ownerPatientId: owner.id, storageLocationId: null });
+    const detail = (await physio.get(`/wheelchairs/${created.body.id}`)).body;
+    expect(detail.currentAssignment.patientId).toBe(owner.id);
+    expect(detail.status).toBe('assigned');
+
+    // Not in the dashboard counts; one small line.
+    expect((await physio.get('/dashboard')).body.privateChairs).toBe(1);
+    // Never given to someone else, never returned, the owner gets no other chair while it is private.
+    const other = await newPatient('אחר');
+    const chain = await physio.post('/assignments/chain', { links: [{ patientId: other.id, wheelchairId: created.body.id }] });
+    expect(chain.status).toBe(409);
+    const storage = (await prisma.location.findFirstOrThrow({ where: { type: 'storage' } })).id;
+    expect((await physio.post(`/wheelchairs/${created.body.id}/return`, { storageLocationId: storage, condition: 'ready' })).status).toBe(409);
+    const free = await prisma.wheelchair.findFirstOrThrow({ where: { lifecycle: 'active', condition: 'ready', ownership: 'institution', assignments: { none: { endedAt: null } } } });
+    const replace = await physio.post('/assignments/chain', { links: [{ patientId: owner.id, wheelchairId: free.id }], oldChair: { storageLocationId: storage, condition: 'ready' } });
+    expect(replace.status).toBe(409);
+
+    // The owner leaves: the chair leaves with them (retired with the reason), nothing deleted.
+    const left = await physio.put(`/patients/${owner.id}`, { firstName: 'בעלים', lastName: 'פרטי', departmentId: owner.departmentId, presence: 'left' });
+    expect(left.status, JSON.stringify(left.body)).toBe(200);
+    const after = (await physio.get(`/wheelchairs/${created.body.id}`)).body;
+    expect(after.status).toBe('retired');
+    expect(after.wheelchair.retirementReason).toBe('כיסא פרטי – יצא עם המטופל/ת');
+    expect(after.currentAssignment).toBeNull();
+    expect(after.assignmentHistory).toHaveLength(1);
+  });
+
+  it('an assigned chair may be marked "פרטי" (its patient becomes the owner); an unassigned one may not', async () => {
+    const owner = await newPatient('בעלים2');
+    const free = await prisma.wheelchair.findFirstOrThrow({ where: { lifecycle: 'active', condition: 'ready', assignments: { none: { endedAt: null } } }, include: { model: true } });
+    const body = await chairBody({ modelId: free.modelId, seatSizeId: free.seatSizeId, storageLocationId: free.storageLocationId, ownership: 'private' });
+    const refused = await physio.put(`/wheelchairs/${free.id}`, body);
+    expect(refused.status).toBe(400);
+    expect((await physio.post('/assignments', { wheelchairId: free.id, patientId: owner.id })).status).toBe(200);
+    const marked = await physio.put(`/wheelchairs/${free.id}`, { ...body, storageLocationId: '' });
+    expect(marked.status, JSON.stringify(marked.body)).toBe(200);
+    expect(marked.body).toMatchObject({ ownership: 'private', ownerPatientId: owner.id });
+    const back = await physio.put(`/wheelchairs/${free.id}`, { ...body, storageLocationId: '', ownership: 'institution' });
+    expect(back.body).toMatchObject({ ownership: 'institution', ownerPatientId: null });
+  });
+});

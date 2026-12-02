@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PatientActiveRequest } from './chair-requests.ts';
-import type { Condition, WheelchairStatus } from './domain.ts';
+import type { ChairOwnership, Condition, WheelchairStatus } from './domain.ts';
 
 /**
  * Patients: minimal records (no medical details). Identified by their UUID only –
@@ -119,6 +119,8 @@ export const patientFormSchema = z
   active: z.boolean().optional(),
   /** Which parts were suggested automatically and not checked (see `NameAuto`). */
   nameAuto: nameAutoSchema,
+  /** "ציוד נלווה" of the patient (4R-e). Missing = unchanged (a new patient: none). */
+  accessoryIds: z.array(z.string().min(1)).max(50).optional(),
   /**
    * Same first and last name as a patient who is in the institution: the server
    * answers with a warning first; the user may continue by sending true.
@@ -167,13 +169,15 @@ export interface PatientListItem {
   active: boolean;
   presence: PatientPresence;
   /** The chair assigned to the patient now (also while in repair). */
-  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; status: WheelchairStatus } | null;
+  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; status: WheelchairStatus; ownership: ChairOwnership } | null;
   /** Which name parts are automatic suggestions not checked yet. */
   nameAuto: NameAuto;
   /** The patient's open / ordered chair request ("נשלחה בקשה לכיסא" tag while not answered). */
   activeRequest: PatientActiveRequest | null;
   /** "ממתין/ה לכיסא": since when a transfer chain left the patient without a chair (null = not waiting). */
   waitingSince: string | null;
+  /** "ציוד נלווה" of the patient (4R-e), sorted by name; deactivated ones are marked. */
+  accessories: Array<{ id: string; name: string; active: boolean }>;
 }
 
 /** One chair a patient had (or has), newest first. */

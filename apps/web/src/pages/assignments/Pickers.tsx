@@ -131,7 +131,7 @@ export function ChairPicker({
   );
   const renderChair = (c: WheelchairListItem) => <ChairOptionRow key={c.id} c={c} selected={selected?.id === c.id} onSelect={onSelect} />;
   const offeredHere = (c: WheelchairListItem) =>
-    !excludeIds.includes(c.id) && c.id !== offered?.chair.id && !(c.patient && excludeHolderIds.includes(c.patient.id));
+    c.ownership !== 'private' && !excludeIds.includes(c.id) && c.id !== offered?.chair.id && !(c.patient && excludeHolderIds.includes(c.patient.id));
   const shown = (chairs.data?.items ?? []).filter(offeredHere);
   // The request's matching chairs are a suggestion among the AVAILABLE chairs only.
   const showMatching = Boolean(request) && kind === 'available';
@@ -143,8 +143,9 @@ export function ChairPicker({
     (detail: WheelchairDetail) => {
       setScanning(false);
       const holder = detail.currentAssignment;
-      const problem =
-        holder && allowAssigned
+      const problem = detail.wheelchair.ownership === 'private'
+        ? ASSIGNMENT_MESSAGES.privateChair
+        : holder && allowAssigned
           ? excludeHolderIds.includes(holder.patientId) || excludeIds.includes(detail.wheelchair.id)
             ? ASSIGNMENT_MESSAGES.chainRepeat
             : chairAssignProblem({ lifecycle: detail.wheelchair.lifecycle, condition: detail.wheelchair.condition, hasActiveAssignment: false })

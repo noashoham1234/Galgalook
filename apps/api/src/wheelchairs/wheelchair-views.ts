@@ -82,6 +82,8 @@ export function toWheelchair(chair: ChairRow): Wheelchair {
     condition: chair.condition,
     lifecycle: chair.lifecycle,
     storageLocationId: chair.storageLocationId,
+    ownership: chair.ownership,
+    ownerPatientId: chair.ownerPatientId,
     retiredAt: chair.retiredAt?.toISOString() ?? null,
     retirementReason: chair.retirementReason,
     createdAt: chair.createdAt.toISOString(),
@@ -100,6 +102,7 @@ export function toListItem(chair: ChairRow): WheelchairListItem {
     condition: chair.condition,
     modelName: chair.model.name,
     seatSizeLabel: formatSeatSize(chair.seatSize),
+    ownership: chair.ownership,
     patient: active
       ? { id: active.patient.id, displayName: patientName(active.patient), departmentName: active.patient.department.name, active: active.patient.active }
       : null,

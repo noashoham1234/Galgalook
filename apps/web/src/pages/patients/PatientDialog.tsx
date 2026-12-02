@@ -52,6 +52,12 @@ export function PatientDialog({
   onMovedWithChair?: (saved: PatientListItem) => void;
 }) {
   const catalogs = useCatalogs();
+  // "ציוד נלווה" of the patient (4R-e): the active catalog + the patient's own deactivated ones (kept when saving).
+  const [accessoryIds, setAccessoryIds] = useState<string[]>(() => patient?.accessories.map((a) => a.id) ?? []);
+  const accessoryChoices = [
+    ...(catalogs.data?.accessories ?? []),
+    ...(patient?.accessories ?? []).filter((a) => !a.active && !(catalogs.data?.accessories ?? []).some((c) => c.id === a.id)),
+  ];
   const save = useSavePatient();
   const toast = useToast();
   const [formError, setFormError] = useState<string | null>(null);
@@ -88,7 +94,7 @@ export function PatientDialog({
   const submit = async (values: PatientFormValues, allowDuplicateName: boolean) => {
     setFormError(null);
     try {
-      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName } });
+      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName, accessoryIds } });
       if (moving && patient?.currentChair) {
         toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
         onMovedWithChair?.(saved);
@@ -264,6 +270,27 @@ export function PatientDialog({
             </p>
           </div>
         )}
+        <fieldset data-accessories>
+          <legend className="mb-1 font-medium text-navy-900">ציוד נלווה</legend>
+          {accessoryChoices.length === 0 ? (
+            <p className="text-sm text-navy-600">עדיין אין ציוד ברשימה (מסך "ציוד נלווה").</p>
+          ) : (
+            <div className="grid gap-x-5 sm:grid-cols-2">
+              {accessoryChoices.map((a) => (
+                <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-navy-800">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-teal-700"
+                    checked={accessoryIds.includes(a.id)}
+                    onChange={(e) => setAccessoryIds((ids) => (e.target.checked ? [...ids, a.id] : ids.filter((x) => x !== a.id)))}
+                  />
+                  {a.name}
+                  {a.active ? null : <span className="text-sm text-navy-500">(מושבת)</span>}
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
         {sameNameWarning ? (
           <div role="alert" className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
             <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0" />

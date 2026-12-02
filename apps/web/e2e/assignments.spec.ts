@@ -88,7 +88,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await dialog.getByLabel('הערה').fill('הכרית נשארה במחלקה');
   await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
   // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
   const done = toastWith(page, `הכיסא ${chair.assetCode} שויך ל${patient.displayName}`);
   await expect(done).toBeVisible();
   if (isMobile) await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);

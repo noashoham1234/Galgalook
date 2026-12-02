@@ -95,7 +95,7 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   await dialog.getByLabel('שם').fill(name);
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toContainText('אין כיסאות עם הציוד הזה');
+  await expect(row).toContainText('אין מטופלים עם הציוד הזה');
   await row.getByRole('button', { name: `פעולות עבור ${name}` }).click();
   await row.getByRole('button', { name: 'השבתה' }).click();
   await expect(row).toContainText('מושבת');

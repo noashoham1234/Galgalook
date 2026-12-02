@@ -26,6 +26,7 @@ import {
   type WheelchairQuery,
   type WheelchairStatus,
   type UserRole,
+  PRIVATE_CHAIR_MESSAGES,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import { patientSearchWhere } from '../patients/patients.service.ts';
@@ -64,6 +65,8 @@ export const CHAIR_MESSAGES = {
 export const MOVE_REASONS = {
   received: 'קליטה למלאי',
   storageMove: 'העברה בין מחסנים',
+  /** A private chair arrives with its owner (4R-e). */
+  privateReceived: 'קליטת כיסא פרטי למטופל/ת',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,8 +88,9 @@ const AUDITED_FIELDS = [
   'acquisitionDate',
   'footrestType',
   'armrestType',
-  'accessoryIds',
   'notes',
+  'ownership',
+  'ownerPatientId',
 ] as const;
 
 /** The database filter for one displayed status (status is derived, never stored). */
@@ -314,11 +318,20 @@ export class WheelchairsService {
       requireStorage && isUuid(values.storageLocationId ?? undefined)
         ? await tx.location.findUnique({ where: { id: values.storageLocationId! } })
         : null;
-    const accessories = await tx.accessoryType.count({ where: { id: { in: values.accessoryIds.filter(isUuid) } } });
     if (requireStorage && (!storage || storage.type !== 'storage' || !storage.active)) {
       throw fieldError('storageLocationId', CHAIR_MESSAGES.storageMissing);
     }
-    if (accessories !== values.accessoryIds.length) throw fieldError('accessoryIds', CHAIR_MESSAGES.accessoryMissing);
+  }
+
+  /** The owner of a new private chair: a patient in the institution (or expected) without a chair. */
+  private static async privateOwner(tx: Tx, patientId: string) {
+    const patient = isUuid(patientId)
+      ? await tx.patient.findUnique({ where: { id: patientId }, include: { department: { include: { location: true } }, assignments: { where: { endedAt: null } } } })
+      : null;
+    if (!patient || !patient.active || patient.assignments.length > 0 || !patient.department.location) {
+      throw fieldError('ownerPatientId', PRIVATE_CHAIR_MESSAGES.ownerCannot);
+    }
+    return patient;
   }
 
   private static data(values: WheelchairFormValues) {
@@ -335,25 +348,40 @@ export class WheelchairsService {
     };
   }
 
+  /**
+   * A new chair: of the institution → into a storage room; private (4R-e) → assigned to its
+   * owner at once (a patient in the institution or expected, without a chair).
+   */
   async create(actorId: string, raw: unknown): Promise<Wheelchair> {
-    // A new chair is never assigned, so it needs a storage room.
     const values = new ZodValidationPipe(wheelchairFormSchema).transform(raw);
     const id = await this.prisma.$transaction(async (tx) => {
-      await this.assertReferences(tx, values, true);
+      const isPrivate = values.ownership === 'private';
+      await this.assertReferences(tx, values, !isPrivate);
+      const owner = isPrivate ? await WheelchairsService.privateOwner(tx, values.ownerPatientId!) : null;
+      const at = new Date();
       const created = await tx.wheelchair.create({
         data: {
           ...WheelchairsService.data(values),
-          storageLocationId: values.storageLocationId,
-          accessories: { create: values.accessoryIds.map((accessoryTypeId) => ({ accessoryTypeId })) },
+          storageLocationId: isPrivate ? null : values.storageLocationId,
+          ownership: values.ownership,
+          ownerPatientId: owner?.id ?? null,
         },
       });
-      await tx.locationEvent.create({
-        data: { wheelchairId: created.id, toLocationId: values.storageLocationId!, at: new Date(), reason: MOVE_REASONS.received, actorId },
-      });
+      if (owner) {
+        await tx.assignment.create({ data: { wheelchairId: created.id, patientId: owner.id, startedAt: at, assignedById: actorId } });
+        await tx.patient.update({ where: { id: owner.id }, data: { waitingSince: null } });
+        await tx.locationEvent.create({
+          data: { wheelchairId: created.id, toLocationId: owner.department.location!.id, at, reason: MOVE_REASONS.privateReceived, actorId },
+        });
+      } else {
+        await tx.locationEvent.create({
+          data: { wheelchairId: created.id, toLocationId: values.storageLocationId!, at, reason: MOVE_REASONS.received, actorId },
+        });
+      }
       // Received already in repair: in repair ⇔ an open repair (Phase 4b).
-      if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at: new Date() });
+      if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at });
       // A new chair that is ready: tell whoever waits for exactly this model + size (decided 2026-11-26).
-      await notifyMatchingChair(tx, created.id);
+      if (!owner) await notifyMatchingChair(tx, created.id);
       await writeAudit(tx, {
         actorId,
         action: 'wheelchair.created',
@@ -372,8 +400,15 @@ export class WheelchairsService {
       const assigned = current.assignments.length > 0;
       // Assigned: the location is the patient's department, never a storage room.
       const parsed = new ZodValidationPipe(assigned ? assignedWheelchairFormSchema : wheelchairFormSchema).transform(raw);
-      // The condition is changed only by "העברה לתיקון" / "סיום תיקון" (repair records), never by the edit form.
-      const values = { ...parsed, condition: current.condition };
+      // The condition is changed only by "שליחה לתיקון" / "חזר מתיקון" (repair records), never by the edit form.
+      // Ownership (4R-e): "פרטי" only for a chair that is with its owner – the patient it is assigned to now.
+      const holderId = current.assignments[0]?.patientId ?? null;
+      if (parsed.ownership === 'private' && !holderId) throw fieldError('ownership', PRIVATE_CHAIR_MESSAGES.unassignedToPrivate);
+      const values = {
+        ...parsed,
+        condition: current.condition,
+        ownerPatientId: parsed.ownership === 'private' ? holderId : null,
+      };
       await this.assertReferences(tx, values, !assigned);
 
       const before = auditSnapshot(toWheelchair(current));
@@ -382,12 +417,13 @@ export class WheelchairsService {
 
       await tx.wheelchair.update({
         where: { id },
-        data: { ...WheelchairsService.data(values), storageLocationId: assigned ? null : values.storageLocationId },
+        data: {
+          ...WheelchairsService.data(values),
+          storageLocationId: assigned ? null : values.storageLocationId,
+          ownership: values.ownership,
+          ownerPatientId: values.ownerPatientId,
+        },
       });
-      if (changed.includes('accessoryIds')) {
-        await tx.wheelchairAccessory.deleteMany({ where: { wheelchairId: id } });
-        await tx.wheelchairAccessory.createMany({ data: values.accessoryIds.map((accessoryTypeId) => ({ wheelchairId: id, accessoryTypeId })) });
-      }
       if (!assigned && current.storageLocationId && values.storageLocationId !== current.storageLocationId) {
         await tx.locationEvent.create({
           data: {
@@ -454,9 +490,15 @@ export class WheelchairsService {
     const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
     let inRepairAssigned = 0;
     let leftPatientChairs = 0;
+    let privateChairs = 0;
     const perLocation = new Map<string, number>();
     const perLocationModel = new Map<string, Record<string, number>>();
     for (const chair of chairs) {
+      // Private chairs are not the institution's stock: counted on their own (4R-e).
+      if (chair.ownership === 'private') {
+        if (chair.lifecycle === 'active') privateChairs++;
+        continue;
+      }
       const status = chairStatus(chair);
       byStatus[status]++;
       if (status === 'in_repair' && chair.assignments.length > 0) inRepairAssigned++;
@@ -484,6 +526,7 @@ export class WheelchairsService {
       recentMoves: events.map(toEventView),
       openRequests,
       urgentRequests,
+      privateChairs,
     };
   }
 }
@@ -500,8 +543,9 @@ function auditSnapshot(v: Pick<Wheelchair, (typeof AUDITED_FIELDS)[number]>): Re
     acquisitionDate: v.acquisitionDate,
     footrestType: v.footrestType,
     armrestType: v.armrestType,
-    accessoryIds: [...v.accessoryIds].sort(),
     notes: v.notes,
+    ownership: v.ownership,
+    ownerPatientId: v.ownerPatientId,
   };
 }
 

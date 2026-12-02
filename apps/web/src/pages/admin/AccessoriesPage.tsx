@@ -59,7 +59,7 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
             />
           )}
         </Field>
-        {row && row.chairs > 0 ? <p className="text-sm text-navy-600">השם החדש יופיע בכל {row.chairs} הכיסאות שיש להם את הציוד הזה.</p> : null}
+        {row && row.patients > 0 ? <p className="text-sm text-navy-600">השם החדש יופיע אצל כל המטופלים שיש להם את הציוד הזה.</p> : null}
         </ModalBody>
         <ModalFooter>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
@@ -74,7 +74,7 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
   );
 }
 
-const chairsLabel = (n: number) => (n === 0 ? 'אין כיסאות עם הציוד הזה' : n === 1 ? 'בכיסא אחד' : `ב-${n} כיסאות`);
+const patientsLabel = (n: number) => (n === 0 ? 'אין מטופלים עם הציוד הזה' : n === 1 ? 'מטופל/ת אחד/ת' : `${n} מטופלים`);
 
 /** "ציוד נלווה": the accessories catalog. Everyone sees it; the physio manager manages it. */
 export function AccessoriesPage() {
@@ -125,7 +125,7 @@ export function AccessoriesPage() {
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-normal text-slate-700 ring-1 ring-slate-300 ring-inset">מושבת</span>
                     )}
                   </p>
-                  <p className="text-sm text-navy-600">{chairsLabel(row.chairs)}</p>
+                  <p className="text-sm text-navy-600">{patientsLabel(row.patients)}</p>
                 </div>
                 {canManage ? (
                   <ActionMenu

@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { ARMREST_TYPES, CONDITIONS, FOOTREST_TYPES } from './domain.ts';
+import { ARMREST_TYPES, CHAIR_OWNERSHIPS, CONDITIONS, FOOTREST_TYPES } from './domain.ts';
+
+/** Private chairs (4R-e). */
+export const PRIVATE_CHAIR_MESSAGES = {
+  ownerMissing: 'יש לבחור את המטופל/ת שהכיסא שלו/ה',
+  ownerCannot: 'אפשר לבחור רק מטופל/ת שבמוסד (או עתיד/ה להיכנס) ואין לו/ה כיסא.',
+  notWithOwner: 'כיסא פרטי נשאר תמיד אצל הבעלים: אי אפשר לשייך, להעביר או להחזיר אותו למחסן.',
+  unassignedToPrivate: 'כדי לסמן כיסא כ"פרטי" הוא צריך להיות משויך לבעלים שלו. מוסיפים כיסא פרטי ישירות לבעלים.',
+  ownerHasPrivate: 'למטופל/ת יש כיסא פרטי. כדי לתת לו/ה כיסא של המוסד, קודם מסמנים את הכיסא הפרטי "של המוסד" ומחזירים אותו.',
+  leftWithOwner: 'כיסא פרטי – יצא עם המטופל/ת',
+} as const;
 
 /**
  * Validation for the create/edit wheelchair form.
@@ -47,18 +57,35 @@ const baseSchema = z.object({
     .nullable(),
   footrestType: optionalEnum(FOOTREST_TYPES, 'יש לבחור סוג משענת רגליים מהרשימה'),
   armrestType: optionalEnum(ARMREST_TYPES, 'יש לבחור סוג משענת ידיים מהרשימה'),
-  accessoryIds: z.array(z.string()),
+  /** No longer in the chair form (4R-e: accessories belong to the patient); kept optional for old clients. */
+  accessoryIds: z.array(z.string()).optional(),
   notes: optionalText(1000, 'ההערות יכולות להכיל עד 1000 תווים'),
+  /** "של המוסד" (default) or "פרטי" (4R-e). */
+  ownership: z.enum(CHAIR_OWNERSHIPS, { error: 'יש לבחור של מי הכיסא' }).default('institution'),
+  /** The owner of a private chair (a new chair is assigned to them at once). */
+  ownerPatientId: z
+    .string()
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
 });
 
 /**
  * Form for a chair that is NOT assigned to a patient (including every new chair):
  * the storage room is required, because that is where the chair is.
  */
-export const wheelchairFormSchema = baseSchema.refine((v) => v.storageLocationId !== null, {
-  path: ['storageLocationId'],
-  error: 'יש לבחור מחסן',
-});
+export const wheelchairFormSchema = baseSchema
+  // A private chair is with its owner from the start: an owner instead of a storage room.
+  .refine((v) => v.ownership === 'private' || v.storageLocationId !== null, {
+    path: ['storageLocationId'],
+    error: 'יש לבחור מחסן',
+  })
+  .refine((v) => v.ownership !== 'private' || v.ownerPatientId !== null, {
+    path: ['ownerPatientId'],
+    error: PRIVATE_CHAIR_MESSAGES.ownerMissing,
+  })
+  .transform((v) => (v.ownership === 'private' ? { ...v, storageLocationId: null } : { ...v, ownerPatientId: null }));
 
 /**
  * Form for a chair that IS assigned: its location is the patient's department,

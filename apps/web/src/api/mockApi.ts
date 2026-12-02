@@ -108,6 +108,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     return {
       id: w.id,
       assetCode: w.assetCode,
+      ownership: w.ownership,
       status: statusOf(w),
       lifecycle: w.lifecycle,
       condition: w.condition,
@@ -262,6 +263,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         id: crypto.randomUUID(),
         assetCode: formatAssetCode(db.nextAssetSequence++),
         ...values,
+        accessoryIds: values.accessoryIds ?? [],
         lifecycle: 'active',
         retiredAt: null,
         retirementReason: null,
@@ -350,6 +352,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         recentMoves,
         openRequests: 0,
         urgentRequests: 0,
+        privateChairs: 0,
       });
     },
 

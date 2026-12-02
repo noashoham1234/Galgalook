@@ -142,13 +142,13 @@ export class SettingsService {
 
   // ---------- Accessories catalog ----------
 
-  /** All accessories (also deactivated ones), with how many active chairs have each. */
+  /** All accessories (also deactivated ones), with how many patients (not left) have each. */
   async accessories(): Promise<AccessoryRow[]> {
     const rows = await this.prisma.accessoryType.findMany({
       orderBy: [{ active: 'desc' }, { name: 'asc' }],
-      include: { _count: { select: { wheelchairs: { where: { wheelchair: { lifecycle: 'active' } } } } } },
+      include: { _count: { select: { patients: { where: { patient: { active: true } } } } } },
     });
-    return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, chairs: r._count.wheelchairs }));
+    return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, patients: r._count.patients }));
   }
 
   private async assertAccessoryNameFree(tx: Tx, name: string, exceptId?: string) {

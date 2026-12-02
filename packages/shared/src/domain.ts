@@ -109,6 +109,10 @@ export interface Patient {
 
 // ---------- Assets ----------
 
+/** "של המוסד" / "פרטי" (4R-e). */
+export const CHAIR_OWNERSHIPS = ['institution', 'private'] as const;
+export type ChairOwnership = (typeof CHAIR_OWNERSHIPS)[number];
+
 export interface Wheelchair {
   /** Immutable internal UUID. */
   id: string;
@@ -133,6 +137,9 @@ export interface Wheelchair {
    * patient's department (see `deriveChairLocationId`), so the two can never contradict.
    */
   storageLocationId: string | null;
+  /** "של המוסד" or "פרטי" (a private chair is only ever with its owner). */
+  ownership: ChairOwnership;
+  ownerPatientId: string | null;
   /** Set when the chair was retired ("הוצא משימוש"). */
   retiredAt: IsoDateTime | null;
   retirementReason: string | null;

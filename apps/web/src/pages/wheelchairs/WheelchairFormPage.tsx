@@ -26,6 +26,7 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { armrestLabels, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
+import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -50,8 +51,9 @@ function toFormInput(w: Wheelchair): WheelchairFormInput {
     acquisitionDate: w.acquisitionDate ?? '',
     footrestType: w.footrestType ?? '',
     armrestType: w.armrestType ?? '',
-    accessoryIds: w.accessoryIds,
     notes: w.notes ?? '',
+    ownership: w.ownership,
+    ownerPatientId: w.ownerPatientId ?? '',
   };
 }
 
@@ -65,8 +67,9 @@ const NEW_CHAIR_DEFAULTS: WheelchairFormInput = {
   acquisitionDate: '',
   footrestType: '',
   armrestType: '',
-  accessoryIds: [],
   notes: '',
+  ownership: 'institution',
+  ownerPatientId: '',
 };
 
 function WheelchairForm({
@@ -75,11 +78,8 @@ function WheelchairForm({
   wheelchairId,
   assetCode,
   assignment,
-  currentAccessories = [],
 }: {
   catalogs: Catalogs;
-  /** The chair's accessories now – a deactivated one is still shown so saving keeps it. */
-  currentAccessories?: Array<{ id: string; name: string; active: boolean }>;
   initial: WheelchairFormInput;
   wheelchairId?: string;
   assetCode?: string;
@@ -95,6 +95,7 @@ function WheelchairForm({
   const {
     register,
     watch,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors, isDirty, isSubmitting, submitCount },
@@ -105,6 +106,10 @@ function WheelchairForm({
     defaultValues: initial,
   });
   const storageRooms = catalogs.locations.filter((l) => l.type === 'storage' && l.active);
+  const ownership = watch('ownership') ?? 'institution';
+  // A new private chair goes straight to its owner (4R-e).
+  const [owner, setOwner] = useState<PickedPatient | null>(null);
+  const newPrivate = !wheelchairId && ownership === 'private';
 
   useFocusFirstError(submitCount);
 
@@ -181,7 +186,49 @@ function WheelchairForm({
             )}
           </Field>
         )}
-        {assignment ? (
+        <fieldset className="sm:col-span-2" data-invalid={errors.ownership ? 'true' : undefined}>
+          <legend className="mb-1 font-medium text-navy-900">של מי הכיסא</legend>
+          <div className="flex flex-wrap gap-x-6">
+            {(
+              [
+                ['institution', 'של המוסד'],
+                ['private', 'פרטי'],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 text-navy-900">
+                <input
+                  type="radio"
+                  value={value}
+                  {...register('ownership')}
+                  disabled={Boolean(wheelchairId) && !assignment && value === 'private' && initial.ownership !== 'private'}
+                  className="size-5 accent-teal-700"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="text-sm text-navy-600">
+            {wheelchairId
+              ? assignment
+                ? `כיסא פרטי נשאר תמיד אצל ${assignment.patientDisplayName}.`
+                : 'כיסא פרטי מוסיפים ישירות לבעלים שלו (הוספת כיסא).'
+              : 'כיסא פרטי משויך לבעלים שלו בלבד ולא מוצע לאחרים.'}
+          </p>
+          {errors.ownership?.message ? <p className="text-sm font-medium text-red-700">{errors.ownership.message}</p> : null}
+        </fieldset>
+        {newPrivate ? (
+          <div className="sm:col-span-2" data-invalid={errors.ownerPatientId ? 'true' : undefined}>
+            <p className="mb-2 font-medium text-navy-900">הבעלים *</p>
+            <PatientPicker
+              selected={owner}
+              onSelect={(p) => {
+                setOwner(p);
+                setValue('ownerPatientId', p.id, { shouldDirty: true, shouldValidate: submitCount > 0 });
+              }}
+              error={errors.ownerPatientId?.message ?? null}
+            />
+          </div>
+        ) : assignment ? (
           <div className="rounded-lg bg-navy-50 p-3 text-navy-800 sm:col-span-2">
             <p className="font-medium">מיקום: מחלקת {assignment.patientDepartmentName}</p>
             <p className="text-sm text-navy-700">
@@ -244,21 +291,6 @@ function WheelchairForm({
             </select>
           )}
         </Field>
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-2 font-medium text-navy-900">ציוד נלווה</legend>
-          <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-            {[...catalogs.accessories, ...currentAccessories.filter((a) => !a.active && !catalogs.accessories.some((c) => c.id === a.id))].map((a) => (
-              <label key={a.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-navy-800">
-                <input type="checkbox" value={a.id} {...register('accessoryIds')} className="size-5 accent-teal-700" />
-                {a.name}
-                {a.active ? null : <span className="text-sm text-navy-500">(מושבת)</span>}
-              </label>
-            ))}
-            {catalogs.accessories.length === 0 && currentAccessories.length === 0 ? (
-              <p className="text-navy-600">עדיין אין ציוד ברשימה. מנהל/ת פיזיותרפיה מוסיף/ה ציוד במסך "ציוד נלווה".</p>
-            ) : null}
-          </div>
-        </fieldset>
         <div className="sm:col-span-2">
           <Field label="הערות" hint="אין לרשום כאן מידע רפואי או פרטים מזהים של מטופלים." error={errors.notes?.message}>
             {(p) => <textarea {...p} {...register('notes')} rows={3} className={`${inputClass} py-2`} />}
@@ -332,7 +364,6 @@ export function WheelchairFormPage() {
         wheelchairId={w?.id}
         assetCode={w?.assetCode}
         assignment={existing.data?.currentAssignment ?? null}
-        currentAccessories={existing.data?.accessories}
       />
     );
   }

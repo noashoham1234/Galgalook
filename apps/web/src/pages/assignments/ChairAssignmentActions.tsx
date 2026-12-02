@@ -73,6 +73,9 @@ export function ChairAssignmentActions({ detail }: { detail: WheelchairDetail })
         onClick={() => setOpen(<AssignDialog chair={chair} onClose={close} />)}
       />
     );
+  } else if (w.lifecycle !== 'retired' && a && w.ownership === 'private') {
+    // A private chair stays with its owner (4R-e): nothing to return or replace.
+    buttons = null;
   } else if (w.lifecycle !== 'retired' && a) {
     const patient = { id: a.patientId, displayName: a.patientDisplayName, departmentName: a.patientDepartmentName };
     const chair = { id: w.id, assetCode: w.assetCode };
