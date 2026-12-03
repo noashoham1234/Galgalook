@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { noteField } from './assignments.ts';
 import type { ChairRequestStatus } from './chair-requests.ts';
+import type { OrderReceiptSummary } from './receipts.ts';
 
 /**
  * Suppliers and orders (Phase 5a, plan approved 2026-12-03). The screen "ספירת מלאי והזמנות"
@@ -166,7 +167,7 @@ export interface OrderLineView {
   /** "45X40" */
   seatSizeLabel: string;
   quantity: number;
-  /** Chairs received from this line (Phase 5b; 0 until then). */
+  /** Chairs received from this line (Phase 5b: the sum of its receipt lines). */
   received: number;
   manufacturer: string | null;
   /** Only for users with orders.prices (the key is missing for anyone else). */
@@ -203,6 +204,8 @@ export interface OrderView {
   cancelReason: string | null;
   /** Requests marked "הוזמן" with this order (still waiting first). */
   requests: OrderRequestSummary[];
+  /** Receivings from this order (Phase 5b), oldest first. */
+  receipts: OrderReceiptSummary[];
 }
 
 export interface OrderQuery {

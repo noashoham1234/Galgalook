@@ -1,5 +1,5 @@
 import { formatPrice, isActiveOrder } from '@galgalook/shared';
-import { ArrowRight, Ban, Pencil } from 'lucide-react';
+import { ArrowRight, Ban, PackagePlus, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/http.ts';
@@ -12,6 +12,7 @@ import { buttonClass, cardClass } from '../../components/ui.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { RequestStatusTag, UrgencyTag } from '../requests/RequestParts.tsx';
 import { CancelOrderDialog, OrderDialog, OrderStatusTag } from './OrderParts.tsx';
+import { ReceiveDialog } from './ReceiveDialog.tsx';
 
 const backLink = (
   <Link to="/orders" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
@@ -28,9 +29,15 @@ export function OrderDetailPage() {
   const { id } = useParams();
   const order = useOrder(id);
   const showPrices = useCan('orders.prices');
-  const [dialog, setDialog] = useState<'edit' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'cancel' | 'receive' | null>(null);
 
-  if (order.isPending) return <>{backLink}<LoadingState label="טוען הזמנה…" /></>;
+  if (order.isPending)
+    return (
+      <>
+        {backLink}
+        <LoadingState label="טוען הזמנה…" />
+      </>
+    );
   if (order.isError) {
     return (
       <>
@@ -60,16 +67,32 @@ export function OrderDetailPage() {
           </span>
         }
         actions={
-          active ? (
+          o.status !== 'cancelled' ? (
             <>
-              <button type="button" className={buttonClass('secondary')} onClick={() => setDialog('edit')}>
-                <Pencil aria-hidden="true" className="size-5" />
-                עריכה
+              {/* Also after everything arrived: more than ordered can still be received (with a confirmation). */}
+              <button type="button" className={buttonClass('primary')} onClick={() => setDialog('receive')}>
+                <PackagePlus aria-hidden="true" className="size-5" />
+                קליטת כיסאות
               </button>
-              <ActionMenu
-                label={`פעולות נוספות להזמנה ${o.orderNumber}`}
-                items={[{ label: 'ביטול הזמנה', icon: Ban, danger: true, onSelect: () => setDialog('cancel') }]}
-              />
+              {active ? (
+                <>
+                  <button type="button" className={buttonClass('secondary')} onClick={() => setDialog('edit')}>
+                    <Pencil aria-hidden="true" className="size-5" />
+                    עריכה
+                  </button>
+                  <ActionMenu
+                    label={`פעולות נוספות להזמנה ${o.orderNumber}`}
+                    items={[
+                      {
+                        label: 'ביטול הזמנה',
+                        icon: Ban,
+                        danger: true,
+                        onSelect: () => setDialog('cancel'),
+                      },
+                    ]}
+                  />
+                </>
+              ) : null}
             </>
           ) : null
         }
@@ -117,14 +140,26 @@ export function OrderDetailPage() {
           <table className="w-full text-navy-900" data-order-lines>
             <thead>
               <tr className="border-b border-navy-100 text-sm text-navy-600">
-                <th scope="col" className={cell}>דגם · מידה</th>
-                <th scope="col" className={cell}>יצרן</th>
-                <th scope="col" className={cell}>כמות</th>
-                <th scope="col" className={cell}>התקבלו</th>
+                <th scope="col" className={cell}>
+                  דגם · מידה
+                </th>
+                <th scope="col" className={cell}>
+                  יצרן
+                </th>
+                <th scope="col" className={cell}>
+                  כמות
+                </th>
+                <th scope="col" className={cell}>
+                  התקבלו
+                </th>
                 {priced ? (
                   <>
-                    <th scope="col" className={cell}>מחיר לכיסא</th>
-                    <th scope="col" className={cell}>סה״כ</th>
+                    <th scope="col" className={cell}>
+                      מחיר לכיסא
+                    </th>
+                    <th scope="col" className={cell}>
+                      סה״כ
+                    </th>
                   </>
                 ) : null}
               </tr>
@@ -141,7 +176,9 @@ export function OrderDetailPage() {
                   {priced ? (
                     <>
                       <td className={`${cell} ltr-nums whitespace-nowrap`}>{l.unitPrice != null ? formatPrice(l.unitPrice) : '—'}</td>
-                      <td className={`${cell} ltr-nums whitespace-nowrap`}>{l.unitPrice != null ? formatPrice(Math.round(l.unitPrice * l.quantity * 100) / 100) : '—'}</td>
+                      <td className={`${cell} ltr-nums whitespace-nowrap`}>
+                        {l.unitPrice != null ? formatPrice(Math.round(l.unitPrice * l.quantity * 100) / 100) : '—'}
+                      </td>
                     </>
                   ) : null}
                 </tr>
@@ -166,6 +203,36 @@ export function OrderDetailPage() {
             </tfoot>
           </table>
         </div>
+      </section>
+
+      <section className={`${cardClass} mb-6`} aria-labelledby="order-receipts">
+        <h2 id="order-receipts" className="border-b border-navy-100 px-4 py-3 text-lg font-bold text-navy-950">
+          קליטות
+        </h2>
+        {o.receipts.length === 0 ? (
+          <p className="px-4 py-3 text-navy-700">עדיין לא נקלטו כיסאות מההזמנה הזו.</p>
+        ) : (
+          <ul className="divide-y divide-navy-100" data-order-receipts>
+            {o.receipts.map((r) => (
+              <li key={r.id} className="flex flex-wrap gap-x-3 px-4 py-3 text-navy-800">
+                <span className="font-semibold text-navy-950">
+                  קליטה <span className="ltr-nums">{r.receiptNumber}</span>
+                </span>
+                <span className="ltr-nums">{formatDate(r.receivedOn)}</span>
+                <span>
+                  {r.totalChairs === 1 ? (
+                    'כיסא אחד'
+                  ) : (
+                    <>
+                      <span className="ltr-nums">{r.totalChairs}</span> כיסאות
+                    </>
+                  )}{' '}
+                  · {r.storageLocationName}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className={cardClass} aria-labelledby="order-requests">
@@ -195,6 +262,7 @@ export function OrderDetailPage() {
 
       {dialog === 'edit' ? <OrderDialog order={o} onClose={() => setDialog(null)} /> : null}
       {dialog === 'cancel' ? <CancelOrderDialog order={o} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'receive' ? <ReceiveDialog order={o} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

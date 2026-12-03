@@ -20,7 +20,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
-import { dateOnlyFromDb, dateOnlyToDb, isUuid, orderStatusOf, receivedByLine } from './order-records.ts';
+import { dateOnlyFromDb, dateOnlyToDb, isUuid, loadOrderStatus, orderStatusOf, receivedByLine } from './order-records.ts';
 
 type Tx = Prisma.TransactionClient;
 type SupplierInput = z.output<typeof supplierFormSchema>;
@@ -38,6 +38,7 @@ const orderInclude = {
   cancelledBy: { select: { fullName: true } },
   lines: { include: { model: { select: { name: true } }, seatSize: true }, orderBy: { sortOrder: 'asc' } },
   chairRequests: { include: { patient: { include: { department: true } }, model: { select: { name: true } }, seatSize: true } },
+  receipts: { include: { storageLocation: { select: { name: true } }, lines: { select: { quantity: true } } }, orderBy: { receiptNumber: 'asc' } },
 } satisfies Prisma.OrderInclude;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
@@ -67,6 +68,7 @@ export class OrdersService {
     const rows = await this.prisma.supplier.findMany({
       include: { orders: { select: { cancelledAt: true, lines: { select: { id: true, quantity: true } } } } },
     });
+    const received = await receivedByLine(this.prisma, rows.flatMap((s) => s.orders.flatMap((o) => o.lines.map((l) => l.id))));
     return rows
       .map((s) => ({
         id: s.id,
@@ -74,7 +76,7 @@ export class OrdersService {
         contactName: s.contactName,
         phone: s.phone,
         active: s.active,
-        openOrders: s.orders.filter((o) => isActiveOrder(orderStatusOf(o))).length,
+        openOrders: s.orders.filter((o) => isActiveOrder(orderStatusOf(o, received))).length,
         totalOrders: s.orders.length,
       }))
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'he'));
@@ -119,9 +121,8 @@ export class OrdersService {
 
   // ---------- Orders ----------
 
-  private view(row: OrderRow, role: UserRole): OrderView {
+  private view(row: OrderRow, role: UserRole, received: ReadonlyMap<string, number>): OrderView {
     const prices = can(role, 'orders.prices');
-    const received = receivedByLine(row.lines.map((l) => l.id));
     const lines = row.lines.map((l) => ({
       id: l.id,
       modelId: l.modelId,
@@ -139,7 +140,7 @@ export class OrdersService {
       supplier: row.supplier,
       orderedOn: dateOnlyFromDb(row.orderedOn),
       note: row.note,
-      status: orderStatusOf(row),
+      status: orderStatusOf(row, received),
       lines,
       totalQuantity: lines.reduce((s, l) => s + l.quantity, 0),
       totalReceived: lines.reduce((s, l) => s + l.received, 0),
@@ -159,6 +160,13 @@ export class OrdersService {
           status: r.status,
         }))
         .sort((a, b) => requestRank(a.status) - requestRank(b.status) || b.urgency - a.urgency),
+      receipts: row.receipts.map((r) => ({
+        id: r.id,
+        receiptNumber: r.receiptNumber,
+        receivedOn: dateOnlyFromDb(r.receivedOn),
+        totalChairs: r.lines.reduce((s, l) => s + l.quantity, 0),
+        storageLocationName: r.storageLocation.name,
+      })),
     };
   }
 
@@ -169,14 +177,15 @@ export class OrdersService {
       include: orderInclude,
       orderBy: [{ orderedOn: 'desc' }, { orderNumber: 'desc' }],
     });
-    const views = rows.map((r) => this.view(r, auth.role));
+    const received = await receivedByLine(this.prisma, rows.flatMap((r) => r.lines.map((l) => l.id)));
+    const views = rows.map((r) => this.view(r, auth.role, received));
     return query.status === 'active' ? views.filter((v) => isActiveOrder(v.status)) : views;
   }
 
   async get(auth: AuthContext, id: string): Promise<OrderView> {
     const row = isUuid(id) ? await this.prisma.order.findUnique({ where: { id }, include: orderInclude }) : null;
     if (!row) throw new NotFoundException(ORDER_MESSAGES.notFound);
-    return this.view(row, auth.role);
+    return this.view(row, auth.role, await receivedByLine(this.prisma, row.lines.map((l) => l.id)));
   }
 
   /** Model + size of every line must exist; a NEW choice must also be active (an existing line may keep an old one). */
@@ -251,13 +260,13 @@ export class OrdersService {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
       const current = await tx.order.findUnique({ where: { id }, include: { supplier: true, lines: { orderBy: { sortOrder: 'asc' } } } });
       if (!current) throw new NotFoundException(ORDER_MESSAGES.notFound);
-      if (!isActiveOrder(orderStatusOf(current))) throw new ConflictException(ORDER_MESSAGES.notEditable);
+      const received = await receivedByLine(tx, current.lines.map((l) => l.id));
+      if (!isActiveOrder(orderStatusOf(current, received))) throw new ConflictException(ORDER_MESSAGES.notEditable);
       const supplier = await this.supplierFor(tx, input.supplierId, current.supplierId);
 
       const existing = new Map(current.lines.map((l) => [l.id, l]));
       // An unknown line id (another order's, or made up) is treated as a new line.
       const lines = input.lines.map((l) => (l.id && existing.has(l.id) ? l : { ...l, id: undefined }));
-      const received = receivedByLine(current.lines.map((l) => l.id));
       lines.forEach((l, i) => {
         if (l.id && l.quantity < (received.get(l.id) ?? 0)) throw fieldError(`lines.${i}.quantity`, ORDER_MESSAGES.belowReceived);
       });
@@ -303,7 +312,7 @@ export class OrdersService {
       const current = await tx.order.findUnique({ where: { id }, include: { lines: { select: { id: true, quantity: true } } } });
       if (!current) throw new NotFoundException(ORDER_MESSAGES.notFound);
       if (current.cancelledAt) throw new ConflictException(ORDER_MESSAGES.alreadyCancelled);
-      if (!isActiveOrder(orderStatusOf(current))) throw new ConflictException(ORDER_MESSAGES.cannotCancel);
+      if (!isActiveOrder(await loadOrderStatus(tx, current))) throw new ConflictException(ORDER_MESSAGES.cannotCancel);
       await tx.order.update({ where: { id }, data: { cancelledAt: new Date(), cancelledById: auth.userId, cancelReason: input.reason } });
       await writeAudit(tx, {
         actorId: auth.userId,

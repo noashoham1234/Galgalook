@@ -91,6 +91,7 @@ model Location {
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   storedChairs Wheelchair[]
+  receipts     Receipt[]
   eventsFrom   LocationEvent[] @relation("EventFrom")
   eventsTo     LocationEvent[] @relation("EventTo")
 
@@ -110,6 +111,7 @@ model WheelchairModel {
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
   orderLines    OrderLine[]
+  receiptLines  ReceiptLine[]
 
   @@map("wheelchair_models")
 }
@@ -125,6 +127,7 @@ model SeatSize {
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
   orderLines    OrderLine[]
+  receiptLines  ReceiptLine[]
 
   @@unique([widthCm, depthCm])
   @@map("seat_sizes")
@@ -229,12 +232,16 @@ model Wheelchair {
   locationEvents    LocationEvent[]
   repairs           Repair[]
   notifications     Notification[]
+  /// The receiving it came in with (Phase 5b); null for chairs added by hand or before 5b.
+  receiptLineId     String?               @map("receipt_line_id") @db.Uuid
+  receiptLine       ReceiptLine?          @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
 
   @@index([modelId])
   @@index([seatSizeId])
   @@index([storageLocationId])
   @@index([lifecycle, condition])
   @@index([ownerPatientId])
+  @@index([receiptLineId])
   @@map("wheelchairs")
 }
 
@@ -371,6 +378,7 @@ model User {
   usersDeleted          User[]                @relation("UserDeletedBy")
   ordersCreated         Order[]               @relation("OrderCreatedBy")
   ordersCancelled       Order[]               @relation("OrderCancelledBy")
+  receipts              Receipt[]             @relation("ReceiptCreatedBy")
 
   @@map("users")
 }
@@ -633,6 +641,7 @@ model Order {
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   lines         OrderLine[]
   chairRequests ChairRequest[]
+  receipts      Receipt[]
 
   @@index([supplierId])
   @@map("orders")
@@ -655,7 +664,61 @@ model OrderLine {
   sortOrder    Int             @map("sort_order")
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  receiptLines ReceiptLine[]
 
   @@index([orderId])
   @@map("order_lines")
+}
+
+/// Where received chairs came from (Phase 5b): an order, a donation ("תרומה") or other ("אחר").
+enum ReceiptSource {
+  order
+  donation
+  other
+}
+
+/// One receiving ("קליטה", Phase 5b): chairs that arrived on one day into one storage room.
+/// `idempotency_key` (unique) makes a double click / resent request return the same receiving
+/// instead of creating chairs twice. CHECK (SQL): source order ⇔ order_id. Never deleted.
+model Receipt {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  /// "קליטה 7" – shown to people.
+  receiptNumber     Int           @unique @default(autoincrement()) @map("receipt_number")
+  source            ReceiptSource
+  orderId           String?       @map("order_id") @db.Uuid
+  order             Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  storageLocationId String        @map("storage_location_id") @db.Uuid
+  storageLocation   Location      @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+  receivedOn        DateTime      @map("received_on") @db.Date
+  note              String?
+  idempotencyKey    String        @unique @map("idempotency_key")
+  createdById       String        @map("created_by_id") @db.Uuid
+  createdBy         User          @relation("ReceiptCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  lines             ReceiptLine[]
+
+  @@index([orderId])
+  @@map("receipts")
+}
+
+/// One model + size of a receiving: how many chairs, from which order line (or none).
+/// CHECK (SQL): quantity 1..200.
+model ReceiptLine {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  receiptId    String          @map("receipt_id") @db.Uuid
+  receipt      Receipt         @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  orderLineId  String?         @map("order_line_id") @db.Uuid
+  orderLine    OrderLine?      @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  modelId      String          @map("model_id") @db.Uuid
+  model        WheelchairModel @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  seatSizeId   String          @map("seat_size_id") @db.Uuid
+  seatSize     SeatSize        @relation(fields: [seatSizeId], references: [id], onDelete: Restrict)
+  manufacturer String?
+  quantity     Int
+  sortOrder    Int             @map("sort_order")
+  wheelchairs  Wheelchair[]
+
+  @@index([receiptId])
+  @@index([orderLineId])
+  @@map("receipt_lines")
 }

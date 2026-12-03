@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OrderFormInput, OrderQuery, OrderView, SupplierFormInput, SupplierView, UpdateSupplierInput } from '@galgalook/shared';
+import type { OrderFormInput, OrderQuery, OrderView, ReceiptView, ReceiveInput, SupplierFormInput, SupplierView, UpdateSupplierInput } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Suppliers and orders (Phase 5a) – always the real API; physio manager and management only. */
@@ -60,3 +60,28 @@ export const useCancelOrder = () =>
   useOrderMutation(({ id, reason }: { id: string; reason: string }) =>
     authedRequest<OrderView>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }),
   );
+
+// ---------- Receiving chairs (Phase 5b) ----------
+
+export function useReceipts(enabled = true) {
+  return useQuery({ queryKey: ['receipts'] as const, queryFn: () => authedRequest<ReceiptView[]>('/receipts'), enabled });
+}
+
+/** One receiving; the same idempotency key never creates chairs twice. */
+export function useReceive() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ReceiveInput) => authedRequest<ReceiptView>('/receipts', { method: 'POST', body: input }),
+    onSettled: () =>
+      Promise.all(
+        ['receipts', 'orders', 'suppliers', 'wheelchairs', 'dashboard', 'places', 'notifications', 'chair-requests'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
+  });
+}
+
+/** A random key per receiving dialog (crypto.randomUUID needs a secure page – fall back elsewhere). */
+export function newIdempotencyKey(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}

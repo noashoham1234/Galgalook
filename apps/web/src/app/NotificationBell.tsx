@@ -1,4 +1,4 @@
-import { notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
+import { CHAIR_OFFER_KINDS, notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
 import { Accessibility, Bell, ClipboardList, KeyRound, PackageOpen } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -167,7 +167,7 @@ export function NotificationBell() {
                   <p className="text-sm text-navy-600">
                     <span className="ltr-nums">{formatDateTime(n.createdAt)}</span>
                   </p>
-                  {n.kind === 'matching_chair' && n.chair ? (
+                  {CHAIR_OFFER_KINDS.includes(n.kind) && n.chair ? (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       {n.chair.stillAvailable && n.request?.active && n.request.patientActive && canAssign ? (
                         <button type="button" className={buttonClass('primary', 'w-full sm:w-auto')} onClick={() => openAssign(n)}>

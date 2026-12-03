@@ -223,6 +223,21 @@ const cases: Case[] = [
       return a.get(`/orders/${order.id}`);
     },
   },
+  { name: 'view receivings', allowed: ADMINS, run: (a) => a.get('/receipts') },
+  {
+    name: 'receive chairs (without an order)',
+    allowed: ADMINS,
+    run: (a) =>
+      a.post('/receipts', {
+        source: 'donation',
+        idempotencyKey: `permissions-${unique()}-${Date.now()}`,
+        modelId: ids.model,
+        seatSizeId: ids.size,
+        quantity: 1,
+        storageLocationId: ids.storage,
+        receivedOn: '2026-12-03',
+      }),
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -253,7 +268,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/chair-requests', '/orders', '/suppliers', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -261,7 +276,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

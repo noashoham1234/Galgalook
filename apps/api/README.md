@@ -56,6 +56,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | GET · POST | `/orders` (`?status=active`) | orders.manage | orders newest first (status derived) · new order `{supplierId, orderedOn, note, lines[]}` |
 | GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received) |
 | POST | `/orders/:id/cancel` | orders.manage | `{reason?}` – only while open / partly received |
+| GET | `/receipts`, `/receipts/:id` | orders.manage | receivings (newest 100) with their chairs |
+| POST | `/receipts` | orders.manage | receive chairs: `{source: 'order', orderId, lines[{orderLineId, quantity, serialNumbers?}]}` or `{source: 'donation' / 'other', modelId, seatSizeId, quantity, manufacturer?, serialNumbers?}` + `idempotencyKey, storageLocationId, receivedOn, note`; 409 `over_received` / `duplicate_serial` unless `allowOverReceive` / `allowDuplicateSerials`; the same key returns the first receiving |
 | GET | `/patients/:id/active-request` | assignments.manage | the patient's active request (model + size) for the chair picker |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |

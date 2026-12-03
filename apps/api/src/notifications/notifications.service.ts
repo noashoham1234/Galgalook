@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  CHAIR_OFFER_KINDS,
   formatAssetCode,
   formatPatientName,
   formatSeatSize,
@@ -90,7 +91,7 @@ export class NotificationsService {
           : null,
       };
     });
-    const relevant = all.filter((n) => n.kind !== 'matching_chair' || (n.chair?.stillAvailable && n.request?.active));
+    const relevant = all.filter((n) => !CHAIR_OFFER_KINDS.includes(n.kind) || (n.chair?.stillAvailable && n.request?.active));
     return { items: relevant.slice(0, 30), unread: relevant.filter((n) => !n.readAt).length };
   }
 

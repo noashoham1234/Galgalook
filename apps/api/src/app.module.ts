@@ -10,6 +10,7 @@ import { PrismaModule } from './prisma/prisma.module.ts';
 import { SettingsModule } from './settings/settings.module.ts';
 import { NotificationsModule } from './notifications/notifications.module.ts';
 import { OrdersModule } from './orders/orders.module.ts';
+import { ReceiptsModule } from './receipts/receipts.module.ts';
 import { UsersModule } from './users/users.module.ts';
 import { WheelchairsModule } from './wheelchairs/wheelchairs.module.ts';
 
@@ -31,7 +32,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, OrdersModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, OrdersModule, ReceiptsModule],
       controllers: [HealthController],
     };
   }
