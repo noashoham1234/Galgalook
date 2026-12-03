@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_DEPARTMENTS, INITIAL_STORAGE_ROOMS } from './catalogs.ts';
-import { contrastRatio, defaultPlaceColor, INITIAL_PLACE_COLORS, PLACE_COLOR_PALETTE, placeColorSchema, placeTextColor } from './place-colors.ts';
+import { contrastRatio, defaultPlaceColor, INITIAL_PLACE_COLORS, PLACE_COLOR_PALETTE, placeColorSchema, placeInkOnWhite, placeTextColor } from './place-colors.ts';
 
 describe('place colors', () => {
   it('every real department and storage room has its own color from the palette', () => {
@@ -30,5 +30,11 @@ describe('place colors', () => {
   it('accepts only palette colors', () => {
     expect(placeColorSchema.parse('#C62828')).toBe('#c62828');
     expect(placeColorSchema.safeParse('#123456').success).toBe(false);
+  });
+
+  it('placeInkOnWhite: every palette color as text on white reads (≥ 4.5:1); a dark color stays itself', () => {
+    for (const { hex } of PLACE_COLOR_PALETTE) expect(contrastRatio(placeInkOnWhite(hex), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(placeInkOnWhite('#c62828')).toBe('#c62828');
+    expect(placeInkOnWhite('#cfd8dc')).not.toBe('#cfd8dc');
   });
 });

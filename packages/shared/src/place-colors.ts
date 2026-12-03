@@ -83,6 +83,20 @@ export function contrastRatio(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/**
+ * The place color as text on WHITE (the white "הוספת מטופל/ת" button inside the banner, after the
+ * 4R review): the color itself when it reads (≥ 4.5:1), otherwise the same hue darkened step by
+ * step until it does (a light color such as תרשיש or יהלום).
+ */
+export function placeInkOnWhite(color: string): string {
+  const channels = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let keep = 1; keep > 0; keep -= 0.05) {
+    const hex = `#${channels.map((c) => Math.round(c * keep).toString(16).padStart(2, '0')).join('')}`;
+    if (contrastRatio(hex, '#ffffff') >= 4.5) return hex;
+  }
+  return DARK_TEXT;
+}
+
 /** White or dark text on a place color – whichever reads better. */
 export function placeTextColor(background: string): string {
   return contrastRatio(background, '#ffffff') >= contrastRatio(background, DARK_TEXT) ? '#ffffff' : DARK_TEXT;

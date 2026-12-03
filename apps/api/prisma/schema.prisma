@@ -573,6 +573,8 @@ model ChairRequest {
   requestedBy       User               @relation("ChairRequestRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
   statusChangedAt   DateTime?          @map("status_changed_at") @db.Timestamptz(3)
   statusChangedById String?            @map("status_changed_by_id") @db.Uuid
+  /// When it was marked "הוזמן" (kept after "התקבל"; the history counts every ordered request).
+  orderedAt         DateTime?          @map("ordered_at") @db.Timestamptz(3)
   statusChangedBy   User?              @relation("ChairRequestStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: Restrict)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)

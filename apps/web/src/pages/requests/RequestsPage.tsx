@@ -15,7 +15,7 @@ type Tab = 'active' | 'history';
 /**
  * "היסטוריה" (after the 4R review, 2026-12-03): every handled request ("הוזמן" / "התקבל" /
  * "בוטלה") with model, size, status and date, newest first; above it a summary per model and
- * size – how many are ordered, received, cancelled. The bell no longer keeps old notices.
+ * size – how many were ordered (also those received later), how many of them arrived, cancelled. The bell no longer keeps old notices.
  */
 function HistoryTab({ items }: { items: ChairRequestView[] }) {
   const { rows, summary } = requestHistory(items);
@@ -39,7 +39,7 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
               <tr className="border-b border-navy-100 text-sm text-navy-600">
                 <th scope="col" className={cell}>דגם · מידה</th>
                 <th scope="col" className={cell}>הוזמנו</th>
-                <th scope="col" className={cell}>התקבלו</th>
+                <th scope="col" className={cell}>מתוכן התקבלו</th>
                 <th scope="col" className={cell}>בוטלו</th>
               </tr>
             </thead>

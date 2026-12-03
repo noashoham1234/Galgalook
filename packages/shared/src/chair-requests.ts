@@ -97,6 +97,8 @@ export interface ChairRequestView {
   createdAt: string;
   statusChangedAt: string | null;
   statusChangedBy: string | null;
+  /** When it was marked "הוזמן" (kept after "התקבל"). */
+  orderedAt: string | null;
   /** Available chairs of exactly this model and size right now (for active requests; 0 otherwise). */
   matchingAvailable: number;
 }
@@ -143,7 +145,10 @@ export function groupRequestsByModelAndSize<T extends { modelId: string; seatSiz
   return [...groups.values()];
 }
 
-/** One row of the "היסטוריה" summary: per model + size, how many are ordered (waiting), received, cancelled. */
+/**
+ * One row of the "היסטוריה" summary, per model + size: every request ever marked "הוזמן"
+ * (also when it was received later), how many of THOSE were received, and how many were cancelled.
+ */
 export interface RequestHistorySummaryRow {
   modelId: string;
   modelName: string;
@@ -157,9 +162,12 @@ export interface RequestHistorySummaryRow {
 /**
  * "בקשות לכיסאות" → "היסטוריה" (after the 4R review, 2026-12-03): the requests that were handled
  * ("הוזמן", "התקבל", "בוטלה"), newest change first, and a summary per model + size. "הוזמנו" counts
- * the requests that are ordered and not received yet; a received one counts under "התקבלו".
+ * every request that was ever ordered (`orderedAt`), also when it was received later; "התקבלו" =
+ * how many of those already arrived (user decision 2026-12-03).
  */
-export function requestHistory<T extends Pick<ChairRequestView, 'modelId' | 'modelName' | 'seatSizeId' | 'seatSizeLabel' | 'status' | 'statusChangedAt' | 'createdAt'>>(
+export function requestHistory<
+  T extends Pick<ChairRequestView, 'modelId' | 'modelName' | 'seatSizeId' | 'seatSizeLabel' | 'status' | 'statusChangedAt' | 'createdAt' | 'orderedAt'>,
+>(
   items: T[],
 ): { rows: T[]; summary: RequestHistorySummaryRow[] } {
   const rows = items
@@ -167,15 +175,15 @@ export function requestHistory<T extends Pick<ChairRequestView, 'modelId' | 'mod
     .sort((a, b) => (b.statusChangedAt ?? b.createdAt).localeCompare(a.statusChangedAt ?? a.createdAt));
   const summary = groupRequestsByModelAndSize(rows).map((group) => {
     const first = group[0]!;
-    const count = (status: ChairRequestStatus) => group.filter((r) => r.status === status).length;
+    const ordered = group.filter((r) => r.orderedAt !== null);
     return {
       modelId: first.modelId,
       modelName: first.modelName,
       seatSizeId: first.seatSizeId,
       seatSizeLabel: first.seatSizeLabel,
-      ordered: count('ordered'),
-      received: count('received'),
-      cancelled: count('cancelled'),
+      ordered: ordered.length,
+      received: ordered.filter((r) => r.status === 'received').length,
+      cancelled: group.filter((r) => r.status === 'cancelled').length,
     };
   });
   summary.sort((a, b) => a.modelName.localeCompare(b.modelName, 'he') || a.seatSizeLabel.localeCompare(b.seatSizeLabel));

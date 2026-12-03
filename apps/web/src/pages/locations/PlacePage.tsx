@@ -1,4 +1,4 @@
-import { placeTextColor } from '@galgalook/shared';
+import { placeInkOnWhite, placeTextColor } from '@galgalook/shared';
 import { ArrowRight, ChevronLeft, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -8,7 +8,7 @@ import { useCan } from '../../auth/useCan.ts';
 import { ChairTitle } from '../../components/ChairTitle.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
-import { buttonClass, cardClass } from '../../components/ui.ts';
+import { cardClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { DepartmentBoard } from '../assignments/DepartmentBoard.tsx';
 import { PatientDialog } from '../patients/PatientDialog.tsx';
@@ -27,72 +27,49 @@ interface BannerAction {
   onClick: () => void;
 }
 
-/** The counts on one line each part, never broken in the middle. */
-function Facts({ facts, active }: { facts: string[]; active: boolean }) {
-  return (
-    <p data-place-facts>
-      {facts.map((f, i) => (
-        <span key={f} className="whitespace-nowrap">
-          {i > 0 ? ' · ' : null}
-          {f}
-        </span>
-      ))}
-      {active ? null : <span className="whitespace-nowrap"> · מושבת/ת</span>}
-    </p>
-  );
-}
-
 /**
- * The banner in the place color (text white or dark, whichever reads better).
- * Computer: only the name and the floor in the banner; under it the counts and, on the left,
- * the page's main button. Phone (after the 4R review): the counts and the main button – an icon
- * only – inside the banner, to save room.
+ * The banner in the place color (after the 4R review, computer and phone alike): on the right the
+ * name and under it "קומה 1 · 4 מטופלים · 4 כיסאות" (each part never broken); on the left, at the
+ * same height, the main button – white, its text and icon in the place color (darkened when the
+ * color is too light to read on white). Text on the banner is white on a dark color and dark on a
+ * light one (`placeTextColor`). Phones show the button as an icon only.
  */
 function PlaceBanner({ place, facts, action }: { place: PlaceHeader; facts: string[]; action?: BannerAction | null }) {
   const phone = useIsPhone();
-  const textColor = placeTextColor(place.color);
-  if (phone) {
-    const Icon = action?.icon;
-    return (
-      <div className="mb-4 flex items-center gap-3 rounded-xl px-4 py-3 shadow-sm" style={{ backgroundColor: place.color, color: textColor }} data-place-color={place.color}>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">{place.name}</h1>
-          {place.floor ? <p>קומה {place.floor}</p> : null}
-          <Facts facts={facts} active={place.active} />
-        </div>
-        {action && Icon ? (
-          <button
-            type="button"
-            aria-label={action.label}
-            title={action.label}
-            onClick={action.onClick}
-            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white text-teal-800 shadow hover:bg-teal-50"
-          >
-            <Icon aria-hidden="true" className="size-6" />
-          </button>
-        ) : null}
-      </div>
-    );
-  }
+  const parts = [...(place.floor ? [`קומה ${place.floor}`] : []), ...facts, ...(place.active ? [] : ['מושבת/ת'])];
   const Icon = action?.icon;
   return (
-    <>
-      <div className="rounded-xl px-5 py-4 shadow-sm" style={{ backgroundColor: place.color, color: textColor }} data-place-color={place.color}>
+    <div
+      className="mb-4 flex items-center gap-3 rounded-xl px-4 py-3 shadow-sm sm:mb-6 sm:px-5 sm:py-4"
+      style={{ backgroundColor: place.color, color: placeTextColor(place.color) }}
+      data-place-color={place.color}
+    >
+      <div className="min-w-0 flex-1">
         <h1 className="text-2xl font-bold sm:text-3xl">{place.name}</h1>
-        {place.floor ? <p className="mt-1">קומה {place.floor}</p> : null}
+        <p data-place-facts className="mt-0.5">
+          {parts.map((part, i) => (
+            <span key={part} className="whitespace-nowrap">
+              {i > 0 ? ' · ' : null}
+              {part}
+            </span>
+          ))}
+        </p>
       </div>
-      <div className="mt-3 mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="text-navy-800">
-          <Facts facts={facts} active={place.active} />
-        </div>
-        {action && Icon ? (
-          <button type="button" className={buttonClass('primary', 'ms-auto')} onClick={action.onClick}>
-            <Icon aria-hidden="true" className="size-5" />
-            {action.label}
-          </button>
-        ) : null}
-      </div>
-    </>
+      {action && Icon ? (
+        <button
+          type="button"
+          aria-label={phone ? action.label : undefined}
+          title={phone ? action.label : undefined}
+          onClick={action.onClick}
+          data-banner-action
+          className={`flex shrink-0 items-center justify-center gap-2 bg-white font-semibold shadow hover:bg-white/90 ${phone ? 'size-12 rounded-full' : 'min-h-11 rounded-lg px-4'}`}
+          style={{ color: placeInkOnWhite(place.color) }}
+        >
+          <Icon aria-hidden="true" className={phone ? 'size-6' : 'size-5'} />
+          {phone ? null : action.label}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

@@ -246,6 +246,15 @@ describe('chair requests (waiting list)', () => {
     expect(await prisma.notification.count({ where: { kind: 'matching_chair' } })).toBeGreaterThan(0);
   });
 
+  it('"הוזמן" keeps its date after "התקבל" (the history counts every ordered request)', async () => {
+    const r = await request(physio, (await newPatient()).id);
+    expect(r.orderedAt).toBeNull();
+    const ordered = (await manager.post(`/chair-requests/${r.id}/status`, { status: 'ordered' })).body as ChairRequestView;
+    expect(ordered.orderedAt).not.toBeNull();
+    const received = (await manager.post(`/chair-requests/${r.id}/status`, { status: 'received' })).body as ChairRequestView;
+    expect(received).toMatchObject({ status: 'received', orderedAt: ordered.orderedAt });
+  });
+
   it('the active request of a patient for the chair picker (model + size only)', async () => {
     const p = await newPatient();
     expect((await physio.get(`/patients/${p.id}/active-request`)).body).toEqual({});

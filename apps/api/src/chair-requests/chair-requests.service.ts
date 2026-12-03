@@ -113,6 +113,7 @@ export class ChairRequestsService {
       requestedBy: r.requestedBy,
       createdAt: r.createdAt.toISOString(),
       statusChangedAt: r.statusChangedAt?.toISOString() ?? null,
+      orderedAt: r.orderedAt?.toISOString() ?? null,
       statusChangedBy: r.statusChangedBy?.fullName ?? null,
       matchingAvailable: (ACTIVE_REQUEST_STATUSES as readonly string[]).includes(r.status) ? (available.get(`${r.modelId}|${r.seatSizeId}`) ?? 0) : 0,
     }));
@@ -189,7 +190,11 @@ export class ChairRequestsService {
       await tx.$queryRaw`SELECT id FROM chair_requests WHERE id = ${request.id}::uuid FOR UPDATE`;
       const current = await tx.chairRequest.findUniqueOrThrow({ where: { id: request.id } });
       if (!canChangeRequestStatus(current.status, status)) throw new ConflictException(REQUEST_MESSAGES.badTransition);
-      await tx.chairRequest.update({ where: { id: current.id }, data: { status, statusChangedAt: new Date(), statusChangedById: auth.userId } });
+      const at = new Date();
+      await tx.chairRequest.update({
+        where: { id: current.id },
+        data: { status, statusChangedAt: at, statusChangedById: auth.userId, ...(status === 'ordered' ? { orderedAt: at } : {}) },
+      });
       await notifyRequestStatus(tx, current, status, auth.userId);
       await writeAudit(tx, {
         actorId: auth.userId,
