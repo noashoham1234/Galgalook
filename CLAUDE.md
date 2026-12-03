@@ -17,11 +17,12 @@ Guidance for Claude Code sessions in this repository. Full product spec: [WheelC
 7. All end-user text: natural Hebrew, RTL. Code and technical docs: English.
 8. Keep this file updated (architecture, conventions, phase status).
 
-### Phase 2 + 3 + 4 + 4R delivery rules (user, 2026-11-24, extended to Phase 3 on 2026-11-25 and to Phase 4 on 2026-11-26 – override rules 1 and 6 for these sub-phases)
+### Phase 2 + 3 + 4 + 4R + 5 delivery rules (user, 2026-11-24, extended to Phase 3 on 2026-11-25, to Phase 4 on 2026-11-26 and to Phase 5 on 2026-12-03 – override rules 1 and 6 for these sub-phases)
 - Phase 2 ran **2b → 2c** (stop), **2d** (stop), **2e → 2f → 2g** (stop).
 - Phase 3 ran **3a → 3b** (stop), **3c** (stop), **3d** (stop, end of phase).
 - Phase 4 (plan approved 2026-11-26, order revised 2026-11-29 and 2026-11-30): 4a → review fixes → 4c → 4b → **4d → 4e without a stop between them** → stop at the end of 4e with ONE ordered test checklist for all of Phase 4 (computer, phone, each of the 3 roles; up to 25 steps in the order of real work). The user reviews all of Phase 4 together at that point.
 - Phase 4R (plan + all proposals approved 2026-12-02): 4R-a → 4R-b → 4R-c (**stop**, reviewed 2026-12-02) → fixes after the 4R-c review → 4R-d → 4R-e → 4R-f **without stops** → **stop** at the end of 4R-f with one test checklist. Same rules as below.
+- Phase 5 (plan approved 2026-12-03, see "Phase 5 plan"): 5a → 5b (**stop**) → 5c → 5d → 5e (**stop**, one test checklist). Same rules as below.
 - End of every sub-phase: `npm run check` and `npm run test:e2e`. If all pass → commit on `main` and push to GitHub **without asking**. If a failure cannot be fixed → stop and tell the user.
 - A decision that changes what users see or the data structure and is **not defined in the spec** → stop and ask. Technical decisions → decide and record here (see "Technical decisions").
 - Never delete data, never overwrite `.env` (only append missing keys via `setup:env`), never rewrite Git history (no force push).
@@ -431,10 +432,41 @@ Full text: spec → "Direction change after the physiotherapist review" (items 1
   - [x] **Review of all of Phase 4** (2026-12-01): items 1–15 done (see "Changes after the Phase 4 review"); item 16 = a written simplification proposal, waiting for the user's approval before anything is built.
   - Bell notifications are kept 30 days in the list (then hidden, never deleted).
   After assign / replace chair / patient department move: offer "הדפסת מדבקת שם חדשה"; on return to storage: remind to remove the old name label. **Chair requests (waiting list)** – decided 2026-11-25: physiotherapist creates "בקשה לכיסא" (patient, model, size, **"דחוף" checkbox** = the only two urgency levels, note); a physiotherapist sees **only their own** requests; the physio manager sees **all**, urgent first, then oldest first; management sees all, view-only. States **פתוחה → הוזמן → התקבל**, or **בוטלה** (by the requester or the physio manager, while not התקבל). **Bell notifications** to the requester on every state change (especially התקבל); when a matching chair becomes available, notify the requester and the physio manager(s); never auto-assign. Replaces `wheelchair_requests`.
-- [ ] **Phase 4R – Direction change** (2026-12-02). Plan and all proposals **approved 2026-12-02** (one change: the top-bar user button stays on computers). Sub-phases: [x] 4R-a (done 2026-12-02) permissions + menu + navigation + "WC-1" + "ברקוד" wording → [x] 4R-b (done 2026-12-02) departments as the centre (patients screen removed, presence states, stars, swipe, no charts) → [x] 4R-c (done 2026-12-02) transfer chain + "ממתין/ה לכיסא" (**stop**) → [x] 4R-d (done 2026-12-02) simple maintenance + form link → [x] 4R-e (done 2026-12-02) accessories on the patient + private chairs → [x] 4R-f (done 2026-12-02) chair list, chair page, dashboard, labels on phones, fewer texts (**stop**, one test checklist). [x] Review of 4R (2026-12-02): fixes 1–19 done 2026-12-03 (see "Changes after the 4R review") – waiting for the user's check.
-- [ ] Phase 5 – Orders, receiving. Chair requests continue: "הוזמן" links to an order; receiving the chair into storage → request "התקבל" + bell notification to the requester.
-- [ ] Phase 6 – Analytics, stocktake, exports, hardening. Reports include open chair requests per model and size. Later (after HTTPS deployment): push notifications to phones.
+- [x] **Phase 4R – Direction change** (2026-12-02). Plan and all proposals **approved 2026-12-02** (one change: the top-bar user button stays on computers). Sub-phases: [x] 4R-a (done 2026-12-02) permissions + menu + navigation + "WC-1" + "ברקוד" wording → [x] 4R-b (done 2026-12-02) departments as the centre (patients screen removed, presence states, stars, swipe, no charts) → [x] 4R-c (done 2026-12-02) transfer chain + "ממתין/ה לכיסא" (**stop**) → [x] 4R-d (done 2026-12-02) simple maintenance + form link → [x] 4R-e (done 2026-12-02) accessories on the patient + private chairs → [x] 4R-f (done 2026-12-02) chair list, chair page, dashboard, labels on phones, fewer texts (**stop**, one test checklist). [x] Review of 4R (2026-12-02): fixes 1–19 done 2026-12-03 (see "Changes after the 4R review"), second and third rounds done 2026-12-03. **Phase 4R is complete – checked and approved by the user 2026-12-03.**
+- [ ] **Phase 5 – Orders, receiving and stocktake. NEXT: 5a** (to be started in a new conversation). Plan written 2026-12-03 and approved by the user with the decisions below (2026-12-03). Full plan: see "Phase 5 plan (approved 2026-12-03)" below. Nothing of Phase 5 is built yet.
+- [ ] Phase 6 – Analytics, exports, hardening (stocktake moved to Phase 5d). Reports include open chair requests per model and size. Later (after HTTPS deployment): push notifications to phones.
 - [ ] Phase 7 – Store apps via Capacitor (only on explicit request)
+
+### Phase 5 plan (approved 2026-12-03 – not built yet; start with 5a in a new conversation)
+Mirrored in the spec ("Phase 5 — Orders, receiving and stocktake"). Where it contradicts older text (spec module 6 / 6a, "Phase 5" above), this plan wins.
+- **One screen "ספירת מלאי והזמנות"**: menu group "ניהול"; three tabs **הזמנות · קליטה · ספירות מלאי**. Orders and receiving: physio manager + management only. The stocktake tab also works on phones and physiotherapists reach it only to scan in an open stocktake (decision 4).
+- **5a – suppliers and orders**
+  - **Suppliers**: a simple list (name, contact person, phone). Never deleted, only deactivated.
+  - **Order**: supplier, date, note and lines. A line = model, seat size, quantity, optional **"יצרן"** (manufacturer, decision 6) and optional **price** (decision 3).
+  - **Price** is shown only to the physio manager and management (new permission; the API never returns it to others).
+  - **Order status is derived**: פתוחה / התקבלה חלקית / התקבלה / בוטלה.
+  - **Link to requests**: marking a request "הוזמן" picks the order it belongs to; the order shows the requests waiting for it.
+  - Every change is audited.
+- **5b – receiving chairs** (**stop** after 5b – a full flow from order to chair in storage)
+  - **From an order line**: how many chairs arrived and into which storage room; partial receiving allowed.
+  - **Receiving more than ordered** (decision 5): allowed, with a warning and a confirmation.
+  - **Receiving without an order** (decision 7): source "תרומה" / "אחר" (with a note), model, size, quantity and storage room – the same rules as receiving from an order (codes, barcodes, duplicate protection, bell, printing).
+  - **What is created**: each chair gets its own chair code and barcode token; optional serial number; acquisition date = the receiving date; **manufacturer filled automatically from the order line's "יצרן"** (supplier and manufacturer stay separate fields – decision 6).
+  - **At the end**: "הדפסת ברקודים" for all the chairs received.
+  - **Duplicate protection**: a double click or a resent request never creates duplicate chairs (idempotency key per receiving); a serial number that already exists gets a warning.
+  - **Requests** (decision 1): receiving does **not** mark a request "התקבל" – the request stays "הוזמן" and its requester gets a bell notice **"הכיסא שהוזמן הגיע"**; patients waiting for that model + size get the matching-chair notice as today. "התקבל" is set only when a chair is assigned to the patient (as today).
+- **5c – receipt photo → suggested lines**
+  - In an order or in receiving: photograph or upload a receipt; the system reads it and suggests lines (model, size, quantity, supplier). The suggestion is always shown for checking and correcting; nothing is saved without approval. The receipt image is stored with the order (no patient data).
+  - **Reading service** (decision 2): an external AI document-reading service (e.g. Claude by Anthropic), enabled **only when an API key is set in the root `.env`** (never in Git; `setup:env` only adds the empty key). Without a key the "צילום קבלה" button is not shown and the order is filled manually. There is no key yet: build behind an adapter and test with **mocked answers**; at the end of 5c tell the user exactly what is needed to turn it on (account, key, where to put it, cost per receipt, what is sent).
+- **5d – stocktake**
+  - **Open / close a stocktake**: physio manager + management only (decision 4); for one department, one storage room or the whole institution.
+  - **Counting**: on a phone by scanning barcodes (any logged-in physiotherapist may scan in an open stocktake); on a computer by ticking a list.
+  - **Result per chair**: נמצא במקום · נמצא במקום אחר · לא נסרק – לבדיקה (never marked "missing" automatically) · ברקוד לא מוכר.
+  - **Closing**: with a summary; kept in the stocktake history.
+- **5e – CSV import, tests, docs** (**stop**, one test checklist for all of Phase 5)
+  - Import order lines or chairs from a CSV (Excel) file, with a sample file and a duplicate check. No fabricated supplier APIs.
+  - Screenshot tours, CLAUDE.md and spec updated.
+- **User decisions (2026-12-03)**: 1. "התקבל" only on assignment; receiving keeps "הוזמן" + bell "הכיסא שהוזמן הגיע". 2. Receipt reading = external service, only with a key in `.env`; without a key no button; build + test with mocked answers, then explain what is needed to turn it on. 3. Price optional on the order line, visible only to the physio manager and management. 4. Opening / closing a stocktake: physio manager + management; physiotherapists may scan in an open stocktake; the stocktake tab works on phones. 5. Receiving more than ordered: allowed with a warning + confirmation. 6. Supplier and manufacturer separate; order line has an optional "יצרן", filled automatically into the chairs received from it. 7. Addition: receiving without an order (source "תרומה" / "אחר" + note, model, size, quantity, storage room), same rules as receiving from an order.
 
 ### Changes after the 3b review (2026-11-25, user request)
 - Print screen: "תצוגה מקדימה" heading, one "הדפסה" button (browser print window, no PDF download), X per chair, no "start from label", templates 6 (2 × 3) and 12 (3 × 4) per page.
