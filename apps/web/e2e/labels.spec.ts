@@ -84,7 +84,7 @@ test('several chairs from the list; X takes a chair out and the preview updates 
   await expect(chips).toHaveCount(2);
 });
 
-test('without a choice the print screen offers "מדבקות שם" or "ברקודים לכיסאות" (4R-f)', async ({ page }) => {
+test('without a choice the print screen offers "מדבקות שם" or "ברקודים לכיסאות" (4R-f)', async ({ page }, testInfo) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/labels');
   await page.getByRole('button', { name: /מדבקות שם/ }).click();
@@ -95,6 +95,22 @@ test('without a choice the print screen offers "מדבקות שם" or "ברקו�
   await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת מדבקות שם' }).click();
   await expect(page).toHaveURL(/\/labels\?patients=/);
   await expect(page.getByTestId('label-page-preview').getByText('מחלקת ספיר').first()).toBeVisible();
+  // Computer (after the 4R review): the list opens under the two buttons on the same screen; the
+  // chosen button is marked and the other one switches the list.
+  if (!testInfo.project.name.includes('phone')) {
+    await page.goto('/labels');
+    const names = page.getByRole('button', { name: /מדבקות שם/ });
+    const chairs = page.getByRole('button', { name: /ברקודים לכיסאות/ });
+    await names.click();
+    await expect(names).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'חזרה' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'בחירת מטופלים' })).toBeVisible();
+    await chairs.click();
+    await expect(chairs).toHaveAttribute('aria-pressed', 'true');
+    await expect(names).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('region', { name: 'בחירת כיסאות' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'בחירת מטופלים' })).toHaveCount(0);
+  }
   // A single patient is chosen by clicking their row.
   await page.goto('/labels');
   await page.getByRole('button', { name: /מדבקות שם/ }).click();

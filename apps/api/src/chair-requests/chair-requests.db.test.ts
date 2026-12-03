@@ -182,7 +182,8 @@ describe('chair requests (waiting list)', () => {
     const assign = await physio.post('/assignments', { wheelchairId: chair.id, patientId: waiting.id, receiveRequestId: r.id });
     expect(assign.status).toBe(200);
     expect(((await physio.get('/chair-requests?status=all')).body as ChairRequestView[]).find((x) => x.id === r.id)?.status).toBe('received');
-    expect(ofKind(await bell(manager), 'matching_chair')[0]!.chair?.stillAvailable).toBe(false);
+    // No longer available: the notice disappears from the bell (after the 4R review; the row stays).
+    expect(ofKind(await bell(manager), 'matching_chair')).toHaveLength(0);
   });
 
   it('a finished repair and a new chair also notify; a non-matching size does not', async () => {
@@ -220,13 +221,29 @@ describe('chair requests (waiting list)', () => {
     expect(ofKind(await bell(manager), 'matching_chair')).toHaveLength(1);
   });
 
-  it('read notifications older than 30 days are no longer listed (kept in the database)', async () => {
+  it('the bell shows only what still matters: a status notice disappears once read, a matching chair once taken (rows kept)', async () => {
     const r = await request(physio, (await newPatient()).id);
     await manager.post(`/chair-requests/${r.id}/status`, { status: 'ordered' });
-    const old = new Date(Date.now() - 31 * 86_400_000);
-    await prisma.notification.updateMany({ where: { kind: 'chair_request_status' }, data: { readAt: old } });
+    const [notice] = ofKind(await bell(physio), 'chair_request_status');
+    expect(notice).toBeTruthy();
+    await physio.post(`/notifications/${notice!.id}/read`);
     expect(ofKind(await bell(physio), 'chair_request_status')).toHaveLength(0);
     expect(await prisma.notification.count({ where: { kind: 'chair_request_status' } })).toBe(1);
+
+    // A matching chair: shown while available and the request is active; gone once the chair is taken.
+    const { model, size } = await catalog();
+    const storage = await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } });
+    const chair = await physio.post('/wheelchairs', {
+      modelId: model.id, seatSizeId: size.id, condition: 'ready', storageLocationId: storage.id,
+      manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', accessoryIds: [], notes: '',
+    });
+    expect(ofKind(await bell(physio), 'matching_chair')).toHaveLength(1);
+    const unreadBefore = (await bell(physio)).unread;
+    expect((await physio.post('/assignments', { wheelchairId: chair.body.id, patientId: (await newPatient()).id })).status).toBe(200);
+    const after = await bell(physio);
+    expect(ofKind(after, 'matching_chair')).toHaveLength(0);
+    expect(after.unread).toBe(unreadBefore - 1);
+    expect(await prisma.notification.count({ where: { kind: 'matching_chair' } })).toBeGreaterThan(0);
   });
 
   it('the active request of a patient for the chair picker (model + size only)', async () => {

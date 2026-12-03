@@ -9,7 +9,10 @@ import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus 
  * - "matching_chair": a chair of exactly the requested model + size became
  *   available (returned fine, repair finished, new chair), to the requester and
  *   every physio manager. Never assigned automatically.
- * Read notifications stay in the list for NOTIFICATION_KEEP_DAYS, then they are
+ * The bell lists only what still matters (after the 4R review, 2026-12-03): a handled or no
+ * longer relevant notice disappears (status notice once read; matching chair no longer available
+ * or its request closed). Nothing is deleted; requests are recorded in "בקשות לכיסאות" → "היסטוריה".
+ * (Before: read notifications stayed for NOTIFICATION_KEEP_DAYS, then they were
  * no longer shown (never deleted).
  */
 /**

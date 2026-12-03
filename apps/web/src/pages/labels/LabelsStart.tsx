@@ -1,5 +1,6 @@
 import { Accessibility, ArrowRight, QrCode, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useIsPhone } from '../../lib/device.ts';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
 import { SearchField } from '../../components/SearchField.tsx';
@@ -147,33 +148,63 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
   );
 }
 
+/** One of the two start buttons; on a computer the chosen one stays marked (`aria-pressed`). */
+function StartButton({ icon, title, hint, chosen, onClick }: { icon: ReactNode; title: string; hint: string; chosen?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      onClick={onClick}
+      className={`${cardClass} flex min-h-28 items-center gap-4 p-5 text-start hover:shadow-md ${chosen ? 'ring-2 ring-teal-600 bg-teal-50/60' : ''}`}
+    >
+      {icon}
+      <span>
+        <span className="block text-xl font-bold text-navy-950">{title}</span>
+        <span className="block text-navy-700">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
- * The start of "הדפסת מדבקות" (4R-f, 2026-12-02; computers and phones): two buttons –
- * "מדבקות שם" (a department → its patients) or "ברקודים לכיסאות" (chairs). The choice goes
- * into the address (?patients=… / ?chairs=…) and the print screen takes over.
+ * The start of "הדפסת מדבקות" (4R-f, 2026-12-02): two buttons – "מדבקות שם" (patients) or
+ * "ברקודים לכיסאות" (chairs). The choice goes into the address (?patients=… / ?chairs=…) and
+ * the print screen takes over.
+ * Computer (after the 4R review, 2026-12-03): the list opens right under the two buttons on the
+ * same screen; the chosen button is marked and the other one switches the list.
+ * Phone: a separate step with "חזרה" (unchanged).
  */
 export function LabelsStart({ onPatients, onChairs }: { onPatients: (ids: string[]) => void; onChairs: (ids: string[]) => void }) {
+  const phone = useIsPhone();
   const [mode, setMode] = useState<'names' | 'chairs' | null>(null);
-  if (mode === null) {
+  const buttons = (
+    <div className="grid gap-4 sm:grid-cols-2" data-labels-start>
+      <StartButton
+        icon={<UserRound aria-hidden="true" className="size-9 shrink-0 text-teal-700" />}
+        title="מדבקות שם"
+        hint="בוחרים מחלקה ומטופלים"
+        chosen={phone ? undefined : mode === 'names'}
+        onClick={() => setMode('names')}
+      />
+      <StartButton
+        icon={<QrCode aria-hidden="true" className="size-9 shrink-0 text-teal-700" />}
+        title="ברקודים לכיסאות"
+        hint="בוחרים כיסאות"
+        chosen={phone ? undefined : mode === 'chairs'}
+        onClick={() => setMode('chairs')}
+      />
+    </div>
+  );
+  if (!phone) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2" data-labels-start>
-        <button type="button" onClick={() => setMode('names')} className={`${cardClass} flex min-h-28 items-center gap-4 p-5 text-start hover:shadow-md`}>
-          <UserRound aria-hidden="true" className="size-9 shrink-0 text-teal-700" />
-          <span>
-            <span className="block text-xl font-bold text-navy-950">מדבקות שם</span>
-            <span className="block text-navy-700">בוחרים מחלקה ומטופלים</span>
-          </span>
-        </button>
-        <button type="button" onClick={() => setMode('chairs')} className={`${cardClass} flex min-h-28 items-center gap-4 p-5 text-start hover:shadow-md`}>
-          <QrCode aria-hidden="true" className="size-9 shrink-0 text-teal-700" />
-          <span>
-            <span className="block text-xl font-bold text-navy-950">ברקודים לכיסאות</span>
-            <span className="block text-navy-700">בוחרים כיסאות</span>
-          </span>
-        </button>
+      <div className="space-y-4">
+        {buttons}
+        {/* key: switching resets the other list's choice. */}
+        {mode === 'names' ? <PickPatients key="names" onDone={onPatients} /> : mode === 'chairs' ? <PickChairs key="chairs" onDone={onChairs} /> : null}
       </div>
     );
   }
+  if (mode === null) return buttons;
   return (
     <div className="space-y-1 sm:space-y-4">
       <button type="button" className="inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700" onClick={() => setMode(null)}>

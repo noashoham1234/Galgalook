@@ -33,6 +33,24 @@
 
   body {
     min-height: 100dvh;
+    /* No page is ever wider than the window (after the 4R review, 2026-12-03): nothing
+       scrolls sideways. `clip` (not `hidden`) keeps sticky headers / bars working. */
+    overflow-x: clip;
+  }
+
+  /* No visible scroll bars anywhere (after the 4R review): the page never jumps sideways when a
+     scroll bar appears or disappears (e.g. opening "היסטוריה"). Scrolling with the wheel, the
+     touchpad, a finger and the keyboard still works. */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* A long word or code in user text (a note, a reason) wraps instead of widening the page. */
+  main {
+    overflow-wrap: anywhere;
   }
 
   /* Clear, consistent keyboard focus everywhere. */

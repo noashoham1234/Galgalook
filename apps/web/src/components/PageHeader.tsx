@@ -11,7 +11,7 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-4 sm:mb-6">
-      <div className="min-w-0">
+      <div className="min-w-0 max-w-full">
         <h1 className="text-2xl font-bold text-navy-950 sm:text-3xl">{title}</h1>
         {description ? <p className="mt-1 text-navy-600">{description}</p> : null}
       </div>

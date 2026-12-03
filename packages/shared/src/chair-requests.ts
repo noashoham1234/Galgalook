@@ -142,3 +142,42 @@ export function groupRequestsByModelAndSize<T extends { modelId: string; seatSiz
   }
   return [...groups.values()];
 }
+
+/** One row of the "היסטוריה" summary: per model + size, how many are ordered (waiting), received, cancelled. */
+export interface RequestHistorySummaryRow {
+  modelId: string;
+  modelName: string;
+  seatSizeId: string;
+  seatSizeLabel: string;
+  ordered: number;
+  received: number;
+  cancelled: number;
+}
+
+/**
+ * "בקשות לכיסאות" → "היסטוריה" (after the 4R review, 2026-12-03): the requests that were handled
+ * ("הוזמן", "התקבל", "בוטלה"), newest change first, and a summary per model + size. "הוזמנו" counts
+ * the requests that are ordered and not received yet; a received one counts under "התקבלו".
+ */
+export function requestHistory<T extends Pick<ChairRequestView, 'modelId' | 'modelName' | 'seatSizeId' | 'seatSizeLabel' | 'status' | 'statusChangedAt' | 'createdAt'>>(
+  items: T[],
+): { rows: T[]; summary: RequestHistorySummaryRow[] } {
+  const rows = items
+    .filter((r) => r.status !== 'open')
+    .sort((a, b) => (b.statusChangedAt ?? b.createdAt).localeCompare(a.statusChangedAt ?? a.createdAt));
+  const summary = groupRequestsByModelAndSize(rows).map((group) => {
+    const first = group[0]!;
+    const count = (status: ChairRequestStatus) => group.filter((r) => r.status === status).length;
+    return {
+      modelId: first.modelId,
+      modelName: first.modelName,
+      seatSizeId: first.seatSizeId,
+      seatSizeLabel: first.seatSizeLabel,
+      ordered: count('ordered'),
+      received: count('received'),
+      cancelled: count('cancelled'),
+    };
+  });
+  summary.sort((a, b) => a.modelName.localeCompare(b.modelName, 'he') || a.seatSizeLabel.localeCompare(b.seatSizeLabel));
+  return { rows, summary };
+}

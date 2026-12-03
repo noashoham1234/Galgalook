@@ -3,7 +3,6 @@ import {
   formatAssetCode,
   formatPatientName,
   formatSeatSize,
-  NOTIFICATION_KEEP_DAYS,
   normalizeLoginName,
   PASSWORD_REQUEST_COOLDOWN_MINUTES,
   PERMISSIONS,
@@ -29,12 +28,13 @@ export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(userId: string): Promise<NotificationsResponse> {
-    // Read notifications stay NOTIFICATION_KEEP_DAYS, then they are no longer listed (never deleted).
-    const keepSince = new Date(Date.now() - NOTIFICATION_KEEP_DAYS * 86_400_000);
-    const [rows, unread] = await Promise.all([
+    // The bell shows only what still matters (after the 4R review, 2026-12-03); the rows are never
+    // deleted. Gone: a handled notice (password reset done, temporary chair returned), a status
+    // notice once read, a matching chair that is no longer available or whose request is closed.
+    // The record of requests is the "היסטוריה" tab of "בקשות לכיסאות".
+    const [rows] = await Promise.all([
       this.prisma.notification.findMany({
-        // A handled request (password already reset) disappears from every bell.
-        where: { userId, resolvedAt: null, OR: [{ readAt: null }, { readAt: { gte: keepSince } }] },
+        where: { userId, resolvedAt: null, OR: [{ kind: { not: 'chair_request_status' } }, { readAt: null }] },
         include: {
           subjectUser: { select: { id: true, fullName: true } },
           chairRequest: {
@@ -47,11 +47,10 @@ export class NotificationsService {
           wheelchair: { include: chairInclude },
         },
         orderBy: { createdAt: 'desc' },
-        take: 30,
+        take: 200,
       }),
-      this.prisma.notification.count({ where: { userId, readAt: null, resolvedAt: null } }),
     ]);
-    const items: AppNotification[] = rows.map((n) => {
+    const all: AppNotification[] = rows.map((n) => {
       const r = n.chairRequest;
       const chair = n.wheelchair;
       return {
@@ -91,7 +90,8 @@ export class NotificationsService {
           : null,
       };
     });
-    return { items, unread };
+    const relevant = all.filter((n) => n.kind !== 'matching_chair' || (n.chair?.stillAvailable && n.request?.active));
+    return { items: relevant.slice(0, 30), unread: relevant.filter((n) => !n.readAt).length };
   }
 
   async markRead(userId: string, id: string): Promise<NotificationsResponse> {

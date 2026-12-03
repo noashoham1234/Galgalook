@@ -207,6 +207,13 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   await page.getByRole('button', { name: 'סימון "הוזמן"' }).click();
   await expect(row).toContainText('הוזמן');
 
+  // "היסטוריה": the handled request with its status and date; the summary counts it per model and size.
+  await page.getByRole('tab', { name: 'היסטוריה' }).click();
+  await expect(page.locator('[data-history-rows] li').filter({ hasText: patient.displayName })).toContainText('הוזמן');
+  const summaryRow = page.locator('[data-history-summary] tr').filter({ hasText: `כורסא דיאיזה · ${sizeOf(testInfo).label}` });
+  await expect(summaryRow).toBeVisible();
+  await page.getByRole('tab', { name: 'בקשות פתוחות' }).click();
+
   // The physiotherapist's bell.
   const other = await browser.newContext(testInfo.project.use);
   const physioPage = await other.newPage();
@@ -218,6 +225,9 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   // A physiotherapist has no requests screen (2026-12-02): the notice leads to the patient.
   await notice.getByRole('button', { name: 'לדף המטופל/ת' }).click();
   await expect(physioPage).toHaveURL(new RegExp(`/patients/${patient.id}$`));
+  // Read = handled: the notice is gone from the bell (after the 4R review).
+  const bellAgain = await openBell(physioPage);
+  await expect(bellAgain.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן"` })).toHaveCount(0);
   await other.close();
 });
 
