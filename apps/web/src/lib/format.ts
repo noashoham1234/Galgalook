@@ -58,3 +58,8 @@ function relativeRaw(value: string | Date, now: Date): string {
 export function formatAge(acquisitionDate: string, now?: Date): string {
   return common.years(ageInYears(acquisitionDate, now));
 }
+
+/** Today as "YYYY-MM-DD" in Asia/Jerusalem (for date fields). */
+export function todayIsoDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}

@@ -50,7 +50,12 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/wheelchairs/:id/repairs` · `/wheelchairs/:id/repairs/close` | chairs.edit | `{note?, photos?: dataUrl[]}` (JPEG/PNG, up to 4 × 1 MB, signature checked) – "העברה לתיקון" / "סיום תיקון" |
 | GET | `/repairs` · `/repair-photos/:id` | login | open repairs ("תחזוקה") · one photo as `{dataUrl}` |
 | GET · POST | `/chair-requests` (`?status=all&patientId`) | login · requests.create | the waiting list (a physiotherapist sees only their own) · new request (one active per patient) |
-| POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled}` – the requester may only cancel |
+| POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled, orderId?}` – the requester may only cancel; `orderId` (with ordered only) links the request to an active order |
+| GET · POST | `/suppliers` | orders.manage | suppliers (with open / total order counts) · add `{name, contactName?, phone?}` (unique name, case-insensitive) |
+| PATCH | `/suppliers/:id` | orders.manage | edit details or `{active}` (never deleted) |
+| GET · POST | `/orders` (`?status=active`) | orders.manage | orders newest first (status derived) · new order `{supplierId, orderedOn, note, lines[]}` |
+| GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received) |
+| POST | `/orders/:id/cancel` | orders.manage | `{reason?}` – only while open / partly received |
 | GET | `/patients/:id/active-request` | assignments.manage | the patient's active request (model + size) for the chair picker |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |

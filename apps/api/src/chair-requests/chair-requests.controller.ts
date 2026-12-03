@@ -47,7 +47,7 @@ export class ChairRequestsController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(changeRequestStatusSchema)) body: z.output<typeof changeRequestStatusSchema>,
   ): Promise<ChairRequestView> {
-    return this.requests.changeStatus(auth, id, body.status);
+    return this.requests.changeStatus(auth, id, body.status, body.orderId);
   }
 
   /** The patient's active request (model + size) for the chair picker – for whoever assigns chairs. */

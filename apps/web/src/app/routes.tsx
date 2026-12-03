@@ -65,6 +65,27 @@ const institution = () =>
       </DesktopOnly>
     ),
   }));
+// "ספירת מלאי והזמנות" (Phase 5a): physio manager and management, computers only for now (the stocktake tab of 5d will work on phones).
+const orders = () =>
+  import('../pages/orders/OrdersPage.tsx').then((m) => ({
+    Component: () => (
+      <DesktopOnly fallback={PHONE_HOME}>
+        <RequirePermission permission="orders.manage">
+          <m.OrdersPage />
+        </RequirePermission>
+      </DesktopOnly>
+    ),
+  }));
+const orderDetail = () =>
+  import('../pages/orders/OrderDetailPage.tsx').then((m) => ({
+    Component: () => (
+      <DesktopOnly fallback={PHONE_HOME}>
+        <RequirePermission permission="orders.manage">
+          <m.OrderDetailPage />
+        </RequirePermission>
+      </DesktopOnly>
+    ),
+  }));
 const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) => ({ Component: m.AccessoriesPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
@@ -111,6 +132,8 @@ export const routes: RouteObject[] = [
       { path: 'labels', lazy: labels },
       { path: 'admin/institution', lazy: institution },
       { path: 'admin/accessories', lazy: accessories },
+      { path: 'orders', lazy: orders },
+      { path: 'orders/:id', lazy: orderDetail },
       // Target of QR label links: /c/<public token> (login first, then the chair page).
       { path: 'c/:token', lazy: qrLink },
       { path: '*', element: <NotFoundPage /> },

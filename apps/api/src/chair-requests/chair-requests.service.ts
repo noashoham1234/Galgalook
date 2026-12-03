@@ -16,6 +16,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { notifyRequestStatus } from '../notifications/notify.ts';
+import { activeOrderForLink } from '../orders/order-records.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 
@@ -35,6 +36,7 @@ const requestInclude = {
   requestedBy: { select: { id: true, fullName: true } },
   statusChangedBy: { select: { fullName: true } },
   notifications: matchingNotice,
+  order: { select: { id: true, orderNumber: true, supplier: { select: { name: true } } } },
 } satisfies Prisma.ChairRequestInclude;
 type RequestRow = Prisma.ChairRequestGetPayload<{ include: typeof requestInclude }>;
 
@@ -115,6 +117,7 @@ export class ChairRequestsService {
       statusChangedAt: r.statusChangedAt?.toISOString() ?? null,
       orderedAt: r.orderedAt?.toISOString() ?? null,
       statusChangedBy: r.statusChangedBy?.fullName ?? null,
+      order: r.order ? { id: r.order.id, orderNumber: r.order.orderNumber, supplierName: r.order.supplier.name } : null,
       matchingAvailable: (ACTIVE_REQUEST_STATUSES as readonly string[]).includes(r.status) ? (available.get(`${r.modelId}|${r.seatSizeId}`) ?? 0) : 0,
     }));
   }
@@ -179,7 +182,7 @@ export class ChairRequestsService {
    * requester (own request, with requests.create) or requests.manage. Allowed transitions only; the requester gets a bell
    * notification when someone else changed it.
    */
-  async changeStatus(auth: AuthContext, id: string, status: Exclude<ChairRequestStatus, 'open'>): Promise<ChairRequestView> {
+  async changeStatus(auth: AuthContext, id: string, status: Exclude<ChairRequestStatus, 'open'>, orderId: string | null = null): Promise<ChairRequestView> {
     await this.prisma.$transaction(async (tx) => {
       const request = isUuid(id) ? await tx.chairRequest.findUnique({ where: { id } }) : null;
       // A physiotherapist does not even see other people's requests.
@@ -190,10 +193,12 @@ export class ChairRequestsService {
       await tx.$queryRaw`SELECT id FROM chair_requests WHERE id = ${request.id}::uuid FOR UPDATE`;
       const current = await tx.chairRequest.findUniqueOrThrow({ where: { id: request.id } });
       if (!canChangeRequestStatus(current.status, status)) throw new ConflictException(REQUEST_MESSAGES.badTransition);
+      // "הוזמן" may name its order (Phase 5a): it must exist and still wait for chairs.
+      const order = status === 'ordered' && orderId ? await activeOrderForLink(tx, orderId) : null;
       const at = new Date();
       await tx.chairRequest.update({
         where: { id: current.id },
-        data: { status, statusChangedAt: at, statusChangedById: auth.userId, ...(status === 'ordered' ? { orderedAt: at } : {}) },
+        data: { status, statusChangedAt: at, statusChangedById: auth.userId, ...(status === 'ordered' ? { orderedAt: at, orderId: order?.id ?? null } : {}) },
       });
       await notifyRequestStatus(tx, current, status, auth.userId);
       await writeAudit(tx, {
@@ -202,7 +207,7 @@ export class ChairRequestsService {
         entityType: 'chair_request',
         entityId: current.id,
         before: { status: current.status },
-        after: { status },
+        after: order ? { status, orderId: order.id, orderNumber: order.orderNumber } : { status },
       });
     });
     const row = await this.prisma.chairRequest.findUniqueOrThrow({ where: { id }, include: requestInclude });

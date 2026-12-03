@@ -29,7 +29,7 @@ function useRequestMutation<TVars>(fn: (vars: TVars) => Promise<ChairRequestView
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSettled: () => Promise.all(['chair-requests', 'notifications', 'dashboard', 'patients'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(['chair-requests', 'notifications', 'dashboard', 'patients', 'orders'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
@@ -37,6 +37,9 @@ export const useCreateChairRequest = () =>
   useRequestMutation((input: CreateChairRequestInput) => authedRequest<ChairRequestView>('/chair-requests', { method: 'POST', body: input }));
 
 export const useChangeRequestStatus = () =>
-  useRequestMutation(({ id, status }: { id: string; status: Exclude<ChairRequestStatus, 'open'> }) =>
-    authedRequest<ChairRequestView>(`/chair-requests/${encodeURIComponent(id)}/status`, { method: 'POST', body: { status } }),
+  useRequestMutation(({ id, status, orderId }: { id: string; status: Exclude<ChairRequestStatus, 'open'>; orderId?: string | null }) =>
+    authedRequest<ChairRequestView>(`/chair-requests/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      body: status === 'ordered' ? { status, orderId: orderId ?? null } : { status },
+    }),
   );

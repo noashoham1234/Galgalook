@@ -1,3 +1,4 @@
+import { OrderPickDialog } from './OrderPickDialog.tsx';
 import {
   ACTIVE_REQUEST_STATUSES,
   canChangeRequestStatus,
@@ -268,12 +269,15 @@ function CancelConfirm({ open, what, onConfirm, onCancel }: { open: boolean; wha
  */
 export function RequestRow({ request: r, showPatient = true }: { request: ChairRequestView; showPatient?: boolean }) {
   const manager = useCan('requests.manage');
+  const canOrders = useCan('orders.manage');
   const canCancel = useCanCancel(r.requestedBy.id);
   const run = useStatusChange(r.id);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pickOrder, setPickOrder] = useState(false);
 
   const items: ActionMenuItem[] = [];
-  if (manager && canChangeRequestStatus(r.status, 'ordered')) items.push({ label: ACTION_WORDS.ordered.label, icon: Truck, onSelect: () => void run('ordered') });
+  // "הוזמן" asks which order it is in (Phase 5a).
+  if (manager && canChangeRequestStatus(r.status, 'ordered')) items.push({ label: ACTION_WORDS.ordered.label, icon: Truck, onSelect: () => setPickOrder(true) });
   if (manager && canChangeRequestStatus(r.status, 'received')) items.push({ label: ACTION_WORDS.received.label, icon: CheckCircle2, onSelect: () => void run('received') });
   if (canCancel && canChangeRequestStatus(r.status, 'cancelled'))
     items.push({ label: ACTION_WORDS.cancelled.label, icon: Ban, danger: true, onSelect: () => setConfirmCancel(true) });
@@ -314,6 +318,20 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
             </>
           ) : null}
         </p>
+        {r.order ? (
+          <p className="text-sm text-navy-700" data-request-order>
+            {canOrders ? (
+              <Link to={`/orders/${r.order.id}`} className="underline underline-offset-2 hover:text-teal-700">
+                הזמנה <span className="ltr-nums">{r.order.orderNumber}</span>
+              </Link>
+            ) : (
+              <>
+                הזמנה <span className="ltr-nums">{r.order.orderNumber}</span>
+              </>
+            )}{' '}
+            · {r.order.supplierName}
+          </p>
+        ) : null}
         {r.note ? <p className="text-navy-800">הערה: {r.note}</p> : null}
         {active && r.matchingAvailable > 0 ? (
           <Link
@@ -335,6 +353,7 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
         }}
         onCancel={() => setConfirmCancel(false)}
       />
+      {pickOrder ? <OrderPickDialog request={r} onClose={() => setPickOrder(false)} /> : null}
     </li>
   );
 }

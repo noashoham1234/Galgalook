@@ -7,6 +7,7 @@ import {
   Printer,
   ScanLine,
   Settings,
+  Truck,
   UserCog,
   Wrench,
   type LucideIcon,
@@ -63,6 +64,7 @@ export const navGroups: NavGroup[] = [
     label: 'ניהול',
     items: [
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
+      { to: '/orders', label: 'ספירת מלאי והזמנות', icon: Truck, permission: 'orders.manage', desktopOnly: true },
       { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
       { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
     ],

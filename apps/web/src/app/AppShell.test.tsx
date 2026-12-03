@@ -75,7 +75,7 @@ describe('AppShell', () => {
     expect(button).toHaveFocus();
   });
 
-  it('menu groups (computer, 2026-12-02): ראשי / כלים / ניהול; items by role; empty groups and future phases not shown', () => {
+  it('menu groups (computer, 2026-12-02): ראשי / כלים / ניהול; items by role; empty groups and future phases not shown; ספירת מלאי והזמנות for manager + management (5a)', () => {
     const names = (nav: HTMLElement) => within(nav).getAllByRole('link').map((a) => a.textContent);
     const groups = (nav: HTMLElement) => within(nav).getAllByRole('list').map((l) => l.getAttribute('aria-label'));
     setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physiotherapist' } });
@@ -98,10 +98,11 @@ describe('AppShell', () => {
         'בקשות לכיסאות',
         'ציוד נלווה',
         'תחזוקה',
+        'ספירת מלאי והזמנות',
         'הגדרות מוסד',
         'ניהול משתמשים',
       ]);
-      expect(within(nav).queryByRole('link', { name: /דוחות|ספירת מלאי|הזמנות/ })).not.toBeInTheDocument();
+      expect(within(nav).queryByRole('link', { name: /דוחות/ })).not.toBeInTheDocument();
       view.unmount();
     }
   });

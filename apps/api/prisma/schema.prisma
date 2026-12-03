@@ -109,6 +109,7 @@ model WheelchairModel {
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
+  orderLines    OrderLine[]
 
   @@map("wheelchair_models")
 }
@@ -123,6 +124,7 @@ model SeatSize {
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
+  orderLines    OrderLine[]
 
   @@unique([widthCm, depthCm])
   @@map("seat_sizes")
@@ -367,6 +369,8 @@ model User {
   chairRequestsChanged  ChairRequest[]        @relation("ChairRequestStatusChangedBy")
   departments           UserDepartment[]
   usersDeleted          User[]                @relation("UserDeletedBy")
+  ordersCreated         Order[]               @relation("OrderCreatedBy")
+  ordersCancelled       Order[]               @relation("OrderCancelledBy")
 
   @@map("users")
 }
@@ -576,6 +580,9 @@ model ChairRequest {
   /// When it was marked "הוזמן" (kept after "התקבל"; the history counts every ordered request).
   orderedAt         DateTime?          @map("ordered_at") @db.Timestamptz(3)
   statusChangedBy   User?              @relation("ChairRequestStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: Restrict)
+  /// The order it was marked "הוזמן" with (Phase 5a; optional – "ללא הזמנה במערכת"). CHECK: only with ordered_at.
+  orderId           String?            @map("order_id") @db.Uuid
+  order             Order?             @relation(fields: [orderId], references: [id], onDelete: Restrict)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   notifications     Notification[]
@@ -584,5 +591,71 @@ model ChairRequest {
   @@index([requestedById])
   @@index([patientId])
   @@index([modelId, seatSizeId])
+  @@index([orderId])
   @@map("chair_requests")
+}
+
+// ---------- Orders (Phase 5a) ----------
+
+/// A supplier ("ספק"). Never deleted – deactivated with active = false.
+/// Name unique, case-insensitive (SQL index suppliers_name_lower_key).
+model Supplier {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String
+  contactName String?  @map("contact_name")
+  phone       String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  orders      Order[]
+
+  @@map("suppliers")
+}
+
+/// A purchase order ("הזמנה"). Its status is derived (deriveOrderStatus): cancelled_at → בוטלה,
+/// otherwise from the received quantities of its lines (Phase 5b). Never deleted.
+/// CHECK (SQL): the cancel fields together.
+model Order {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  /// "הזמנה 12" – shown to people.
+  orderNumber   Int            @unique @default(autoincrement()) @map("order_number")
+  supplierId    String         @map("supplier_id") @db.Uuid
+  supplier      Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  orderedOn     DateTime       @map("ordered_on") @db.Date
+  note          String?
+  createdById   String         @map("created_by_id") @db.Uuid
+  createdBy     User           @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?        @map("cancelled_by_id") @db.Uuid
+  cancelledBy   User?          @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelReason  String?        @map("cancel_reason")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines         OrderLine[]
+  chairRequests ChairRequest[]
+
+  @@index([supplierId])
+  @@map("orders")
+}
+
+/// One line of an order: model + seat size + quantity, optional manufacturer ("יצרן", copied into the
+/// chairs received from it in 5b) and optional unit price (seen only with orders.prices).
+/// CHECK (SQL): quantity 1..999, price >= 0.
+model OrderLine {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  orderId      String          @map("order_id") @db.Uuid
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  modelId      String          @map("model_id") @db.Uuid
+  model        WheelchairModel @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  seatSizeId   String          @map("seat_size_id") @db.Uuid
+  seatSize     SeatSize        @relation(fields: [seatSizeId], references: [id], onDelete: Restrict)
+  quantity     Int
+  manufacturer String?
+  unitPrice    Decimal?        @map("unit_price") @db.Decimal(10, 2)
+  sortOrder    Int             @map("sort_order")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("order_lines")
 }

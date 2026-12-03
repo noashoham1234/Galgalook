@@ -28,6 +28,10 @@ export const PERMISSIONS = {
   'accessories.manage': ['physiotherapist', 'physio_manager'],
   /** The "בקשות לכיסאות" screen: see all chair requests and mark them ordered / received / cancelled (2026-12-02: management too). */
   'requests.manage': ['physio_manager', 'management'],
+  /** "ספירת מלאי והזמנות" (Phase 5): suppliers, orders and (5b) receiving chairs. */
+  'orders.manage': ['physio_manager', 'management'],
+  /** Prices on order lines – the API returns them only with this permission (decision 2026-12-03). */
+  'orders.prices': ['physio_manager', 'management'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
