@@ -223,3 +223,32 @@ describe('user-changes log', () => {
     expect(forOne.body.items).toEqual([]);
   });
 });
+
+describe('deleting a user (after the 4R review)', () => {
+  it('only a deactivated user, never oneself; gone from the list, cannot log in, the name stays in the history; audited with who deleted', async () => {
+    const manager = await asUser('manager', 'physio_manager');
+    const other = await asUser('leaving user', 'physiotherapist');
+    // Still active: refused.
+    const active = await manager.post(`/users/${other.user.id}/delete`);
+    expect(active.status).toBe(409);
+    expect(active.body.message).toBe('אפשר למחוק רק משתמש/ת מושבת/ת. יש להשבית קודם.');
+    expect((await manager.post(`/users/${manager.user.id}/delete`)).status).toBe(409);
+    await manager.post(`/users/${other.user.id}/deactivate`).expect(200);
+    await manager.post(`/users/${other.user.id}/delete`).expect(200);
+
+    const list = await manager.get('/users?status=all');
+    expect(list.body.map((u: { id: string }) => u.id)).not.toContain(other.user.id);
+    expect(await loginStatus('leaving user')).toBe(401);
+    // The row stays (the name for the history); no more actions on it.
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: other.user.id } });
+    expect(row.fullName).toBe('leaving user');
+    expect(row.deletedById).toBe(manager.user.id);
+    expect((await manager.post(`/users/${other.user.id}/reactivate`)).status).toBe(404);
+    // The name is free again.
+    expect((await manager.post('/users', { fullName: 'leaving user', role: 'physiotherapist' })).status).toBe(201);
+
+    const audit = await manager.get(`/users/audit?userId=${other.user.id}`);
+    const deleted = audit.body.items.find((i: { action: string }) => i.action === 'user.deleted');
+    expect(deleted).toMatchObject({ actor: { id: manager.user.id }, target: { fullName: 'leaving user' } });
+  });
+});

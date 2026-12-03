@@ -62,7 +62,8 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
 test('several chairs from the list; X takes a chair out and the preview updates at once', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
-  await page.getByRole('button', { name: 'בחירה להדפסה' }).click();
+  // A checkbox by every chair; the print bar appears once one is checked.
+  await expect(page.getByRole('button', { name: 'הדפסת ברקודים' })).toHaveCount(0);
   // The selection stays while searching (newest first: older chairs are found by their code).
   for (const code of ['WC-1', 'WC-2', 'WC-4']) {
     await page.getByLabel('חיפוש', { exact: true }).fill(code);
@@ -87,11 +88,18 @@ test('without a choice the print screen offers "מדבקות שם" or "ברקו�
   await loginViaApi(page, PHYSIO);
   await page.goto('/labels');
   await page.getByRole('button', { name: /מדבקות שם/ }).click();
-  await page.getByLabel('מחלקה').selectOption({ label: 'ספיר' });
+  // Departments are buttons (no drop-down); the print bar appears once someone is chosen.
+  await expect(page.locator('[data-print-bar]')).toHaveCount(0);
+  await page.getByRole('group', { name: 'מחלקה' }).getByRole('button', { name: 'ספיר', exact: true }).click();
   await page.getByRole('checkbox', { name: 'בחירת כל המטופלים במחלקה' }).check();
-  await page.getByRole('button', { name: /^הדפסת \d+ מדבקות$|^הדפסת מדבקה אחת$/ }).click();
+  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת מדבקות שם' }).click();
   await expect(page).toHaveURL(/\/labels\?patients=/);
   await expect(page.getByTestId('label-page-preview').getByText('מחלקת ספיר').first()).toBeVisible();
+  // A single patient is chosen by clicking their row.
+  await page.goto('/labels');
+  await page.getByRole('button', { name: /מדבקות שם/ }).click();
+  await page.getByRole('list', { name: 'מטופלים' }).getByText('הדגמה מטופל/ת 02').first().click();
+  await expect(page.locator('[data-print-bar]')).toContainText('נבחר/ה מטופל/ת אחד/ת');
 });
 
 test('management cannot print labels (no button, page refused)', async ({ page }) => {

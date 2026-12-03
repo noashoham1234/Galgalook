@@ -56,8 +56,20 @@ const patientInclude = {
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
+type ChairRow = PatientRow['assignments'][number]['wheelchair'];
+const chairSummary = (chair: ChairRow) => ({
+  id: chair.id,
+  assetCode: formatAssetCode(chair.assetNumber),
+  modelName: chair.model.name,
+  seatSizeLabel: formatSeatSize(chair.seatSize),
+  status: deriveWheelchairStatus({ lifecycle: chair.lifecycle, condition: chair.condition, hasActiveAssignment: true }),
+  ownership: chair.ownership,
+});
+
 function toListItem(p: PatientRow): PatientListItem {
-  const chair = p.assignments[0]?.wheelchair;
+  // The patient's own chair; a temporary one (private chair in repair) is shown separately.
+  const chair = p.assignments.find((a) => !a.temporary)?.wheelchair;
+  const temporary = p.assignments.find((a) => a.temporary)?.wheelchair;
   return {
     id: p.id,
     firstName: p.firstName,
@@ -69,16 +81,8 @@ function toListItem(p: PatientRow): PatientListItem {
     departmentName: p.department.name,
     active: p.active,
     presence: p.presence,
-    currentChair: chair
-      ? {
-          id: chair.id,
-          assetCode: formatAssetCode(chair.assetNumber),
-          modelName: chair.model.name,
-          seatSizeLabel: formatSeatSize(chair.seatSize),
-          status: deriveWheelchairStatus({ lifecycle: chair.lifecycle, condition: chair.condition, hasActiveAssignment: true }),
-          ownership: chair.ownership,
-        }
-      : null,
+    currentChair: chair ? chairSummary(chair) : null,
+    temporaryChair: temporary ? chairSummary(temporary) : null,
     nameAuto: { firstName: p.firstNameAuto, lastName: p.lastNameAuto, firstNameEn: p.firstNameEnAuto, lastNameEn: p.lastNameEnAuto },
     activeRequest: p.chairRequests[0] ? activeRequestView(p.chairRequests[0]) : null,
     waitingSince: p.waitingSince?.toISOString() ?? null,
@@ -367,7 +371,7 @@ export class PatientsService {
 
       // Left the institution with a PRIVATE chair: the chair leaves with them (4R-e) – the
       // assignment ends and the chair is retired with the reason; nothing is deleted.
-      const ownChair = current.assignments[0];
+      const ownChair = current.assignments.find((a) => !a.temporary);
       if (values.presence === 'left' && current.presence !== 'left' && ownChair?.wheelchair.ownership === 'private') {
         const at = new Date();
         await tx.assignment.update({ where: { id: ownChair.id }, data: { endedAt: at, endedById: actorId } });
@@ -387,9 +391,16 @@ export class PatientsService {
         return;
       }
 
-      const chair = current.assignments[0]?.wheelchair;
+      const chairs = current.assignments.map((a) => a.wheelchair);
+      const chair = chairs[0];
       if (moved && chair) {
         const fromLocation = await tx.location.findUnique({ where: { departmentId: current.departmentId } });
+        // Every chair the patient has moves with them (also a temporary one).
+        for (const extra of chairs.slice(1)) {
+          await tx.locationEvent.create({
+            data: { wheelchairId: extra.id, fromLocationId: fromLocation?.id ?? null, toLocationId: target!.location!.id, at: new Date(), reason: PATIENT_MOVE_REASON, actorId },
+          });
+        }
         await tx.locationEvent.create({
           data: {
             wheelchairId: chair.id,

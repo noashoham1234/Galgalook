@@ -19,6 +19,8 @@ export function describeAuditEntry(entry: UserAuditEntry): string {
       return `${actor} השבית/ה את ${target}`;
     case 'user.reactivated':
       return `${actor} הפעיל/ה מחדש את ${target}`;
+    case 'user.deleted':
+      return `${actor} מחק/ה את ${target}`;
     case 'user.password_reset':
       return `${actor} איפס/ה את הסיסמה של ${target}`;
     case 'user.sessions_revoked':

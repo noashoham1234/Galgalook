@@ -39,7 +39,7 @@ export class NotificationsService {
           subjectUser: { select: { id: true, fullName: true } },
           chairRequest: {
             include: {
-              patient: { include: { department: true, assignments: { where: { endedAt: null }, include: { wheelchair: { select: { id: true, assetNumber: true } } } } } },
+              patient: { include: { department: true, assignments: { where: { endedAt: null, temporary: false }, include: { wheelchair: { select: { id: true, assetNumber: true } } } } } },
               model: { select: { name: true } },
               seatSize: true,
             },
@@ -86,6 +86,7 @@ export class NotificationsService {
               seatSizeLabel: formatSeatSize(chair.seatSize),
               locationName: chairLocation(chair)?.name ?? null,
               stillAvailable: chairStatus(chair) === 'available',
+              holder: chair.assignments[0] ? { id: chair.assignments[0].patient.id, displayName: formatPatientName(chair.assignments[0].patient) } : null,
             }
           : null,
       };

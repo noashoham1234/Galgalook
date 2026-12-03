@@ -6,7 +6,7 @@ import { useCan } from '../../auth/useCan.ts';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
-import { useBackFromRepair } from './useBackFromRepair.ts';
+import { useBackFromRepair } from './useBackFromRepair.tsx';
 import { repairDaysText } from './repairText.ts';
 
 /**
@@ -67,6 +67,7 @@ export function MaintenancePage() {
           </ul>
         )}
       </section>
+      {back.dialog}
     </>
   );
 }

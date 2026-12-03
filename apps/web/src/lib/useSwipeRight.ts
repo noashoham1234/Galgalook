@@ -3,6 +3,11 @@ import { useRef, useState, type PointerEvent } from 'react';
 /** How far (px) a row must be pulled to the right to count as a swipe. */
 export const SWIPE_DISTANCE = 80;
 const MAX_PULL = 140;
+/**
+ * How far the row itself moves (after the 4R review: the card stays readable). The pointer
+ * still has to travel SWIPE_DISTANCE; the row follows at a slower pace, up to this.
+ */
+export const SWIPE_SHOW = 76;
 /** Interactive parts of a row never start a swipe (links, buttons, fields, draggable chairs). */
 const NO_SWIPE = 'a, button, input, select, textarea, label, [data-chair-chip], [data-no-swipe]';
 
@@ -55,7 +60,7 @@ export function useSwipeRight(onSwipe: () => void, enabled: boolean) {
     handlers,
     /** 0 … 1: how far towards a swipe (for the hint behind the row). */
     progress: Math.min(1, dx / SWIPE_DISTANCE),
-    style: dx ? { transform: `translateX(${dx}px)` } : undefined,
+    style: dx ? { transform: `translateX(${Math.min(SWIPE_SHOW, dx * 0.6)}px)` } : undefined,
     swiping: dx > 0,
   };
 }

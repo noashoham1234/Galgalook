@@ -121,7 +121,22 @@ test('"מחלקות": cards with floor, patients and chairs (no per-model rows);
   await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toHaveCount(0);
 
   await page.goto('/locations');
-  await page.getByRole('button', { name: 'הוספת מחלקה או מחסן' }).click();
+  // "הוספת מחלקה" above the departments, "הוספת מחסן" above the storage rooms.
+  await expect(page.getByRole('button', { name: 'הוספת מחלקה', exact: true })).toBeVisible();
+  // The ⋮ of a card opens above everything (the card no longer cuts it).
+  await page.getByRole('button', { name: 'פעולות עבור אודם' }).click();
+  const edit = page.getByRole('button', { name: 'עריכת שם, קומה וצבע' });
+  await expect(edit).toBeVisible();
+  const box = (await edit.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  // Nothing covers the item: the point in its middle is the item itself.
+  expect(await edit.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  })).toBe(true);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'הוספת מחסן', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'הוספת מחסן' });
   await dialog.getByLabel('שם המחסן').fill(name);
@@ -161,7 +176,7 @@ test('phone: no dashboard – the first screen is "מחלקות", also when the 
   await expect(page.getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
 });
 
-test('dashboard (computer): per-model chart with legend and table view; "כיסאות של מטופלים שעזבו" card', async ({ page }, testInfo) => {
+test('dashboard (computer): per-model chart with legend and table view; 6 cards and the storage rooms', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the dashboard is for computers');
   await loginViaApi(page, BOARD);
   await page.goto('/');
@@ -189,10 +204,17 @@ test('dashboard (computer): per-model chart with legend and table view; "כיס�
   // The table stays only for screen readers in chart view.
   await expect(chart.locator('table').locator('..')).toHaveClass(/sr-only/);
 
-  const card = page.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ });
-  await expect(card).toBeVisible();
-  await card.click();
-  await expect(page.getByRole('button', { name: 'הסרת סינון: כיסאות של מטופלים שעזבו' })).toBeVisible();
+  // 6 cards (after the 4R review): no "כיסאות של מטופלים שעזבו", no "הוספת כיסא"; storage counts are back.
+  const cards = page.getByRole('region', { name: 'סיכום מצב המלאי' }).getByRole('link');
+  await expect(cards).toHaveCount(6);
+  await expect(page.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'הוספת כיסא' })).toHaveCount(0);
+  // The 3 storage rooms (tests may add more).
+  expect(await page.locator('[data-storage-counts]').getByRole('link').count()).toBeGreaterThanOrEqual(3);
+  await page.getByRole('link', { name: /^הוצאו משימוש/ }).click();
+  await expect(page.getByRole('button', { name: 'הסרת סינון: סטטוס: הוצא משימוש' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'רשימת כיסאות גלגלים' }).getByText('הוצא משימוש').first()).toBeVisible();
+  await page.goBack();
 
   // Nothing scrolls sideways with the larger text.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -242,7 +264,8 @@ test('swipe right on a patient opens "שיוך כיסא" (finger on a phone, mou
   await loginViaApi(page, PHYSIO);
   await openDepartment(page, 'לשם');
   const row = page.locator('[data-swipe-row]').filter({ hasText: 'ללא כיסא' }).first();
-  await row.scrollIntoViewIfNeeded();
+  // The middle of the screen: never under the phone's bottom bar.
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
   const box = (await row.boundingBox())!;
   const y = box.y + box.height - 12;

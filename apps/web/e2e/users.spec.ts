@@ -78,7 +78,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
 
   // Deactivate (with confirmation) → the other browser is logged out and cannot log in.
   await row.getByRole('button', { name: `פעולות עבור ${fullName}` }).click();
-  await row.getByRole('button', { name: 'השבתה' }).click();
+  await page.locator('[data-action-menu]').getByRole('button', { name: 'השבתה' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'השבתה' }).click();
   await expect(page.getByText(`${fullName} הושבת/ה ונותק/ה מכל המכשירים`)).toBeVisible();
   await page.getByLabel('סטטוס').selectOption({ label: 'מושבתים' });
@@ -93,6 +93,17 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   const log = page.getByRole('region', { name: 'יומן שינויים' });
   await expect(log).toContainText(`${ADMIN.fullName} הוסיף/ה את ${fullName}`);
   await expect(log).toContainText(`${ADMIN.fullName} השבית/ה את ${fullName}`);
+
+  // A deactivated user can be deleted (after the 4R review): gone from the list, the log keeps the name.
+  await page.getByRole('tab', { name: 'משתמשים' }).click();
+  await page.getByLabel('סטטוס').selectOption({ label: 'מושבתים' });
+  await page.getByRole('listitem').filter({ hasText: fullName }).getByRole('button', { name: `פעולות עבור ${fullName}` }).click();
+  await page.locator('[data-action-menu]').getByRole('button', { name: 'מחיקה' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'מחיקה' }).click();
+  await expect(page.getByText(`${fullName} נמחק/ה`)).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: fullName })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'יומן שינויים' }).click();
+  await expect(log).toContainText(`${ADMIN.fullName} מחק/ה את ${fullName}`);
 });
 
 test('manager cannot deactivate or change the role of themselves (shown with the reason)', async ({ page, isMobile }) => {
@@ -101,9 +112,12 @@ test('manager cannot deactivate or change the role of themselves (shown with the
   await page.goto('/admin/users');
   const me = page.getByRole('listitem').filter({ hasText: '(את/ה)' });
   await me.getByRole('button', { name: /פעולות עבור/ }).click();
-  await expect(me.getByRole('button', { name: /השבתה/ })).toBeDisabled();
-  await expect(me.getByText('אי אפשר להשבית את עצמך')).toBeVisible();
-  await me.getByRole('button', { name: 'עריכת פרטים ותפקיד' }).click();
+  // The menu opens above everything (a portal), not inside the row.
+  const menu = page.locator('[data-action-menu]');
+  await expect(menu.getByRole('button', { name: /השבתה/ })).toBeDisabled();
+  await expect(menu.getByText('אי אפשר להשבית את עצמך')).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'מחיקה' })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'עריכת פרטים ותפקיד' }).click();
   const edit = page.getByRole('dialog', { name: /עריכת/ });
   await expect(edit.getByLabel('תפקיד')).toBeDisabled();
   await expect(edit.getByText('אי אפשר לשנות את התפקיד של עצמך.')).toBeVisible();

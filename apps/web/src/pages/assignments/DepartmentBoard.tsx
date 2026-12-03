@@ -13,7 +13,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { ASSIGNMENT_MESSAGES, formatSeatSize, type PatientListItem, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, CircleSlash, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
+import { Accessibility, ArrowLeftRight, CircleSlash, Clock, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -26,11 +26,13 @@ import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
+import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { useSwipeRight } from '../../lib/useSwipeRight.ts';
 import { PatientDialog } from '../patients/PatientDialog.tsx';
 import { useClearWaiting } from '../../api/assignments.ts';
-import { AssignDialog, ReplaceDialog, ReturnDialog } from './AssignmentDialogs.tsx';
+import { AssignDialog, ReplaceDialog, ReturnDialog, TemporaryChairDialog } from './AssignmentDialogs.tsx';
+import { TemporaryTag } from './TemporaryTag.tsx';
 import { WaitingTag } from './WaitingTag.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
 import type { PickedPatient } from './Pickers.tsx';
@@ -85,11 +87,15 @@ function ChairChip({ chair, draggable }: { chair: BoardChair; draggable: boolean
   );
 }
 
+/** A patient's chair is titled "WC-3 – patient" (after the 4R review); a free chair – its code. */
 function ChairText({ chair }: { chair: BoardChair }) {
   return (
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-x-2 font-semibold text-navy-950">
-        <span className="ltr-nums">{chair.assetCode}</span>
+        <span data-chair-title>
+          <span className="ltr-nums">{chair.assetCode}</span>
+          {chair.from ? ` – ${chair.from.displayName}` : null}
+        </span>
         {chair.status === 'in_repair' ? <StatusBadge status="in_repair" /> : null}
       </span>
       <span className="block text-sm text-navy-700">
@@ -107,7 +113,10 @@ function PatientCard({
   actions,
   onAssign,
   onSwipe,
+  picked,
 }: {
+  /** The name-label checkbox (users who may print; computer and phone). */
+  picked?: { on: boolean; toggle: () => void };
   patient: PatientListItem;
   dragEnabled: boolean;
   dragging: boolean;
@@ -146,11 +155,12 @@ function PatientCard({
         // Revealed while the row is pulled to the right (on the left side in RTL).
         <div
           aria-hidden="true"
-          className="absolute inset-y-0 end-0 flex items-center gap-2 bg-teal-700 px-4 font-semibold text-white"
+          // A narrow strip (icon + a short word) – the row moves only a little (after the 4R review).
+          className="absolute inset-y-0 end-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-e-xl bg-teal-700 text-sm font-semibold text-white"
           style={{ opacity: swipe.swiping ? 0.4 + swipe.progress * 0.6 : 0 }}
         >
           <Accessibility className="size-5" />
-          {patient.currentChair ? 'החלפת כיסא' : 'שיוך כיסא'}
+          {patient.currentChair && patient.currentChair.ownership !== 'private' ? 'החלפה' : 'שיוך'}
         </div>
       ) : null}
       <div
@@ -160,6 +170,15 @@ function PatientCard({
         className={`relative flex flex-col gap-2 bg-inherit p-3 ${onSwipe ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
       >
       <div className="flex items-start gap-2">
+        {picked ? (
+          <input
+            type="checkbox"
+            className="mt-1 size-5 shrink-0 cursor-pointer accent-teal-700"
+            aria-label={`בחירת ${patient.displayName} להדפסת מדבקת שם`}
+            checked={picked.on}
+            onChange={picked.toggle}
+          />
+        ) : null}
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
             <Link to={`/patients/${patient.id}`} className="hover:text-teal-700 hover:underline">
@@ -173,7 +192,19 @@ function PatientCard({
         {actions}
       </div>
       {chair ? (
-        <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} />
+        <>
+          <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} />
+          {/* A temporary chair while the private one is in repair (never dragged). */}
+          {patient.temporaryChair ? (
+            <div className="space-y-1">
+              <TemporaryTag />
+              <ChairChip
+                chair={{ ...patient.temporaryChair, locationName: null, from: { id: patient.id, displayName: patient.displayName, departmentName: patient.departmentName, active: patient.active } }}
+                draggable={false}
+              />
+            </div>
+          ) : null}
+        </>
       ) : request && !request.answered && !target ? (
         <RequestSentTag request={request} patientName={patient.displayName} onAssignAnyway={onAssign} />
       ) : (
@@ -227,6 +258,16 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const [seatSizeId, setSeatSizeId] = useState('');
   const [open, setOpen] = useState<ReactNode>(null);
   const [dragging, setDragging] = useState<BoardChair | null>(null);
+  // Name labels for several patients of the department (after the 4R review).
+  const canPick = useCan('labels.print');
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const togglePicked = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const ids = { model: useId(), size: useId() };
   const close = () => setOpen(null);
 
@@ -277,8 +318,10 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const swipeFor = (p: PatientListItem) => {
     if (!canManage || !p.active) return undefined;
     const chair = p.currentChair;
-    // A private chair stays with its owner (4R-e).
-    if (chair?.ownership === 'private') return undefined;
+    // A private chair stays with its owner (4R-e); while it is in repair: a temporary chair.
+    if (chair?.ownership === 'private') {
+      return chair.status === 'in_repair' && !p.temporaryChair ? () => setOpen(<TemporaryChairDialog patient={toPicked(p)} onClose={close} />) : undefined;
+    }
     return chair
       ? () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />)
       : () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />);
@@ -297,8 +340,20 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const actionsFor = (p: PatientListItem): ReactNode => {
     const items: ActionMenuItem[] = [];
     const chair = p.currentChair;
-    if (!canManage || chair?.ownership === 'private') {
-      // Nothing to assign (or a private chair, which stays with its owner); editing / printing may still be allowed.
+    if (!canManage) {
+      // Nothing to assign; editing / printing may still be allowed.
+    } else if (chair?.ownership === 'private') {
+      // A private chair stays with its owner; while it is in repair the owner may get a temporary chair.
+      const temp = p.temporaryChair;
+      if (temp) {
+        items.push({
+          label: 'החזרת הכיסא הזמני למחסן',
+          icon: PackageOpen,
+          onSelect: () => setOpen(<ReturnDialog chair={temp} patientDisplayName={p.displayName} onClose={close} />),
+        });
+      } else if (chair.status === 'in_repair' && p.active) {
+        items.push({ label: 'שיוך כיסא זמני', icon: Clock, onSelect: () => setOpen(<TemporaryChairDialog patient={toPicked(p)} onClose={close} />) });
+      }
     } else if (!chair) {
       if (p.active) items.push({ label: 'שיוך כיסא', icon: Accessibility, onSelect: () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) });
     } else {
@@ -359,6 +414,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
               actions={actionsFor(p)}
               onAssign={canManage && p.active ? () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) : undefined}
               onSwipe={swipeFor(p)}
+              picked={canPick && p.active ? { on: picked.has(p.id), toggle: () => togglePicked(p.id) } : undefined}
             />
           ))}
         </ul>
@@ -400,11 +456,6 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
 
   return (
     <div data-department-board>
-      {canManage ? (
-        <p className="mb-4 text-navy-700">
-          {dragEnabled ? 'גוררים כיסא אל מטופל/ת או אל "מחסנים". ' : null}החלקה ימינה על מטופל/ת פותחת שיוך כיסא. לפני כל שמירה נפתח חלון אישור.
-        </p>
-      ) : null}
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -438,6 +489,14 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
           ) : null}
         </DragOverlay>
       </DndContext>
+      {picked.size > 0 ? (
+        <PrintSelectionBar
+          countLabel={picked.size === 1 ? 'נבחר/ה מטופל/ת אחד/ת' : `נבחרו ${picked.size} מטופלים`}
+          printLabel="הדפסת מדבקות שם"
+          onPrint={() => navigate(`/labels?patients=${[...picked].join(',')}`)}
+          onClear={() => setPicked(new Set())}
+        />
+      ) : null}
       {open}
     </div>
   );

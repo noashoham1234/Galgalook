@@ -34,13 +34,16 @@ const chairSelect = {
   condition: true,
   storageLocationId: true,
   ownership: true,
-  assignments: { where: { endedAt: null }, select: { id: true, patientId: true } },
+  assignments: { where: { endedAt: null }, select: { id: true, patientId: true, temporary: true } },
 } satisfies Prisma.WheelchairSelect;
 type ChairState = Prisma.WheelchairGetPayload<{ select: typeof chairSelect }>;
 
 const patientInclude = {
   department: { include: { location: true } },
-  assignments: { where: { endedAt: null }, select: { id: true, wheelchairId: true } },
+  assignments: {
+    where: { endedAt: null },
+    select: { id: true, wheelchairId: true, temporary: true, wheelchair: { select: { ownership: true, condition: true } } },
+  },
 } satisfies Prisma.PatientInclude;
 type PatientState = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
@@ -123,8 +126,8 @@ export class AssignmentsService {
   // ---------- Steps shared by the flows ----------
 
   /** Starts an assignment (chair leaves its storage room for the patient's department). */
-  private static async start(tx: Tx, actorId: string, chair: ChairState, patient: PatientState, note: string | null, reason: string, at: Date) {
-    await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: patient.id, startedAt: at, assignedById: actorId, startNote: note } });
+  private static async start(tx: Tx, actorId: string, chair: ChairState, patient: PatientState, note: string | null, reason: string, at: Date, temporary = false) {
+    await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: patient.id, startedAt: at, assignedById: actorId, startNote: note, temporary } });
     // Assigned: the location is the patient's department, so the chair keeps no storage room.
     await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
     await tx.locationEvent.create({
@@ -195,13 +198,31 @@ export class AssignmentsService {
       const patient = await AssignmentsService.patient(tx, input.patientId);
 
       AssignmentsService.assertPatientCanReceive(patient);
-      if (patient.assignments.length > 0) throw new ConflictException(ASSIGNMENT_MESSAGES.patientHasChair);
+      // A patient whose PRIVATE chair is in repair may get ONE temporary institution chair
+      // (after the 4R review); the private chair stays theirs. Otherwise: one chair per patient.
+      const own = patient.assignments.find((a) => !a.temporary);
+      let temporary = false;
+      if (own) {
+        const privateInRepair = own.wheelchair.ownership === 'private' && own.wheelchair.condition === 'in_repair';
+        if (!privateInRepair) throw new ConflictException(own.wheelchair.ownership === 'private' ? ASSIGNMENT_MESSAGES.ownerHasPrivate : ASSIGNMENT_MESSAGES.patientHasChair);
+        if (patient.assignments.some((a) => a.temporary)) throw new ConflictException(ASSIGNMENT_MESSAGES.temporaryOnlyInRepair);
+        temporary = true;
+      }
       AssignmentsService.assertAssignable(chair);
 
       // No earlier chair = no name label yet (a new one is offered for printing).
-      const firstChair = (await tx.assignment.count({ where: { patientId: patient.id } })) === 0;
+      const firstChair = !temporary && (await tx.assignment.count({ where: { patientId: patient.id } })) === 0;
       const at = new Date();
-      await AssignmentsService.start(tx, actorId, chair, patient, input.note, ASSIGNMENT_MOVE_REASONS.assigned, at);
+      await AssignmentsService.start(
+        tx,
+        actorId,
+        chair,
+        patient,
+        input.note,
+        temporary ? ASSIGNMENT_MOVE_REASONS.temporary : ASSIGNMENT_MOVE_REASONS.assigned,
+        at,
+        temporary,
+      );
       await tx.patient.update({ where: { id: patient.id }, data: { waitingSince: null } });
       await receiveRequestOnAssign(tx, input.receiveRequestId ?? null, patient.id, actorId);
       await writeAudit(tx, {
@@ -214,9 +235,10 @@ export class AssignmentsService {
           patientId: patient.id,
           department: patient.department.name,
           note: input.note,
+          ...(temporary ? { temporary: true } : {}),
         },
       });
-      return AssignmentsService.result(patient, chair, null, firstChair);
+      return { ...AssignmentsService.result(patient, chair, null, firstChair), ...(temporary ? { temporary: true } : {}) };
     });
   }
 
@@ -237,6 +259,13 @@ export class AssignmentsService {
       const patient = await AssignmentsService.patient(tx, patientId);
 
       await AssignmentsService.end(tx, actorId, active.id, chair, patient, values, ASSIGNMENT_MOVE_REASONS.returned, new Date());
+      // A temporary chair is back: the bell reminder about it is done (for every manager).
+      if (active.temporary) {
+        await tx.notification.updateMany({
+          where: { kind: 'temporary_chair_return', wheelchairId: chair.id, resolvedAt: null },
+          data: { resolvedAt: new Date(), resolvedById: actorId },
+        });
+      }
       await writeAudit(tx, {
         actorId,
         action: 'assignment.ended',
@@ -292,6 +321,10 @@ export class AssignmentsService {
       for (const id of oldChairId ? [...chairIds, oldChairId] : chairIds) chairs.set(id, await AssignmentsService.chair(tx, id));
       const first = patients.get(patientIds[0]!)!;
       if ((first.assignments[0]?.wheelchairId ?? null) !== oldChairId) throw new ConflictException(ASSIGNMENT_MESSAGES.chainChanged);
+      // A temporary chair (private chair in repair) and its patient stay out of chains.
+      if ([...patients.values()].some((p) => p.assignments.some((a) => a.temporary)) || [...chairs.values()].some((c) => c.assignments.some((a) => a.temporary))) {
+        throw new ConflictException(ASSIGNMENT_MESSAGES.temporaryInChain);
+      }
       // An owner of a private chair gets no other chair while it is private (4R-e).
       if (oldChairId && chairs.get(oldChairId)!.ownership === 'private') throw new ConflictException(ASSIGNMENT_MESSAGES.ownerHasPrivate);
 

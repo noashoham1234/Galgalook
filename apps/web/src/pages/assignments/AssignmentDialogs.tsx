@@ -13,7 +13,7 @@ import { buttonClass } from '../../components/ui.ts';
 import { ConditionChoice, DialogAlert, NoteField, StorageChoice } from './AssignmentFields.tsx';
 import { useCanOfferNameLabel } from './useCanOfferNameLabel.ts';
 import { ChainDialog } from './ChainDialog.tsx';
-import { PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
+import { ChairPicker, PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
 import { RequestQuestion } from './RequestQuestion.tsx';
 import { focusFirstError } from '../../lib/focusError.ts';
 
@@ -161,6 +161,85 @@ function AssignToPatientDialog({ chair, onClose }: { chair: PickedChair; onClose
   );
 }
 
+/**
+ * "שיוך כיסא זמני" (after the 4R review): the owner's PRIVATE chair is in repair, so they get an
+ * available institution chair meanwhile. The private chair stays theirs; the temporary one is
+ * tagged "זמני – הכיסא הפרטי בתיקון" and is returned when the private chair is back.
+ */
+export function TemporaryChairDialog({ patient, onClose }: { patient: PickedPatient; onClose: () => void }) {
+  const assign = useAssignChair();
+  const toast = useToast();
+  const [chair, setChair] = useState<PickedChair | null>(null);
+  const [step, setStep] = useState<'pick' | 'confirm'>('pick');
+  const [pickTried, setPickTried] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!chair) return;
+    setError(null);
+    try {
+      await assign.mutateAsync({ wheelchairId: chair.id, patientId: patient.id, note, receiveRequestId: null });
+      toast.show(`הכיסא ${chair.assetCode} שויך ל${patient.displayName} ככיסא זמני`, 'success', {
+        details: 'כשהכיסא הפרטי יחזור מתיקון, יוצע להחזיר את הכיסא הזמני למחסן.',
+      });
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+      focusFirstError();
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`כיסא זמני ל${patient.displayName}`} size="lg" fixedHeight={step === 'pick'}>
+      {step === 'pick' ? (
+        <>
+          <ModalBody>
+            <p className="mb-3 text-navy-800">הכיסא הפרטי בתיקון. בוחרים כיסא פנוי של המוסד לזמן התיקון.</p>
+            <ChairPicker selected={chair} onSelect={setChair} error={pickTried && !chair ? 'יש לבחור כיסא' : null} />
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+              ביטול
+            </button>
+            <button
+              type="button"
+              className={buttonClass('primary')}
+              onClick={() => {
+                if (chair) return setStep('confirm');
+                setPickTried(true);
+                focusFirstError();
+              }}
+            >
+              המשך
+            </button>
+          </ModalFooter>
+        </>
+      ) : (
+        <>
+          <ModalBody className="space-y-4">
+            <Summary>
+              לשייך את <span className="ltr-nums font-bold">{chair!.assetCode}</span> ({chair!.modelName} ·{' '}
+              <span className="ltr-nums">{chair!.seatSizeLabel}</span>) ל<strong>{patient.displayName}</strong> ככיסא זמני?
+            </Summary>
+            <NoteField label="הערה" value={note} onChange={setNote} />
+            <DialogAlert message={error} />
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
+              <ArrowRight aria-hidden="true" className="size-5" />
+              חזרה
+            </button>
+            <button type="button" className={buttonClass('primary')} disabled={assign.isPending} onClick={() => void submit()} data-autofocus>
+              {assign.isPending ? 'משייכים…' : 'שיוך כיסא זמני'}
+            </button>
+          </ModalFooter>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 /** Storage room + "הכיסא תקין" / "צריך תיקון" + note, with the field errors. */
 function useReturnFields(storageLegend?: string) {
   const [storageId, setStorageId] = useState<string | null>(null);
@@ -191,10 +270,13 @@ function useReturnFields(storageLegend?: string) {
 export function ReturnDialog({
   chair,
   patientDisplayName,
+  intro,
   onClose,
 }: {
   chair: { id: string; assetCode: string };
   patientDisplayName: string;
+  /** Replaces the first line (e.g. the temporary chair after "חזר מתיקון"). */
+  intro?: string;
   onClose: () => void;
 }) {
   const returnChair = useReturnChair();
@@ -220,8 +302,12 @@ export function ReturnDialog({
       {(
         <>
           <ModalBody className="space-y-4">
-            <p className="text-navy-800">
-              הכיסא משויך ל<strong>{patientDisplayName}</strong>. אחרי ההחזרה השיוך יסתיים והכיסא יהיה במחסן שתבחרו.
+            <p className="text-navy-800" data-return-intro>
+              {intro ?? (
+                <>
+                  הכיסא משויך ל<strong>{patientDisplayName}</strong>. אחרי ההחזרה השיוך יסתיים והכיסא יהיה במחסן שתבחרו.
+                </>
+              )}
             </p>
             {fields}
             <DialogAlert message={error} />

@@ -71,5 +71,8 @@ export const useResetPassword = () =>
     return authedRequest<TemporaryPasswordResponse>(`/users/${userId}/reset-password`, { method: 'POST', body: requestId ? { requestId } : {} });
   });
 
+/** "מחיקה" of a deactivated user (after the 4R review; the history keeps the name). */
+export const useDeleteUser = () => useUserMutation((id: string) => authedRequest<{ ok: true }>(`/users/${id}/delete`, { method: 'POST' }));
+
 export const useRevokeSessions = () =>
   useUserMutation((id: string) => authedRequest<{ sessionsEnded: number }>(`/users/${id}/revoke-sessions`, { method: 'POST' }));

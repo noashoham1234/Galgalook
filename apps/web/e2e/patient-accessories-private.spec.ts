@@ -55,3 +55,44 @@ test('a private chair is added with its owner, shows "פרטי", and has no retu
   await expect(heading.locator('[data-private]')).toHaveText('פרטי');
   await expect(page.getByRole('button', { name: /החזרה למחסן|החלפת כיסא/ })).toHaveCount(0);
 });
+
+test('a private chair in repair: a temporary chair with its tag; "חזר מתיקון" offers to return it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one flow is enough; the patient page is the same on phones');
+  const owner = await apiPatient(page, unique('זמני', testInfo.project.name));
+  const login = await page.request.post('/api/v1/auth/login', { headers: { 'x-galgalook-client': 'web' }, data: { fullName: PHYSIO.fullName, password: PHYSIO.password } });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  const catalogs = await (await page.request.get('/api/v1/catalogs', { headers })).json();
+  const storage = catalogs.locations.find((l: { type: string }) => l.type === 'storage').id;
+  const base = { modelId: catalogs.models[0].id, seatSizeId: catalogs.seatSizes[0].id, condition: 'ready', manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', notes: '' };
+  const priv = await (await page.request.post('/api/v1/wheelchairs', { headers, data: { ...base, storageLocationId: '', ownership: 'private', ownerPatientId: owner.id } })).json();
+  const spare = await (await page.request.post('/api/v1/wheelchairs', { headers, data: { ...base, storageLocationId: storage } })).json();
+  expect((await page.request.post(`/api/v1/wheelchairs/${priv.id}/repairs`, { headers, data: { note: '' } })).status()).toBe(200);
+
+  await loginViaApi(page, PHYSIO);
+  await page.goto(`/patients/${owner.id}`);
+  await page.getByRole('button', { name: 'שיוך כיסא זמני' }).click();
+  const dialog = page.getByRole('dialog', { name: /כיסא זמני ל/ });
+  await dialog.getByLabel('חיפוש כיסא').fill(spare.assetCode);
+  await dialog.getByRole('radio', { name: new RegExp(`${spare.assetCode}(?![0-9])`) }).click();
+  await dialog.getByRole('button', { name: 'המשך' }).click();
+  await dialog.getByRole('button', { name: 'שיוך כיסא זמני' }).click();
+  await expect(dialog).toHaveCount(0);
+  const temp = page.locator('[data-temporary-chair]');
+  await expect(temp.locator('[data-temporary]')).toHaveText('זמני – הכיסא הפרטי בתיקון');
+  await expect(temp).toContainText(spare.assetCode);
+  // The department page shows the tag too.
+  await openDepartment(page, 'שוהם');
+  await expect(page.locator(`[data-patient-card="${owner.displayName}"] [data-temporary]`)).toBeVisible();
+
+  // The private chair is back: a dialog offers to return the temporary one.
+  await page.goto(`/wheelchairs/${priv.id}`);
+  await page.getByRole('button', { name: 'חזר מתיקון' }).click();
+  const back = page.getByRole('dialog', { name: `החזרת ${spare.assetCode} למחסן` });
+  await expect(back.locator('[data-return-intro]')).toContainText('חזר אליו/ה');
+  await back.locator('[data-choice]').first().click();
+  await back.getByText('הכיסא תקין').click();
+  await back.getByRole('button', { name: 'החזרה' }).click();
+  await expect(back).toHaveCount(0);
+  await page.goto(`/patients/${owner.id}`);
+  await expect(page.locator('[data-temporary-chair]')).toHaveCount(0);
+});

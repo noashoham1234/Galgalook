@@ -192,6 +192,14 @@ const cases: Case[] = [
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
+  {
+    name: 'delete a deactivated user',
+    allowed: ADMINS,
+    run: async (a) => {
+      const user = await prisma.user.create({ data: { loginName: `מחיקה ${unique()}`, fullName: 'מחיקה הרשאות', role: 'physiotherapist', active: false, passwordHash: 'x' } });
+      return a.post(`/users/${user.id}/delete`);
+    },
+  },
 ];
 
 describe('permissions matrix (server-enforced)', () => {

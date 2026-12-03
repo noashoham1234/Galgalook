@@ -24,6 +24,8 @@ export const USER_MESSAGES = {
   selfReset: 'כדי לשנות את הסיסמה שלך, השתמשו ב"החלפת סיסמה".',
   lastManager: 'חייב להישאר לפחות מנהל/ת פיזיותרפיה פעיל/ה אחד/ת.',
   departmentUnknown: DEPARTMENT_UNKNOWN_MESSAGE,
+  deleteActive: 'אפשר למחוק רק משתמש/ת מושבת/ת. יש להשבית קודם.',
+  selfDelete: 'אי אפשר למחוק את עצמך.',
 } as const;
 
 /** Actions shown in the user-changes log ("יומן שינויים"). */
@@ -33,6 +35,7 @@ export const USER_AUDIT_ACTIONS = [
   'user.updated',
   'user.deactivated',
   'user.reactivated',
+  'user.deleted',
   'user.password_reset',
   'user.sessions_revoked',
   'auth.password_changed',
@@ -104,7 +107,8 @@ export class UsersService {
    */
   private async findOrThrow(tx: Tx, id: string): Promise<User> {
     const user = await tx.user.findUnique({ where: { id } });
-    if (!user) throw new NotFoundException(USER_MESSAGES.notFound);
+    // A deleted user is gone for user management (the row stays for the history).
+    if (!user || user.deletedAt) throw new NotFoundException(USER_MESSAGES.notFound);
     return user;
   }
 
@@ -120,6 +124,7 @@ export class UsersService {
     const status = query.status ?? 'all';
     const users = await this.prisma.user.findMany({
       where: {
+        deletedAt: null,
         ...(query.role ? { role: query.role } : {}),
         ...(status === 'all' ? {} : { active: status === 'active' }),
         ...(q
@@ -264,6 +269,35 @@ export class UsersService {
       return saved;
     });
     return this.managed(user);
+  }
+
+  /**
+   * "מחיקה" (after the 4R review): only a deactivated user, never oneself. The row stays (the
+   * history and the audit log keep the name); the user disappears from the list and cannot log
+   * in – the login name is freed (a new user may get the same name). Audited with who deleted.
+   */
+  async remove(actorId: string, id: string): Promise<{ ok: true }> {
+    await this.serialized(async (tx) => {
+      const current = await this.findOrThrow(tx, id);
+      if (id === actorId) throw conflict(USER_MESSAGES.selfDelete);
+      if (current.active) throw conflict(USER_MESSAGES.deleteActive);
+      const at = new Date();
+      await tx.user.update({
+        where: { id },
+        data: { deletedAt: at, deletedById: actorId, loginName: `deleted:${id}`, mobilePhone: null },
+      });
+      await revokeAllSessions(tx, id, 'user_deleted');
+      await writeAudit(tx, {
+        actorId,
+        action: 'user.deleted',
+        entityType: 'user',
+        entityId: id,
+        targetUserId: id,
+        before: { fullName: current.fullName, role: current.role },
+        after: { deleted: true },
+      });
+    });
+    return { ok: true };
   }
 
   /** New temporary password (shown once), must be changed at next login; ends all sessions; unlocks. */

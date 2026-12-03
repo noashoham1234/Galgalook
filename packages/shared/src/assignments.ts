@@ -121,6 +121,8 @@ export const ASSIGNMENT_MESSAGES = {
   patientNoChair: 'למטופל/ת אין כרגע כיסא.',
   storageMissing: 'יש לבחור אחד מהמחסנים',
   privateChair: 'כיסא פרטי נשאר תמיד אצל הבעלים: אי אפשר לשייך, להעביר או להחזיר אותו למחסן.',
+  temporaryOnlyInRepair: 'כיסא זמני ניתן רק כשהכיסא הפרטי של המטופל/ת בתיקון, ורק כיסא אחד.',
+  temporaryInChain: 'כיסא זמני (כשהכיסא הפרטי בתיקון) לא עובר בשרשרת. מחזירים אותו למחסן כשהכיסא הפרטי חוזר.',
   ownerHasPrivate: 'למטופל/ת יש כיסא פרטי. כדי לתת לו/ה כיסא של המוסד, קודם מסמנים את הכיסא הפרטי "של המוסד" ומחזירים אותו.',
   chainChanged: 'אחד הכיסאות בשרשרת עבר בינתיים למטופל/ת אחר/ת. יש לפתוח את השיוך מחדש.',
   chainRepeat: 'אותו כיסא או אותו/ה מטופל/ת מופיעים פעמיים בשרשרת.',
@@ -134,7 +136,11 @@ export const ASSIGNMENT_MOVE_REASONS = {
   replacedIn: 'החלפת כיסא – שיוך למטופל/ת',
   replacedOut: 'החלפת כיסא – החזרה למחסן',
   transferred: 'העברת כיסא בין מטופלים',
+  temporary: 'כיסא זמני – הכיסא הפרטי בתיקון',
 } as const;
+
+/** The tag next to a temporary chair (patient page, department page). */
+export const TEMPORARY_CHAIR_TAG = 'זמני – הכיסא הפרטי בתיקון';
 
 /** Why a chair cannot be given to a patient now (null = it can). Same rule as `isAssignable`. */
 export function chairAssignProblem(chair: { lifecycle: LifecycleState; condition: Condition; hasActiveAssignment: boolean }): string | null {
@@ -176,6 +182,8 @@ export interface AssignmentResult {
   assetCode: string | null;
   /** Assign only: the patient never had a chair before, so there is no name label yet. */
   firstChair: boolean;
+  /** Assign only: a temporary chair while the patient's private chair is in repair. */
+  temporary?: boolean;
   /** The chair that went back to storage (return / replacement). */
   returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition } | null;
 }

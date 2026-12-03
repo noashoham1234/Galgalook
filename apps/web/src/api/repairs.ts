@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OpenRepairInput, OpenRepairItem } from '@galgalook/shared';
+import type { OpenRepairInput, OpenRepairItem, CloseRepairResult } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Repairs ("בתיקון" as a simple state, 4R-d) – always the real API. */
@@ -9,7 +9,7 @@ export function useOpenRepairs() {
 }
 
 /** Sending / getting back changes the chair, the lists and the dashboard: refresh them. */
-function useRepairMutation<T extends { wheelchairId: string }>(request: (vars: T) => Promise<{ repairId: string }>) {
+function useRepairMutation<T extends { wheelchairId: string }, R extends { repairId: string }>(request: (vars: T) => Promise<R>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: request,
@@ -27,5 +27,5 @@ export const useStartRepair = () =>
 /** "חזר מתיקון" */
 export const useFinishRepair = () =>
   useRepairMutation(({ wheelchairId }: { wheelchairId: string }) =>
-    authedRequest<{ repairId: string }>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs/close`, { method: 'POST', body: {} }),
+    authedRequest<CloseRepairResult>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs/close`, { method: 'POST', body: {} }),
   );

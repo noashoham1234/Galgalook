@@ -155,6 +155,15 @@ export function duplicatePatientNameMessage(departmentNames: string[]): string {
 }
 
 /** One row in the patients list. */
+export interface PatientChairSummary {
+  id: string;
+  assetCode: string;
+  modelName: string;
+  seatSizeLabel: string;
+  status: WheelchairStatus;
+  ownership: ChairOwnership;
+}
+
 export interface PatientListItem {
   id: string;
   firstName: string | null;
@@ -169,7 +178,12 @@ export interface PatientListItem {
   active: boolean;
   presence: PatientPresence;
   /** The chair assigned to the patient now (also while in repair). */
-  currentChair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; status: WheelchairStatus; ownership: ChairOwnership } | null;
+  currentChair: PatientChairSummary | null;
+  /**
+   * A temporary institution chair while the patient's PRIVATE chair is in repair (after the 4R
+   * review): tag "זמני – הכיסא הפרטי בתיקון". The private chair stays `currentChair`.
+   */
+  temporaryChair: PatientChairSummary | null;
   /** Which name parts are automatic suggestions not checked yet. */
   nameAuto: NameAuto;
   /** The patient's open / ordered chair request ("נשלחה בקשה לכיסא" tag while not answered). */

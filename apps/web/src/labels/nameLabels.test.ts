@@ -53,7 +53,8 @@ describe('patient name labels', () => {
   it('top to bottom: strip + white box with "מחלקת X" in the department color, Hebrew name, English name, accessories; logo bottom left', () => {
     const [page] = layoutNameLabels([patient(1)], style);
     const items = page!.items;
-    const [strip, box] = items.filter((i): i is Extract<PageItem, { kind: 'rect' }> => i.kind === 'rect');
+    // The first rect is the light grey background of "ללא רקע".
+    const [, strip, box] = items.filter((i): i is Extract<PageItem, { kind: 'rect' }> => i.kind === 'rect');
     expect(strip).toMatchObject({ fill: '#a9b7a0' });
     expect(box).toMatchObject({ fill: '#ffffff', stroke: expect.any(String) });
     const [dept, hebrew, english, accessories] = texts(items);
@@ -89,6 +90,11 @@ describe('patient name labels', () => {
   it('a kept picture is not printed while another background is chosen', () => {
     const [page] = layoutNameLabels([patient(1)], { ...style, backgroundMode: 'none', background: 'data:image/jpeg;base64,BBBB' });
     expect(page!.items.some((i) => i.kind === 'image' && i.fit === 'cover')).toBe(false);
+  });
+
+  it('"ללא רקע" is a very light grey (#f7f7f7) under the whole label', () => {
+    const [page] = layoutNameLabels([patient(1)], { ...style, backgroundMode: 'none' });
+    expect(page!.items[0]).toMatchObject({ kind: 'rect', fill: '#f7f7f7' });
   });
 
   it('"צבע רקע" fills the label under the strip, and the text stays readable on any color', () => {

@@ -1,4 +1,4 @@
-import { contrastRatio, type InstitutionSettings, type NameLabelPatient } from '@galgalook/shared';
+import { contrastRatio, PLAIN_LABEL_BACKGROUND, type InstitutionSettings, type NameLabelPatient } from '@galgalook/shared';
 import type { LabelPage, PageItem } from './types.ts';
 
 /**
@@ -51,6 +51,8 @@ function lighten(hex: string, amount: number): string {
  * (lighter) shade until the dark ink does. So the names and "ציוד נלווה" stay readable.
  */
 export function labelColors(style: Pick<NameLabelStyle, 'backgroundMode' | 'backgroundColor'>): { fill: string | null; ink: string } {
+  // "ללא רקע": a very light grey (after the 4R review); a picture is drawn by itself.
+  if (style.backgroundMode === 'none') return { fill: PLAIN_LABEL_BACKGROUND, ink: INK };
   if (style.backgroundMode !== 'color' || !style.backgroundColor) return { fill: null, ink: INK };
   const color = style.backgroundColor.toLowerCase();
   if (contrastRatio(color, INK) >= MIN_CONTRAST) return { fill: color, ink: INK };
@@ -71,7 +73,7 @@ export function nameLabelItems(patient: NameLabelPatient, style: NameLabelStyle,
   const cx = w / 2;
   const items: PageItem[] = [];
   const { fill, ink } = labelColors(style);
-  // The background (2026-12-01): none (white), a color filling the whole label under the strip, or the picture.
+  // The background (2026-12-01): none (light grey since 2026-12-02), a color filling the whole label under the strip, or the picture.
   if (fill) {
     items.push({ kind: 'rect', x: 0, y: top, w, h, fill });
   } else if (style.backgroundMode === 'image' && style.background) {

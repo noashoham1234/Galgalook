@@ -16,6 +16,16 @@ export const REPAIR_MESSAGES = {
 } as const;
 
 /** POST /wheelchairs/:id/repairs – "שליחה לתיקון" (an optional short note). */
+/**
+ * The answer of "חזר מתיקון". A private chair whose owner has a temporary chair: that chair
+ * (the screen offers to return it to storage at once; a bell reminder goes to the physio
+ * managers until it is returned – after the 4R review).
+ */
+export interface CloseRepairResult {
+  repairId: string;
+  temporaryChair: { id: string; assetCode: string; patientDisplayName: string } | null;
+}
+
 export const openRepairSchema = z.object({ note: noteField });
 /** POST /wheelchairs/:id/repairs/close – "חזר מתיקון" (nothing to fill in). */
 export const closeRepairSchema = z.object({});

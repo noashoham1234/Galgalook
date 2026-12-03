@@ -4,6 +4,7 @@ import {
   formatPatientName,
   formatSeatSize,
   REPAIR_MESSAGES,
+  type CloseRepairResult,
   type OpenRepairItem,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
@@ -30,7 +31,10 @@ export class RepairsService {
   private static async lockedChair(tx: Tx, id: string) {
     if (!isUuid(id)) throw new NotFoundException(CHAIR_MESSAGES.notFound);
     await tx.$queryRaw`SELECT id FROM wheelchairs WHERE id = ${id}::uuid FOR UPDATE`;
-    const chair = await tx.wheelchair.findUnique({ where: { id }, select: { id: true, assetNumber: true, lifecycle: true, condition: true } });
+    const chair = await tx.wheelchair.findUnique({
+      where: { id },
+      select: { id: true, assetNumber: true, lifecycle: true, condition: true, ownership: true, ownerPatientId: true },
+    });
     if (!chair) throw new NotFoundException(CHAIR_MESSAGES.notFound);
     return chair;
   }
@@ -52,7 +56,7 @@ export class RepairsService {
     });
   }
 
-  async close(actorId: string, wheelchairId: string): Promise<{ repairId: string }> {
+  async close(actorId: string, wheelchairId: string): Promise<CloseRepairResult> {
     return this.prisma.$transaction(async (tx) => {
       const chair = await RepairsService.lockedChair(tx, wheelchairId);
       const open = await findOpenRepair(tx, chair.id);
@@ -67,7 +71,27 @@ export class RepairsService {
         entityId: chair.id,
         after: { chair: formatAssetCode(chair.assetNumber) },
       });
-      return { repairId: open.id };
+      // A private chair is back with its owner: a temporary chair they got meanwhile should go
+      // back to storage. The screen offers it now; the physio managers get a bell reminder until
+      // it is returned (the return resolves it).
+      let temporaryChair: CloseRepairResult['temporaryChair'] = null;
+      if (chair.ownership === 'private' && chair.ownerPatientId) {
+        const temp = await tx.assignment.findFirst({
+          where: { patientId: chair.ownerPatientId, endedAt: null, temporary: true },
+          include: { wheelchair: { select: { id: true, assetNumber: true } }, patient: true },
+        });
+        if (temp) {
+          temporaryChair = { id: temp.wheelchair.id, assetCode: formatAssetCode(temp.wheelchair.assetNumber), patientDisplayName: formatPatientName(temp.patient) };
+          const managers = await tx.user.findMany({ where: { active: true, role: 'physio_manager' }, select: { id: true } });
+          const already = await tx.notification.count({ where: { kind: 'temporary_chair_return', wheelchairId: temp.wheelchair.id, resolvedAt: null } });
+          if (managers.length && already === 0) {
+            await tx.notification.createMany({
+              data: managers.map((m) => ({ userId: m.id, kind: 'temporary_chair_return', wheelchairId: temp.wheelchair.id, subjectUserId: actorId })),
+            });
+          }
+        }
+      }
+      return { repairId: open.id, temporaryChair };
     });
   }
 

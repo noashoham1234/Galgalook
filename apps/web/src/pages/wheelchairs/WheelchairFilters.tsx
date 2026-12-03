@@ -32,7 +32,18 @@ function ToggleChip({ checked, onChange, children }: { checked: boolean; onChang
  * The chair-list filters (2026-12-02): "זמין / משויך" and the seat sizes – nothing else.
  * Without a status choice the list shows every chair except retired ones.
  */
-export function ChairListFilters({ query, catalogs, onChange }: { query: WheelchairQuery; catalogs: Catalogs | undefined; onChange: Update }) {
+export function ChairListFilters({
+  query,
+  catalogs,
+  onChange,
+  showSizes = true,
+}: {
+  query: WheelchairQuery;
+  catalogs: Catalogs | undefined;
+  onChange: Update;
+  /** Phones show only "זמין / משויך" (after the 4R review). */
+  showSizes?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:gap-x-8">
       <fieldset>
@@ -45,8 +56,9 @@ export function ChairListFilters({ query, catalogs, onChange }: { query: Wheelch
           ))}
         </div>
       </fieldset>
-      <fieldset>
-        <legend className="mb-2 font-medium text-navy-900">מידה</legend>
+      {showSizes ? (
+        <fieldset>
+          <legend className="mb-2 font-medium text-navy-900">מידה</legend>
         <div className="flex flex-wrap gap-2">
           {catalogs?.seatSizes.map((size) => (
             <ToggleChip
@@ -58,7 +70,8 @@ export function ChairListFilters({ query, catalogs, onChange }: { query: Wheelch
             </ToggleChip>
           ))}
         </div>
-      </fieldset>
+        </fieldset>
+      ) : null}
     </div>
   );
 }

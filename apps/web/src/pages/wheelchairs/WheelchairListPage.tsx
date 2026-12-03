@@ -1,5 +1,5 @@
 import type { WheelchairQuery } from '@galgalook/shared';
-import { CheckSquare, ChevronLeft, Plus, QrCode, X } from 'lucide-react';
+import { ChevronLeft, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -17,6 +17,7 @@ import { SearchField } from '../../components/SearchField.tsx';
 import { buildFilterChips } from '../../lib/activeFilters.ts';
 import { CLEAR_ALL_FILTERS, parseWheelchairQuery, toSearchParams } from '../../lib/wheelchairQueryParams.ts';
 import { ChairListFilters } from './WheelchairFilters.tsx';
+import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 
 // ---------- Selection (for printing QR labels) ----------
 
@@ -94,31 +95,6 @@ function RowCheckbox({ item, selection }: { item: WheelchairListItem; selection:
   );
 }
 
-function SelectionBar({ selection, onDone }: { selection: Selection; onDone: () => void }) {
-  const navigate = useNavigate();
-  const count = selection.selected.size;
-
-  // The print screen gets the selected chairs in its address.
-  const printLabels = () => navigate(`/labels?chairs=${[...selection.selected].join(',')}`);
-
-  return (
-    <div
-
-      className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4"
-    >
-      <p className="me-auto font-semibold text-navy-950">{selectedCountLabel(count)}</p>
-      <button type="button" className={buttonClass('ghost')} onClick={onDone}>
-        <X aria-hidden="true" className="size-5" />
-        ביטול הבחירה
-      </button>
-      <button type="button" className={buttonClass('primary')} onClick={printLabels}>
-        <QrCode aria-hidden="true" className="size-5" />
-        הדפסת ברקודים
-      </button>
-    </div>
-  );
-}
-
 // ---------- Results ----------
 
 /**
@@ -181,16 +157,21 @@ export function WheelchairListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parseWheelchairQuery(searchParams), [searchParams]);
   const selection = useSelection();
-  // Selecting chairs is for printing barcode labels – a computer-only screen; the checkboxes
-  // appear only after "בחירה להדפסה".
+  const navigate = useNavigate();
+  // Selecting chairs is for printing barcode labels: a checkbox by every chair (after the 4R
+  // review, computer and phone); the print bar appears once something is chosen.
   const phone = useIsPhone();
-  const canSelect = useCan('labels.print') && !phone;
-  const [selecting, setSelecting] = useState(false);
-  const selectable = canSelect && selecting;
+  const selectable = useCan('labels.print');
 
   const catalogs = useCatalogs();
   // Always the newest chair first (no sort choice), without retired chairs (found by their code).
-  const list = useWheelchairList({ ...query, sortBy: undefined, sortDir: 'desc', hideRetired: true });
+  const list = useWheelchairList({
+    ...query,
+    sortBy: undefined,
+    sortDir: 'desc',
+    // "הוצאו משימוש" on the dashboard asks for retired chairs explicitly.
+    hideRetired: !query.statuses?.includes('retired'),
+  });
 
   // Built from the LATEST address (not this render's copy): two quick changes in a row
   // (e.g. "ניקוי הכול" and then a location) must not bring back an old filter.
@@ -228,7 +209,7 @@ export function WheelchairListPage() {
           value={query.q}
           onChange={(q) => update({ q })}
         />
-        <ChairListFilters query={query} catalogs={catalogs.data} onChange={update} />
+        <ChairListFilters query={query} catalogs={catalogs.data} onChange={update} showSizes={!phone} />
       </section>
 
       {chips.length > 0 ? (
@@ -269,16 +250,7 @@ export function WheelchairListPage() {
         ) : (
           <div className={list.isPlaceholderData ? 'opacity-60 transition-opacity' : ''}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-1">
-              {selectable ? (
-                <SelectPageCheckbox items={list.data.items} selection={selection} />
-              ) : canSelect ? (
-                <button type="button" className={buttonClass('ghost', 'min-h-11 text-sm')} onClick={() => setSelecting(true)}>
-                  <CheckSquare aria-hidden="true" className="size-5" />
-                  בחירה להדפסה
-                </button>
-              ) : (
-                <span />
-              )}
+              {selectable ? <SelectPageCheckbox items={list.data.items} selection={selection} /> : <span />}
               <p className="text-sm text-navy-600" aria-live="polite">
                 {selection.selected.size > 0 ? selectedCountLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
               </p>
@@ -299,13 +271,12 @@ export function WheelchairListPage() {
         )}
       </section>
 
-      {selectable ? (
-        <SelectionBar
-          selection={selection}
-          onDone={() => {
-            selection.clear();
-            setSelecting(false);
-          }}
+      {selectable && selection.selected.size > 0 ? (
+        <PrintSelectionBar
+          countLabel={selectedCountLabel(selection.selected.size)}
+          printLabel="הדפסת ברקודים"
+          onPrint={() => navigate(`/labels?chairs=${[...selection.selected].join(',')}`)}
+          onClear={selection.clear}
         />
       ) : null}
     </>

@@ -223,6 +223,13 @@ export function LocationsPage() {
         {icon}
         {title}
       </h2>
+      {/* "הוספת מחלקה" above the departments, "הוספת מחסן" above the storage rooms (after the 4R review). */}
+      {canEdit ? (
+        <button type="button" className={buttonClass('secondary')} onClick={() => setEditing({ kind })}>
+          <Plus aria-hidden="true" className="size-5" />
+          {KIND_WORDS[kind].add}
+        </button>
+      ) : null}
     </div>
   );
 
@@ -233,20 +240,7 @@ export function LocationsPage() {
 
   return (
     <>
-      <PageHeader
-        title="מחלקות"
-        actions={
-          canEdit ? (
-            <ActionMenu
-              label="הוספת מחלקה או מחסן"
-              items={[
-                { label: KIND_WORDS.departments.add, icon: Plus, onSelect: () => setEditing({ kind: 'departments' }) },
-                { label: KIND_WORDS.storage.add, icon: Plus, onSelect: () => setEditing({ kind: 'storage' }) },
-              ]}
-            />
-          ) : null
-        }
-      />
+      <PageHeader title="מחלקות" />
       <SearchField
         id="patient-search"
         label="חיפוש מטופל/ת"

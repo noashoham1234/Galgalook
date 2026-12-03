@@ -181,4 +181,41 @@ describe('private chairs (4R-e)', () => {
     const back = await physio.put(`/wheelchairs/${free.id}`, { ...body, storageLocationId: '', ownership: 'institution' });
     expect(back.body).toMatchObject({ ownership: 'institution', ownerPatientId: null });
   });
+
+  it('a temporary chair while the private chair is in repair: tag data, bell for the managers until it is returned', async () => {
+    const owner = await newPatient('זמני');
+    const priv = (await physio.post('/wheelchairs', await chairBody({ ownership: 'private', ownerPatientId: owner.id }))).body;
+    const free = await prisma.wheelchair.findFirstOrThrow({ where: { lifecycle: 'active', condition: 'ready', ownership: 'institution', assignments: { none: { endedAt: null } } } });
+    const storage = (await prisma.location.findFirstOrThrow({ where: { type: 'storage' } })).id;
+    // Not in repair: no other chair.
+    expect((await physio.post('/assignments', { wheelchairId: free.id, patientId: owner.id })).status).toBe(409);
+    await physio.post(`/wheelchairs/${priv.id}/repairs`, { note: 'גלגל' }).expect(200);
+    const temp = await physio.post('/assignments', { wheelchairId: free.id, patientId: owner.id });
+    expect(temp.status, JSON.stringify(temp.body)).toBe(200);
+    expect(temp.body).toMatchObject({ temporary: true, firstChair: false });
+    // Only one temporary chair.
+    const second = await prisma.wheelchair.findFirstOrThrow({ where: { lifecycle: 'active', condition: 'ready', ownership: 'institution', assignments: { none: { endedAt: null } } } });
+    expect((await physio.post('/assignments', { wheelchairId: second.id, patientId: owner.id })).status).toBe(409);
+    // The private chair stays the patient's chair; the temporary one is shown separately.
+    const p = (await physio.get(`/patients/${owner.id}`)).body as PatientListItem;
+    expect(p.currentChair?.id).toBe(priv.id);
+    expect(p.temporaryChair?.id).toBe(free.id);
+    // Never in a chain.
+    const other = await newPatient('שרשרת');
+    expect((await physio.post('/assignments/chain', { links: [{ patientId: other.id, wheelchairId: free.id }] })).status).toBe(409);
+
+    // A physio manager to receive the reminder.
+    const manager = await loginAs(app, prisma, 'manager', 'physio_manager');
+    const back = await physio.post(`/wheelchairs/${priv.id}/repairs/close`, {});
+    expect(back.status).toBe(200);
+    expect(back.body.temporaryChair).toMatchObject({ id: free.id });
+    const bell = (await manager.get('/notifications')).body;
+    expect(bell.items.find((n: { kind: string }) => n.kind === 'temporary_chair_return')).toMatchObject({ chair: { id: free.id, holder: { id: owner.id } } });
+    // Returning the temporary chair resolves the reminder.
+    expect((await physio.post(`/wheelchairs/${free.id}/return`, { storageLocationId: storage, condition: 'ready' })).status).toBe(200);
+    expect((await manager.get('/notifications')).body.items.some((n: { kind: string }) => n.kind === 'temporary_chair_return')).toBe(false);
+    const after = (await physio.get(`/patients/${owner.id}`)).body as PatientListItem;
+    expect(after.temporaryChair).toBeNull();
+    expect(after.currentChair?.id).toBe(priv.id);
+  });
 });

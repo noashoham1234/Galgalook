@@ -1,9 +1,9 @@
 import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole, formatMobilePhone } from '@galgalook/shared';
-import { KeyRound, MonitorOff, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, MonitorOff, Pencil, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRefreshNotifications } from '../../api/notifications.ts';
-import { useResetPassword, useRevokeSessions, useSetUserActive, useUserAudit, useUsers, type UserFilters } from '../../api/users.ts';
+import { useDeleteUser, useResetPassword, useRevokeSessions, useSetUserActive, useUserAudit, useUsers, type UserFilters } from '../../api/users.ts';
 import { useAuth } from '../../auth/useAuth.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { ConfirmDialog } from '../../components/Modal.tsx';
@@ -34,7 +34,7 @@ function Badge({ tone, children }: { tone: 'green' | 'grey' | 'amber' | 'red'; c
   );
 }
 
-type PendingAction = { kind: 'deactivate' | 'reset' | 'revoke'; user: ManagedUser } | null;
+type PendingAction = { kind: 'deactivate' | 'reset' | 'revoke' | 'delete'; user: ManagedUser } | null;
 
 function UsersTab({ myId }: { myId: string }) {
   const toast = useToast();
@@ -47,6 +47,7 @@ function UsersTab({ myId }: { myId: string }) {
   const setActive = useSetUserActive();
   const reset = useResetPassword();
   const revoke = useRevokeSessions();
+  const removeUser = useDeleteUser();
   const refreshBell = useRefreshNotifications();
   // From the bell ("… ביקש/ה איפוס סיסמה"): open the reset confirmation for that user.
   const [params, setParams] = useSearchParams();
@@ -75,6 +76,9 @@ function UsersTab({ myId }: { myId: string }) {
       if (kind === 'deactivate') {
         await setActive.mutateAsync({ id: user.id, active: false });
         toast.show(`${user.fullName} הושבת/ה ונותק/ה מכל המכשירים`, 'success');
+      } else if (kind === 'delete') {
+        await removeUser.mutateAsync(user.id);
+        toast.show(`${user.fullName} נמחק/ה. השם נשמר בהיסטוריה וביומן השינויים.`, 'success');
       } else if (kind === 'reset') {
         setPassword({ result: await reset.mutateAsync(user.id), kind: 'reset' });
         void refreshBell();
@@ -124,6 +128,8 @@ function UsersTab({ myId }: { myId: string }) {
             disabledReason: self ? 'אי אפשר להשבית את עצמך' : undefined,
           }
         : { label: 'הפעלה מחדש', icon: UserCheck, onSelect: () => void reactivate(user) },
+      // Only a deactivated user can be deleted (after the 4R review).
+      ...(user.active || self ? [] : [{ label: 'מחיקה', icon: Trash2, danger: true, onSelect: () => setPending({ kind: 'delete', user }) }]),
     ];
   };
 
@@ -138,6 +144,11 @@ function UsersTab({ myId }: { myId: string }) {
           title: `לאפס את הסיסמה של ${pending.user.fullName}?`,
           message: 'תיווצר סיסמה זמנית חדשה, הסיסמה הנוכחית תפסיק לעבוד, וכל החיבורים הפעילים יתנתקו.',
           label: 'איפוס סיסמה',
+        },
+        delete: {
+          title: `למחוק את ${pending.user.fullName}?`,
+          message: 'המשתמש/ת ייעלם/תיעלם מהרשימה ולא יוכל/תוכל להיכנס. ההיסטוריה ויומן השינויים ימשיכו להציג את השם. אי אפשר לבטל את המחיקה.',
+          label: 'מחיקה',
         },
         revoke: {
           title: `לנתק את ${pending.user.fullName} מכל המכשירים?`,
@@ -253,7 +264,7 @@ function UsersTab({ myId }: { myId: string }) {
         message={confirmText?.message ?? ''}
         confirmLabel={confirmText?.label ?? ''}
         cancelLabel="ביטול"
-        confirmVariant={pending?.kind === 'deactivate' ? 'danger' : 'primary'}
+        confirmVariant={pending?.kind === 'deactivate' || pending?.kind === 'delete' ? 'danger' : 'primary'}
         onCancel={() => setPending(null)}
         onConfirm={() => void confirm()}
       />

@@ -12,7 +12,7 @@ import { focusFirstError } from '../../lib/focusError.ts';
 import { DialogAlert, NoteField } from '../assignments/AssignmentFields.tsx';
 import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
 import { openMaintenanceForm } from './maintenanceForm.ts';
-import { useBackFromRepair } from './useBackFromRepair.ts';
+import { useBackFromRepair } from './useBackFromRepair.tsx';
 
 /**
  * Maintenance (4R-d, 2026-12-02): no repair management in the system – the maintenance team
@@ -83,8 +83,15 @@ export function ChairRepairActions({ chair }: { chair: { id: string; assetCode: 
   const [open, setOpen] = useState(false);
   const back = useBackFromRepair();
   if (!allowed || chair.lifecycle === 'retired') return null;
-  if (chair.condition === 'in_repair') {
-    return <ActionButton icon={<CheckCircle2 aria-hidden="true" className="size-5" />} label="חזר מתיקון" blocked={null} onClick={() => void back.run(chair)} />;
+  if (chair.condition === 'in_repair' || back.dialog) {
+    return (
+      <>
+        {chair.condition === 'in_repair' ? (
+          <ActionButton icon={<CheckCircle2 aria-hidden="true" className="size-5" />} label="חזר מתיקון" blocked={null} onClick={() => void back.run(chair)} />
+        ) : null}
+        {back.dialog}
+      </>
+    );
   }
   return (
     <>

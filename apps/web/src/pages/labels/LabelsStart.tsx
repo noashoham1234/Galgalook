@@ -1,10 +1,11 @@
-import { Accessibility, ArrowRight, Printer, QrCode, UserRound } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Accessibility, ArrowRight, QrCode, UserRound } from 'lucide-react';
+import { useState } from 'react';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { cardClass } from '../../components/ui.ts';
+import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 
 const checkbox = 'size-5 shrink-0 accent-teal-700';
 
@@ -15,64 +16,82 @@ function toggle(set: ReadonlySet<string>, id: string, on: boolean): Set<string> 
   return next;
 }
 
-/** "מדבקות שם": a department, then its patients (several together). */
+/**
+ * "מדבקות שם" (after the 4R review): the patients in the institution as a list with
+ * checkboxes – click a patient to choose them. The departments are buttons above the list
+ * (no browser drop-down, which went off the screen), "כל המחלקות" first; a search by name.
+ * The print bar appears at the bottom once someone is chosen.
+ */
 function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
   const catalogs = useCatalogs();
   const [departmentId, setDepartmentId] = useState('');
+  const [q, setQ] = useState<string | undefined>(undefined);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const patients = usePatients({ departmentId: departmentId || undefined, status: 'active' });
-  const selectId = useId();
-  const list = departmentId ? (patients.data ?? []) : [];
+  const patients = usePatients({ q, departmentId: departmentId || undefined, status: 'active' });
+  const list = patients.data ?? [];
   const allOn = list.length > 0 && list.every((p) => selected.has(p.id));
+  const departments = catalogs.data?.departments ?? [];
+  const chip = (id: string, name: string) => (
+    <button
+      key={id || 'all'}
+      type="button"
+      aria-pressed={departmentId === id}
+      onClick={() => setDepartmentId(id)}
+      className={`min-h-11 rounded-full border px-4 ${departmentId === id ? 'border-teal-600 bg-teal-50 font-semibold text-teal-900' : 'border-navy-200 bg-white text-navy-800'}`}
+    >
+      {name}
+    </button>
+  );
   return (
-    <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-label="בחירת מטופלים">
-      <div className="flex flex-col gap-1.5 sm:max-w-xs">
-        <label htmlFor={selectId} className="font-medium text-navy-900">
-          מחלקה
-        </label>
-        <select id={selectId} className={inputClass} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-          <option value="">בחרו מחלקה</option>
-          {catalogs.data?.departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      {!departmentId ? null : patients.isPending ? (
-        <LoadingState label="טוען מטופלים…" />
-      ) : patients.isError ? (
-        <ErrorState onRetry={() => void patients.refetch()} />
-      ) : list.length === 0 ? (
-        <EmptyState title="אין מטופלים במחלקה" />
-      ) : (
-        <>
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
-            <input
-              type="checkbox"
-              className={checkbox}
-              checked={allOn}
-              onChange={(e) => setSelected((s) => list.reduce((acc, p) => toggle(acc, p.id, e.target.checked), new Set(s)))}
-            />
-            בחירת כל המטופלים במחלקה
-          </label>
-          <ul className="divide-y divide-navy-100" aria-label="מטופלים">
-            {list.map((p) => (
-              <li key={p.id}>
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 py-2 text-navy-900">
-                  <input type="checkbox" className={checkbox} checked={selected.has(p.id)} onChange={(e) => setSelected((s) => toggle(s, p.id, e.target.checked))} />
-                  {p.displayName}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <button type="button" className={buttonClass('primary')} disabled={selected.size === 0} onClick={() => onDone([...selected])}>
-        <Printer aria-hidden="true" className="size-5" />
-        {selected.size === 0 ? 'בחרו מטופלים' : `הדפסת ${selected.size === 1 ? 'מדבקה אחת' : `${selected.size} מדבקות`}`}
-      </button>
-    </section>
+    <>
+      <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-label="בחירת מטופלים">
+        <div role="group" aria-label="מחלקה" className="flex flex-wrap gap-2">
+          {chip('', 'כל המחלקות')}
+          {departments.map((d) => chip(d.id, d.name))}
+        </div>
+        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} className="flex flex-col gap-1.5 sm:max-w-sm" />
+        {patients.isPending ? (
+          <LoadingState label="טוען מטופלים…" />
+        ) : patients.isError ? (
+          <ErrorState onRetry={() => void patients.refetch()} />
+        ) : list.length === 0 ? (
+          <EmptyState title={q ? 'לא נמצאו מטופלים' : 'אין מטופלים במחלקה'} />
+        ) : (
+          <>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
+              <input
+                type="checkbox"
+                className={checkbox}
+                checked={allOn}
+                onChange={(e) => setSelected((s) => list.reduce((acc, p) => toggle(acc, p.id, e.target.checked), new Set(s)))}
+              />
+              {departmentId ? 'בחירת כל המטופלים במחלקה' : 'בחירת כל המטופלים ברשימה'}
+            </label>
+            <ul className="divide-y divide-navy-100" aria-label="מטופלים">
+              {list.map((p) => (
+                <li key={p.id}>
+                  <label className={`flex min-h-12 cursor-pointer items-center gap-3 px-1 py-2 text-navy-900 ${selected.has(p.id) ? 'bg-teal-50/70' : ''}`}>
+                    <input type="checkbox" className={checkbox} checked={selected.has(p.id)} onChange={(e) => setSelected((s) => toggle(s, p.id, e.target.checked))} />
+                    <span>
+                      {p.displayName}
+                      {departmentId ? null : <span className="text-navy-600"> · {p.departmentName}</span>}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      {selected.size > 0 ? (
+        <PrintSelectionBar
+          countLabel={selected.size === 1 ? 'נבחר/ה מטופל/ת אחד/ת' : `נבחרו ${selected.size} מטופלים`}
+          printLabel="הדפסת מדבקות שם"
+          onPrint={() => onDone([...selected])}
+          onClear={() => setSelected(new Set())}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -82,6 +101,7 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const chairs = useWheelchairList({ q, sortDir: 'desc', hideRetired: true, pageSize: 30 });
   return (
+    <>
     <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-label="בחירת כיסאות">
       <SearchField label="חיפוש כיסא" placeholder="קוד כיסא, שם מטופל/ת או דגם" value={q} onChange={setQ} />
       {chairs.isPending ? (
@@ -114,11 +134,16 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
           ))}
         </ul>
       )}
-      <button type="button" className={buttonClass('primary')} disabled={selected.size === 0} onClick={() => onDone([...selected])}>
-        <Printer aria-hidden="true" className="size-5" />
-        {selected.size === 0 ? 'בחרו כיסאות' : `הדפסת ${selected.size === 1 ? 'ברקוד אחד' : `${selected.size} ברקודים`}`}
-      </button>
     </section>
+    {selected.size > 0 ? (
+      <PrintSelectionBar
+        countLabel={selected.size === 1 ? 'נבחר כיסא אחד' : `נבחרו ${selected.size} כיסאות`}
+        printLabel="הדפסת ברקודים"
+        onPrint={() => onDone([...selected])}
+        onClear={() => setSelected(new Set())}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -150,12 +175,12 @@ export function LabelsStart({ onPatients, onChairs }: { onPatients: (ids: string
     );
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-1 sm:space-y-4">
       <button type="button" className="inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700" onClick={() => setMode(null)}>
         <ArrowRight aria-hidden="true" className="size-5" />
         חזרה
       </button>
-      <h2 className="flex items-center gap-2 text-xl font-bold text-navy-950">
+      <h2 className="flex items-center gap-2 pb-2 text-xl font-bold text-navy-950 sm:pb-0">
         {mode === 'names' ? <UserRound aria-hidden="true" className="size-6 text-teal-700" /> : <Accessibility aria-hidden="true" className="size-6 text-teal-700" />}
         {mode === 'names' ? 'מדבקות שם' : 'ברקודים לכיסאות'}
       </h2>

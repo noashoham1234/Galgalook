@@ -71,13 +71,14 @@ test('computer-only screens opened on a phone go to "מחלקות" with a short 
   }
 });
 
-test('no printing on a phone: no selection in the lists, no print button on the chair page', async ({ page }) => {
+test('phone: chair checkboxes for printing, no size filter; no print button on the chair page', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs?q=WC-1');
   await expect(page.getByRole('link', { name: /WC-1/ }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'בחירה להדפסה' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: /בחירת WC-/ })).toHaveCount(0);
-  await expect(page.getByText('בחר הכול בעמוד')).toHaveCount(0);
+  // After the 4R review: checkboxes on phones too; only "זמין / משויך" (no sizes).
+  await expect(page.getByRole('checkbox', { name: 'בחירת WC-1', exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'מידה' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'סטטוס' })).toBeVisible();
   await page.getByRole('link', { name: /WC-1/ }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
@@ -123,7 +124,7 @@ test('printing labels on a phone: the print screen starts with "מדבקות ש�
   await page.getByRole('button', { name: /ברקודים לכיסאות/ }).click();
   await page.getByLabel('חיפוש כיסא').fill('WC-3');
   await page.getByRole('checkbox', { name: 'בחירת WC-3', exact: true }).check();
-  await page.getByRole('button', { name: 'הדפסת ברקוד אחד' }).click();
+  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת ברקודים' }).click();
   await expect(page).toHaveURL(/\/labels\?chairs=/);
   await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).toContainText('WC-3');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

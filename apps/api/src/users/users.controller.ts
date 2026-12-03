@@ -71,6 +71,13 @@ export class UsersController {
     return this.users.reactivate(auth.userId, id);
   }
 
+  /** Only a deactivated user; the row stays (history keeps the name). */
+  @Post(':id/delete')
+  @HttpCode(200)
+  remove(@CurrentAuth() auth: AuthContext, @Param('id', uuid) id: string): Promise<{ ok: true }> {
+    return this.users.remove(auth.userId, id);
+  }
+
   @Post(':id/reset-password')
   @HttpCode(200)
   resetPassword(

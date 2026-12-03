@@ -160,7 +160,7 @@ export function RequestDialog({
 
   const title = picked ? `בקשה לכיסא עבור ${picked.displayName}` : 'בקשה לכיסא';
   return (
-    <Modal open onClose={onClose} title={step === 'patient' ? 'בקשה לכיסא – בחירת מטופל/ת' : title} size="lg">
+    <Modal open onClose={onClose} title={step === 'patient' ? 'בקשה לכיסא – בחירת מטופל/ת' : title} size="lg" fixedHeight={step === 'patient'}>
       {step === 'patient' ? (
         <>
           <ModalBody>

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { openRepairSchema, type OpenRepairItem } from '@galgalook/shared';
+import { openRepairSchema, type CloseRepairResult, type OpenRepairItem } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
@@ -31,7 +31,7 @@ export class RepairsController {
   @RequirePermission('chairs.edit')
   @Post('wheelchairs/:id/repairs/close')
   @HttpCode(200)
-  close(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<{ repairId: string }> {
+  close(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<CloseRepairResult> {
     return this.repairs.close(auth.userId, id);
   }
 }

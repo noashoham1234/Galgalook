@@ -50,7 +50,7 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await page.getByLabel('לוגו').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: solidPng(40, 20) });
   await expect(page.getByRole('img', { name: 'לוגו – תצוגה' })).toBeVisible();
   // The label background: none / color / picture (2026-12-01).
-  await expect(page.getByRole('radio', { name: 'ללא רקע (לבן)' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'ללא רקע (אפור בהיר)' })).toBeChecked();
   await page.getByRole('radio', { name: 'תמונת רקע' }).check();
   // A file that is not PNG/JPG is refused in Hebrew.
   await page.getByRole('button', { name: 'תמונת רקע' }).setInputFiles({ name: 'notes.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') });
@@ -67,7 +67,7 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await page.getByLabel('צבע רקע', { exact: true }).and(page.locator('input[type="color"]')).fill('#1b3354');
   await expect(preview.locator('rect[fill="#1b3354"]')).toHaveCount(1);
   await expect(preview.getByText('HADGAMA PATIENT')).toHaveAttribute('fill', '#ffffff');
-  await page.getByRole('radio', { name: 'ללא רקע (לבן)' }).check();
+  await page.getByRole('radio', { name: 'ללא רקע (אפור בהיר)' }).check();
   await expect(preview.locator('rect[fill="#1b3354"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'שמירה' }).click();
@@ -97,7 +97,7 @@ test('accessories catalog: the physio manager adds and deactivates; a physiother
   const row = page.getByRole('listitem').filter({ hasText: name });
   await expect(row).toContainText('אין מטופלים עם הציוד הזה');
   await row.getByRole('button', { name: `פעולות עבור ${name}` }).click();
-  await row.getByRole('button', { name: 'השבתה' }).click();
+  await page.locator('[data-action-menu]').getByRole('button', { name: 'השבתה' }).click();
   await expect(row).toContainText('מושבת');
 
   const physio = await page.context().browser()!.newContext({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });

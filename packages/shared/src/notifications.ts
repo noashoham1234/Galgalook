@@ -12,7 +12,12 @@ import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus 
  * Read notifications stay in the list for NOTIFICATION_KEEP_DAYS, then they are
  * no longer shown (never deleted).
  */
-export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair';
+/**
+ * - "temporary_chair_return" (after the 4R review): a private chair came back from repair while
+ *   its owner still has a temporary institution chair – to every physio manager, until that
+ *   chair is returned to storage (then it disappears from every bell).
+ */
+export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair' | 'temporary_chair_return';
 
 export const NOTIFICATION_KEEP_DAYS = 30;
 
@@ -42,7 +47,16 @@ export interface AppNotification {
   /** The status the request moved to ("chair_request_status"). */
   requestStatus: ChairRequestStatus | null;
   /** The chair that became available ("matching_chair"), with whether it is STILL available now. */
-  chair: { id: string; assetCode: string; modelName: string; seatSizeLabel: string; locationName: string | null; stillAvailable: boolean } | null;
+  chair: {
+    id: string;
+    assetCode: string;
+    modelName: string;
+    seatSizeLabel: string;
+    locationName: string | null;
+    stillAvailable: boolean;
+    /** Who has the chair now ("temporary_chair_return": the owner of the private chair). */
+    holder?: { id: string; displayName: string } | null;
+  } | null;
 }
 
 export interface NotificationsResponse {
@@ -66,6 +80,10 @@ export function notificationText(n: AppNotification): string {
       return n.request && n.chair
         ? `כיסא מתאים התפנה: ${n.chair.assetCode}${n.chair.locationName ? ` ב${n.chair.locationName}` : ''} – לבקשה ${requestWords(n.request)}${n.chair.stillAvailable ? '' : '. הכיסא כבר לא זמין.'}`
         : 'כיסא מתאים התפנה';
+    case 'temporary_chair_return':
+      return n.chair
+        ? `הכיסא הפרטי של ${n.chair.holder?.displayName ?? 'המטופל/ת'} חזר מתיקון – יש להחזיר למחסן את הכיסא הזמני ${n.chair.assetCode}`
+        : 'יש להחזיר כיסא זמני למחסן';
   }
 }
 

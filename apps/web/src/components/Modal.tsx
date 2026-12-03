@@ -19,6 +19,7 @@ export function Modal({
   role = 'dialog',
   placement = 'center',
   size = 'md',
+  fixedHeight = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,6 +29,11 @@ export function Modal({
   placement?: 'center' | 'side';
   /** 'lg' for dialogs with lists or choices side by side (computers); phones always use the full width. */
   size?: 'md' | 'lg';
+  /**
+   * The same height whatever the list inside shows (search results come and go): a picker
+   * dialog must not jump (after the 4R review). Never taller than the screen.
+   */
+  fixedHeight?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -85,7 +91,7 @@ export function Modal({
         'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-navy-900 shadow-xl'
       : // Never taller than the screen. The title and the ModalFooter buttons stay in view;
         // only the ModalBody in between scrolls (one scroll bar).
-        `relative flex max-h-[calc(100dvh-2rem)] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-md'} flex-col rounded-xl bg-white shadow-xl`;
+        `relative flex max-h-[calc(100dvh-2rem)] w-full ${fixedHeight ? 'h-[min(44rem,calc(100dvh-2rem))]' : ''} ${size === 'lg' ? 'max-w-3xl' : 'max-w-md'} flex-col rounded-xl bg-white shadow-xl`;
 
   return createPortal(
     <div className={`fixed inset-0 z-50 ${placement === 'center' ? 'flex items-center justify-center p-4' : ''}`}>

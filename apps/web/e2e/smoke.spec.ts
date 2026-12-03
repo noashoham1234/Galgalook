@@ -61,7 +61,8 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   for (const label of ['בתיקון', 'הוצא משימוש']) await expect(page.getByRole('checkbox', { name: label, exact: true })).toHaveCount(0);
   await expect(page.getByLabel('מיון')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /סינון מתקדם/ })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: '45X40', exact: true })).toBeVisible();
+  // Sizes on computers only (after the 4R review).
+  await expect(page.getByRole('checkbox', { name: '45X40', exact: true })).toHaveCount(isMobile ? 0 : 1);
   // Newest first: the first row has the highest number.
   const firstRows = page.getByRole('link', { name: /WC-\d+/ }).filter({ visible: true });
   await expect(firstRows.first()).toBeVisible();
@@ -92,11 +93,9 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   await expect(tag).toHaveCount(0);
 
   // Select all chairs on the page, then print labels: the print screen gets the selection
-  // (computers only – a phone has no selection, see phone-layout.spec.ts). The checkboxes
-  // appear only after "בחירה להדפסה".
-  if (isMobile) return;
-  await expect(page.getByRole('checkbox', { name: 'בחר הכול בעמוד' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'בחירה להדפסה' }).click();
+  // (a checkbox by every chair, computer and phone; the bar appears once something is chosen).
+  await expect(page.getByRole('button', { name: 'בחירה להדפסה' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'הדפסת ברקודים' })).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'בחר הכול בעמוד' }).check();
   await expect(page.getByText('נבחרו 12 כיסאות').first()).toBeVisible();
   const firstBox = page.getByRole('checkbox', { name: /^בחירת WC-/ }).first();
@@ -113,7 +112,7 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test('chair titles and the size filter; a retired chair only by its code', async ({ page }) => {
+test('chair titles and the size filter; a retired chair only by its code', async ({ page, isMobile }) => {
   await page.goto('/wheelchairs');
   const titles = page.getByRole('link', { name: /WC-\d+ – / }).filter({ visible: true });
   await expect(titles.first()).toBeVisible();
@@ -126,8 +125,10 @@ test('chair titles and the size filter; a retired chair only by its code', async
   await expect(page.getByLabel('מיקום', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('דגם', { exact: true })).toHaveCount(0);
 
-  // Size: toggle buttons + removable tag.
+  // Size: toggle buttons + removable tag (computers only; phones have no size filter).
   const size = page.getByRole('checkbox', { name: '45X40', exact: true });
+  if (isMobile) await expect(size).toHaveCount(0);
+  else {
   await size.click();
   await expect(size).toBeChecked();
   await expect(page.getByRole('button', { name: 'הסרת סינון: מידה: 45X40' })).toBeVisible();
@@ -138,6 +139,7 @@ test('chair titles and the size filter; a retired chair only by its code', async
     for (const text of texts) expect(text).toContain('45X40');
   }).toPass();
   await page.getByRole('button', { name: 'ניקוי הכול' }).first().click();
+  }
 
   // No retired chairs in the list; a retired one is still found by its code (the demo retires WC-14, 28, 42).
   await expect(page.getByText('הוצא משימוש', { exact: true })).toHaveCount(0);

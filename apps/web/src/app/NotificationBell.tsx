@@ -1,5 +1,5 @@
 import { notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
-import { Accessibility, Bell, ClipboardList, KeyRound } from 'lucide-react';
+import { Accessibility, Bell, ClipboardList, KeyRound, PackageOpen } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/http.ts';
@@ -183,6 +183,17 @@ export function NotificationBell() {
                         לדף הכיסא
                       </button>
                     </div>
+                  ) : null}
+                  {/* "יש להחזיר את הכיסא הזמני" (after the 4R review): the chair page has "החזרה למחסן". */}
+                  {n.kind === 'temporary_chair_return' && n.chair ? (
+                    <button
+                      type="button"
+                      className={buttonClass(n.readAt ? 'secondary' : 'primary', 'w-full sm:w-auto')}
+                      onClick={() => openTarget(n, `/wheelchairs/${n.chair!.id}`)}
+                    >
+                      <PackageOpen aria-hidden="true" className="size-5" />
+                      לדף הכיסא הזמני
+                    </button>
                   ) : null}
                   {n.kind === 'chair_request_status' && canManageRequests ? (
                     <button type="button" className={buttonClass('secondary', 'w-full sm:w-auto')} onClick={() => openTarget(n, '/requests')}>

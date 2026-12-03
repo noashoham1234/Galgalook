@@ -15,7 +15,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
-import { AssignDialog, ReplaceDialog, ReturnDialog } from '../assignments/AssignmentDialogs.tsx';
+import { AssignDialog, ReplaceDialog, ReturnDialog, TemporaryChairDialog } from '../assignments/AssignmentDialogs.tsx';
+import { TemporaryTag } from '../assignments/TemporaryTag.tsx';
 import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
 import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
 import { AssignmentNotes } from '../assignments/history.tsx';
@@ -159,8 +160,37 @@ export function PatientDetailPage() {
                   </span>
                 </Link>
                 {chair.ownership === 'private' ? (
-                  // A private chair stays with its owner (4R-e): nothing to return or replace.
-                  <p className="text-sm text-navy-700">כיסא פרטי של המטופל/ת.</p>
+                  // A private chair stays with its owner (4R-e): nothing to return or replace. While it
+                  // is in repair the owner may get a temporary institution chair (after the 4R review).
+                  <div className="space-y-3">
+                    <p className="text-sm text-navy-700">כיסא פרטי של המטופל/ת.</p>
+                    {p.temporaryChair ? (
+                      <div className="space-y-2" data-temporary-chair>
+                        <TemporaryTag />
+                        <Link to={`/wheelchairs/${p.temporaryChair.id}`} className="block rounded-lg bg-violet-50/60 p-3 hover:bg-violet-100/60">
+                          <span className="block font-bold text-navy-950">
+                            {p.temporaryChair.modelName} · <span className="ltr-nums">{p.temporaryChair.seatSizeLabel}</span>
+                          </span>
+                          <span className="ltr-nums text-navy-700">{p.temporaryChair.assetCode}</span>
+                        </Link>
+                        {canAssign ? (
+                          <ActionButton
+                            icon={<PackageOpen aria-hidden="true" className="size-5" />}
+                            label="החזרת הכיסא הזמני למחסן"
+                            blocked={null}
+                            onClick={() => setOpen(<ReturnDialog chair={p.temporaryChair!} patientDisplayName={p.displayName} onClose={close} />)}
+                          />
+                        ) : null}
+                      </div>
+                    ) : chair.status === 'in_repair' && canAssign && p.active ? (
+                      <ActionButton
+                        icon={<Accessibility aria-hidden="true" className="size-5" />}
+                        label="שיוך כיסא זמני"
+                        blocked={null}
+                        onClick={() => setOpen(<TemporaryChairDialog patient={picked} onClose={close} />)}
+                      />
+                    ) : null}
+                  </div>
                 ) : canAssign ? (
                 <div className="flex flex-wrap gap-2">
                   <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={null}

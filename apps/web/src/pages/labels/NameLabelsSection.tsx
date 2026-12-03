@@ -62,7 +62,7 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
   const noLogo = !settings.data.logo;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       <div className="space-y-6">
         <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-labelledby="name-labels-title">
           <h2 id="name-labels-title" className="text-lg font-bold text-navy-950">
@@ -103,15 +103,19 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
               ) : null}
             </p>
           ) : null}
-          <button type="button" className={buttonClass('primary')} onClick={() => fileOutput.printPage()}>
-            <Printer aria-hidden="true" className="size-5" />
-            הדפסה
-          </button>
+          {/* Bottom left of the box (after the 4R review). */}
+          <div className="flex justify-end">
+            <button type="button" className={buttonClass('primary')} onClick={() => fileOutput.printPage()}>
+              <Printer aria-hidden="true" className="size-5" />
+              הדפסה
+            </button>
+          </div>
         </section>
 
         <NameCompletions patients={found} completions={completions} onChange={changeCompletion} />
 
-        <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="name-labels-tips">
+        {/* Printing tips: computers only (phones: preview, the chosen labels and "הדפסה"). */}
+        <section className={`${cardClass} hidden p-4 sm:p-6 lg:block`} aria-labelledby="name-labels-tips">
           <h2 id="name-labels-tips" className="mb-3 text-lg font-bold text-navy-950">
             איך מדפיסים
           </h2>
@@ -126,7 +130,8 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
         </section>
       </div>
 
-      <section aria-labelledby="name-preview-title" className="space-y-3">
+      {/* Phones: the preview first (after the 4R review). */}
+      <section aria-labelledby="name-preview-title" className="order-first space-y-3 lg:order-none">
         <h2 id="name-preview-title" className="text-lg font-bold text-navy-950">
           תצוגה מקדימה
         </h2>
