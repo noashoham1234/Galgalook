@@ -1,5 +1,6 @@
 import {
   Accessibility,
+  ClipboardCheck,
   ClipboardPlus,
   LayoutDashboard,
   MapPin,
@@ -65,6 +66,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
       { to: '/orders', label: 'ספירת מלאי והזמנות', icon: Truck, permission: 'orders.manage', desktopOnly: true },
+      // 5d: counting works on phones (physiotherapists too); on a computer it is the tab "ספירות מלאי" of the screen above.
+      { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardCheck, permission: 'stocktake.count', phoneOnly: true },
       { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
       { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
     ],

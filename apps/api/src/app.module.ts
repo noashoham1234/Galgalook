@@ -12,6 +12,7 @@ import { NotificationsModule } from './notifications/notifications.module.ts';
 import { OrdersModule } from './orders/orders.module.ts';
 import { ReceiptsModule } from './receipts/receipts.module.ts';
 import { ReceiptScanModule } from './receipt-scan/receipt-scan.module.ts';
+import { StocktakesModule } from './stocktakes/stocktakes.module.ts';
 import { UsersModule } from './users/users.module.ts';
 import { WheelchairsModule } from './wheelchairs/wheelchairs.module.ts';
 
@@ -33,7 +34,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, OrdersModule, ReceiptsModule, ReceiptScanModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, OrdersModule, ReceiptsModule, ReceiptScanModule, StocktakesModule],
       controllers: [HealthController],
     };
   }

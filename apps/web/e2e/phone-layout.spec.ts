@@ -57,9 +57,11 @@ test('bottom bar right to left: תפריט · מחלקות · סריקת ברק�
   await expect(account.getByRole('button', { name: 'יציאה', exact: true })).toBeInViewport();
   expect(await account.getByText(ADMIN.fullName).evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
   // Computer-only screens are not in the phone menu.
-  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'הזמנות וקליטה', 'דוחות', 'ספירת מלאי']) {
+  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'ספירת מלאי והזמנות', 'דוחות']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
+  // The stocktake works on phones (5d, user request 2026-12-03).
+  await expect(menu.getByRole('link', { name: 'ספירת מלאי', exact: true })).toHaveCount(1);
 });
 
 test('computer-only screens opened on a phone go to "מחלקות" with a short note', async ({ page }) => {

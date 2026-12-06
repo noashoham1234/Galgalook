@@ -77,23 +77,26 @@ model UserDepartment {
 /// A department location (exactly one per department) or a storage room.
 /// CHECK (SQL): department_id is set if and only if type = 'department'.
 model Location {
-  id           String          @id @default(uuid(7)) @db.Uuid
-  name         String          @unique
-  type         LocationType
-  departmentId String?         @unique @map("department_id") @db.Uuid
-  department   Department?     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  id                String          @id @default(uuid(7)) @db.Uuid
+  name              String          @unique
+  type              LocationType
+  departmentId      String?         @unique @map("department_id") @db.Uuid
+  department        Department?     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   /// Optional free text ("2", "קרקע", "מינוס 1"). A department's floor is kept on its location.
-  floor        String?
+  floor             String?
   /// "#c62828" – a palette color (place-colors.ts). A department's color is kept on its location.
-  color        String
-  sortOrder    Int             @map("sort_order")
-  active       Boolean         @default(true)
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  storedChairs Wheelchair[]
-  receipts     Receipt[]
-  eventsFrom   LocationEvent[] @relation("EventFrom")
-  eventsTo     LocationEvent[] @relation("EventTo")
+  color             String
+  sortOrder         Int             @map("sort_order")
+  active            Boolean         @default(true)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  storedChairs      Wheelchair[]
+  receipts          Receipt[]
+  stocktakes        Stocktake[]
+  stocktakeExpected StocktakeItem[] @relation("StocktakeExpected")
+  stocktakeFound    StocktakeItem[] @relation("StocktakeFound")
+  eventsFrom        LocationEvent[] @relation("EventFrom")
+  eventsTo          LocationEvent[] @relation("EventTo")
 
   @@map("locations")
 }
@@ -232,6 +235,7 @@ model Wheelchair {
   locationEvents    LocationEvent[]
   repairs           Repair[]
   notifications     Notification[]
+  stocktakeItems    StocktakeItem[]
   /// The receiving it came in with (Phase 5b); null for chairs added by hand or before 5b.
   receiptLineId     String?               @map("receipt_line_id") @db.Uuid
   receiptLine       ReceiptLine?          @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
@@ -380,6 +384,9 @@ model User {
   ordersCancelled       Order[]               @relation("OrderCancelledBy")
   receipts              Receipt[]             @relation("ReceiptCreatedBy")
   purchaseDocuments     PurchaseDocument[]    @relation("PurchaseDocumentCreatedBy")
+  stocktakesOpened      Stocktake[]           @relation("StocktakeOpenedBy")
+  stocktakesClosed      Stocktake[]           @relation("StocktakeClosedBy")
+  stocktakeCounts       StocktakeItem[]       @relation("StocktakeCountedBy")
 
   @@map("users")
 }
@@ -748,4 +755,51 @@ model PurchaseDocument {
   @@index([orderId])
   @@index([receiptId])
   @@map("purchase_documents")
+}
+
+/// A stocktake ("ספירת מלאי", Phase 5d): one place (a department's location or a storage room) or the
+/// whole institution (location_id null). Open while closed_at is null; at most one open per place
+/// (partial unique index, SQL). Never deleted; nothing in it ever changes a chair.
+model Stocktake {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  /// "ספירה 3" – shown to people.
+  stocktakeNumber Int             @unique @default(autoincrement()) @map("stocktake_number")
+  locationId      String?         @map("location_id") @db.Uuid
+  location        Location?       @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  note            String?
+  openedAt        DateTime        @default(now()) @map("opened_at") @db.Timestamptz(3)
+  openedById      String          @map("opened_by_id") @db.Uuid
+  openedBy        User            @relation("StocktakeOpenedBy", fields: [openedById], references: [id], onDelete: Restrict)
+  closedAt        DateTime?       @map("closed_at") @db.Timestamptz(3)
+  closedById      String?         @map("closed_by_id") @db.Uuid
+  closedBy        User?           @relation("StocktakeClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  closeNote       String?         @map("close_note")
+  items           StocktakeItem[]
+
+  @@map("stocktakes")
+}
+
+/// One chair (or one unknown barcode) of a stocktake. Expected chairs are written when it is opened
+/// (expected_location_id = where the system had them); counting sets found_location_id + who / when.
+/// A chair counted that was not expected gets a row with expected_location_id null. Unknown barcode:
+/// wheelchair_id null + scanned_text. The result is derived (stocktakeResult). CHECKs in SQL.
+model StocktakeItem {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  stocktakeId        String      @map("stocktake_id") @db.Uuid
+  stocktake          Stocktake   @relation(fields: [stocktakeId], references: [id], onDelete: Restrict)
+  wheelchairId       String?     @map("wheelchair_id") @db.Uuid
+  wheelchair         Wheelchair? @relation(fields: [wheelchairId], references: [id], onDelete: Restrict)
+  expectedLocationId String?     @map("expected_location_id") @db.Uuid
+  expectedLocation   Location?   @relation("StocktakeExpected", fields: [expectedLocationId], references: [id], onDelete: Restrict)
+  foundLocationId    String?     @map("found_location_id") @db.Uuid
+  foundLocation      Location?   @relation("StocktakeFound", fields: [foundLocationId], references: [id], onDelete: Restrict)
+  scannedText        String?     @map("scanned_text")
+  countedAt          DateTime?   @map("counted_at") @db.Timestamptz(3)
+  countedById        String?     @map("counted_by_id") @db.Uuid
+  countedBy          User?       @relation("StocktakeCountedBy", fields: [countedById], references: [id], onDelete: Restrict)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([stocktakeId])
+  @@index([wheelchairId])
+  @@map("stocktake_items")
 }

@@ -14,11 +14,13 @@ import { formatDate } from '../../lib/format.ts';
 import { LineText, OrderDialog, OrderStatusTag, SupplierDialog } from './OrderParts.tsx';
 import { ReceiveDialog } from './ReceiveDialog.tsx';
 import { DocumentButton } from './ReceiptParts.tsx';
+import { StocktakeList } from '../stocktake/StocktakeList.tsx';
 
-type Tab = 'orders' | 'receiving' | 'suppliers';
+type Tab = 'orders' | 'receiving' | 'stocktake' | 'suppliers';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'orders', label: 'הזמנות' },
   { id: 'receiving', label: 'קליטה' },
+  { id: 'stocktake', label: 'ספירות מלאי' },
   { id: 'suppliers', label: 'ספקים' },
 ];
 
@@ -264,7 +266,7 @@ function SuppliersTab({ onEdit }: { onEdit: (s: SupplierView) => void }) {
 export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
-  const tab: Tab = asked === 'suppliers' || asked === 'receiving' ? asked : 'orders';
+  const tab: Tab = asked === 'suppliers' || asked === 'receiving' || asked === 'stocktake' ? asked : 'orders';
   const [dialog, setDialog] = useState<
     { kind: 'order' } | { kind: 'supplier'; supplier: SupplierView | null } | { kind: 'receive'; order: OrderView | null } | null
   >(null);
@@ -287,12 +289,12 @@ export function OrdersPage() {
               <PackagePlus aria-hidden="true" className="size-5" />
               קליטה בלי הזמנה
             </button>
-          ) : (
+          ) : tab === 'suppliers' ? (
             <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'supplier', supplier: null })}>
               <Plus aria-hidden="true" className="size-5" />
               הוספת ספק
             </button>
-          )
+          ) : null
         }
       />
       <div role="tablist" aria-label="ספירת מלאי והזמנות" className="mb-5 flex gap-2 border-b border-navy-100">
@@ -322,6 +324,8 @@ export function OrdersPage() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'orders' ? (
           <OrdersTab />
+        ) : tab === 'stocktake' ? (
+          <StocktakeList />
         ) : tab === 'receiving' ? (
           <ReceivingTab onReceive={(order) => setDialog({ kind: 'receive', order })} />
         ) : (

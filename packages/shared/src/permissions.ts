@@ -32,6 +32,10 @@ export const PERMISSIONS = {
   'orders.manage': ['physio_manager', 'management'],
   /** Prices on order lines – the API returns them only with this permission (decision 2026-12-03). */
   'orders.prices': ['physio_manager', 'management'],
+  /** Open and close a stocktake (Phase 5d, decision 4). */
+  'stocktake.manage': ['physio_manager', 'management'],
+  /** Count in an open stocktake – scan on a phone or tick a list (physiotherapists too, decision 4). */
+  'stocktake.count': ['physiotherapist', 'physio_manager', 'management'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

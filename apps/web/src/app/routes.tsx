@@ -86,6 +86,23 @@ const orderDetail = () =>
       </DesktopOnly>
     ),
   }));
+// "ספירת מלאי" (5d): phones and computers, everyone who counts (physiotherapists too).
+const stocktakes = () =>
+  import('../pages/stocktake/StocktakePage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="stocktake.count">
+        <m.StocktakePage />
+      </RequirePermission>
+    ),
+  }));
+const stocktakeDetail = () =>
+  import('../pages/stocktake/StocktakeDetailPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="stocktake.count">
+        <m.StocktakeDetailPage />
+      </RequirePermission>
+    ),
+  }));
 const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) => ({ Component: m.AccessoriesPage }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
@@ -134,6 +151,8 @@ export const routes: RouteObject[] = [
       { path: 'admin/accessories', lazy: accessories },
       { path: 'orders', lazy: orders },
       { path: 'orders/:id', lazy: orderDetail },
+      { path: 'stocktake', lazy: stocktakes },
+      { path: 'stocktake/:id', lazy: stocktakeDetail },
       // Target of QR label links: /c/<public token> (login first, then the chair page).
       { path: 'c/:token', lazy: qrLink },
       { path: '*', element: <NotFoundPage /> },

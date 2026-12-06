@@ -259,6 +259,37 @@ const cases: Case[] = [
       return a.get(`/purchase-documents/${doc.id}`);
     },
   },
+  { name: 'view stocktakes', allowed: ALL, run: (a) => a.get('/stocktakes') },
+  {
+    name: 'open a stocktake',
+    allowed: ADMINS,
+    // A different department per role (one open stocktake per place).
+    run: async (a, role) => {
+      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['אודם', 'אחלמה', 'לשם'][ALL.indexOf(role)]! }, include: { location: true } });
+      return a.post('/stocktakes', { locationId: department.location!.id });
+    },
+  },
+  {
+    name: 'count in an open stocktake (scan / tick)',
+    allowed: ALL,
+    run: async (a) => {
+      const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
+      const stocktake = await prisma.stocktake.create({ data: { locationId: ids.storage, openedById: user.id, closedAt: null } }).catch(() =>
+        prisma.stocktake.findFirstOrThrow({ where: { locationId: ids.storage, closedAt: null } }),
+      );
+      return a.post(`/stocktakes/${stocktake.id}/count`, { wheelchairId: ids.chair });
+    },
+  },
+  {
+    name: 'close a stocktake',
+    allowed: ADMINS,
+    run: async (a, role) => {
+      const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
+      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['ברקת', 'יהלום', 'תרשיש'][ALL.indexOf(role)]! }, include: { location: true } });
+      const stocktake = await prisma.stocktake.create({ data: { locationId: department.location!.id, openedById: user.id } });
+      return a.post(`/stocktakes/${stocktake.id}/close`, {});
+    },
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -289,7 +320,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/purchase-documents/00000000-0000-0000-0000-000000000000', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/stocktakes', '/purchase-documents/00000000-0000-0000-0000-000000000000', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -297,7 +328,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created', 'stocktake.opened', 'stocktake.closed']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });
