@@ -34,6 +34,17 @@ const envSchema = z
       .url({ protocol: /^https?$/, error: 'must be an http(s):// address, e.g. https://galgalook.example.org' })
       .optional()
       .or(z.literal('')),
+    /**
+     * Reading receipt photos (Phase 5c, "צילום קבלה"): an Anthropic API key turns it on (Claude).
+     * Empty / missing = off – the button is not shown and orders are filled by hand.
+     */
+    ANTHROPIC_API_KEY: z.string().trim().optional(),
+    /** Tests only: "fake" answers every receipt with a fixed reading (never sends anything anywhere). */
+    RECEIPT_READER: z.enum(['claude', 'fake']).optional(),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.RECEIPT_READER !== 'fake', {
+    path: ['RECEIPT_READER'],
+    message: 'the fake receipt reader is for tests only',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
@@ -52,6 +63,8 @@ export type AppConfig = {
   demoMode: boolean;
   /** Without a trailing slash; null = not set. */
   publicAppUrl: string | null;
+  /** "צילום קבלה" (5c): Claude with this key, the test-only fake, or null = off. */
+  receiptReader: { kind: 'claude'; apiKey: string } | { kind: 'fake' } | null;
 };
 
 /** DI token for the validated configuration. */
@@ -77,6 +90,9 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     sessionHours: e.SESSION_HOURS,
     rememberMeDays: e.REMEMBER_ME_DAYS,
     publicAppUrl: e.PUBLIC_APP_URL ? e.PUBLIC_APP_URL.replace(/\/+$/, '') : null,
+    // The fake reader wins (tests), so a real key in the developer's .env is never used by a test run.
+    receiptReader:
+      e.RECEIPT_READER === 'fake' ? { kind: 'fake' } : e.ANTHROPIC_API_KEY ? { kind: 'claude', apiKey: e.ANTHROPIC_API_KEY } : null,
     demoMode: e.DEMO_MODE === undefined ? e.NODE_ENV !== 'production' : e.DEMO_MODE === 'true' || e.DEMO_MODE === '1',
   };
 }

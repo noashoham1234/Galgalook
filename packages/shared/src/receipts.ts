@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { noteField } from './assignments.ts';
+import { receiptFileField } from './receipt-scan.ts';
 import { formatAssetCode } from './rules.ts';
 
 /**
@@ -65,6 +66,8 @@ const common = {
   receivedOn: z.string({ error: RECEIPT_MESSAGES.date }).refine(isRealDate, { error: RECEIPT_MESSAGES.date }),
   note: noteField,
   allowDuplicateSerials: z.boolean().optional().default(false),
+  /** "צילום קבלה" (5c): the delivery note / receipt read for this receiving, kept with it. */
+  receiptFile: receiptFileField,
 };
 
 export const receiveFromOrderSchema = z
@@ -140,6 +143,8 @@ export interface ReceiptView {
   chairIds: string[];
   /** Requesters told "הכיסא שהוזמן הגיע". */
   requestsNotified: number;
+  /** Receipt files kept with this receiving (5c). */
+  documentIds: string[];
 }
 
 /** A summary of a receiving on the order page. */

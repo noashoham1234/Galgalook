@@ -57,6 +57,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | GET | `/orders/last-prices?supplierId=` | orders.prices | the last price per model + size at that supplier (newest not-cancelled order) |
 | GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received). POST / PUT answer `OrderSaveResult` (`requestsLinked`, `requestsReleased`): saving links open requests of the same model + size up to the quantity |
 | POST | `/orders/:id/cancel` | orders.manage | `{reason?}` – only while open / partly received |
+| POST | `/receipt-scans` | orders.manage | `{file: data URL (JPEG / PNG / PDF)}` → a suggestion (supplier, date, lines with catalog ids); nothing is saved; 503 when no reader is configured (`ANTHROPIC_API_KEY`), 502 when reading failed |
+| GET | `/purchase-documents/:id` | orders.manage | a receipt file kept with an order / receiving → `{dataUrl}` |
 | GET | `/receipts`, `/receipts/:id` | orders.manage | receivings (newest 100) with their chairs |
 | POST | `/receipts` | orders.manage | receive chairs: `{source: 'order', orderId, lines[{orderLineId, quantity, serialNumbers?}]}` or `{source: 'donation' / 'other', modelId, seatSizeId, quantity, manufacturer?, serialNumbers?}` + `idempotencyKey, storageLocationId, receivedOn, note`; 409 `over_received` / `duplicate_serial` unless `allowOverReceive` / `allowDuplicateSerials`; the same key returns the first receiving |
 | GET | `/patients/:id/active-request` | assignments.manage | the patient's active request (model + size) for the chair picker |

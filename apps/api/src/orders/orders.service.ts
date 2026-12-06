@@ -13,6 +13,7 @@ import {
   type OrderQuery,
   type OrderSaveResult,
   type OrderView,
+  type ReceiptFileType,
   type SupplierView,
   type UserRole,
 } from '@galgalook/shared';
@@ -24,6 +25,7 @@ import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { dateOnlyFromDb, dateOnlyToDb, isUuid, loadOrderStatus, orderStatusOf, receivedByLine } from './order-records.ts';
 import { lineKeys, releaseOrderRequests, syncOrderRequests, type LinkChanges } from './request-links.ts';
+import { decodeReceiptFile, storeReceiptFile } from '../receipt-scan/document-files.ts';
 
 type Tx = Prisma.TransactionClient;
 type SupplierInput = z.output<typeof supplierFormSchema>;
@@ -41,7 +43,15 @@ const orderInclude = {
   cancelledBy: { select: { fullName: true } },
   lines: { include: { model: { select: { name: true } }, seatSize: true }, orderBy: { sortOrder: 'asc' } },
   chairRequests: { include: { patient: { include: { department: true } }, model: { select: { name: true } }, seatSize: true } },
-  receipts: { include: { storageLocation: { select: { name: true } }, lines: { select: { quantity: true } } }, orderBy: { receiptNumber: 'asc' } },
+  receipts: {
+    include: {
+      storageLocation: { select: { name: true } },
+      lines: { select: { quantity: true } },
+      documents: { select: { id: true, mimeType: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+    },
+    orderBy: { receiptNumber: 'asc' },
+  },
+  documents: { select: { id: true, mimeType: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.OrderInclude;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
@@ -165,6 +175,13 @@ export class OrdersService {
         totalChairs: r.lines.reduce((s, l) => s + l.quantity, 0),
         storageLocationName: r.storageLocation.name,
       })),
+      // The order's own receipts first, then those kept with each receiving (5c).
+      documents: [
+        ...row.documents.map((d) => ({ id: d.id, mimeType: d.mimeType as ReceiptFileType, createdAt: d.createdAt.toISOString(), receiptNumber: null })),
+        ...row.receipts.flatMap((r) =>
+          r.documents.map((d) => ({ id: d.id, mimeType: d.mimeType as ReceiptFileType, createdAt: d.createdAt.toISOString(), receiptNumber: r.receiptNumber })),
+        ),
+      ],
     };
   }
 
@@ -246,6 +263,8 @@ export class OrdersService {
   }
 
   async create(auth: AuthContext, input: OrderInput): Promise<OrderSaveResult> {
+    // The receipt file is checked before anything is written (5c).
+    const file = input.receiptFile ? decodeReceiptFile(input.receiptFile) : null;
     const { id, changes } = await this.prisma.$transaction(async (tx) => {
       const supplier = await this.supplierFor(tx, input.supplierId);
       const lines = input.lines.map((l) => ({ ...l, id: undefined }));
@@ -264,8 +283,9 @@ export class OrdersService {
         action: 'order.created',
         entityType: 'order',
         entityId: created.id,
-        after: { orderNumber: created.orderNumber, supplier: supplier.name, orderedOn: input.orderedOn, note: input.note, lines: lines.map(text) },
+        after: { orderNumber: created.orderNumber, supplier: supplier.name, orderedOn: input.orderedOn, note: input.note, lines: lines.map(text), receiptFile: Boolean(file) },
       });
+      if (file) await storeReceiptFile(tx, { orderId: created.id }, file, auth.userId);
       // Open requests of the same model + size are marked "הוזמן" (2026-12-06).
       return { id: created.id, changes: await syncOrderRequests(tx, created.id, auth.userId) };
     });
@@ -277,6 +297,7 @@ export class OrdersService {
    * received order; a line that already received chairs cannot be removed or go below them (5b).
    */
   async update(auth: AuthContext, id: string, input: OrderInput): Promise<OrderSaveResult> {
+    const file = input.receiptFile ? decodeReceiptFile(input.receiptFile) : null;
     const changes = await this.prisma.$transaction(async (tx) => {
       if (!isUuid(id)) throw new NotFoundException(ORDER_MESSAGES.notFound);
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
@@ -319,6 +340,11 @@ export class OrdersService {
       diff('orderedOn', dateOnlyFromDb(current.orderedOn), input.orderedOn);
       diff('note', current.note, input.note);
       diff('lines', beforeLines, afterLines);
+      // A receipt file is added (never replaces an earlier one).
+      if (file) {
+        await storeReceiptFile(tx, { orderId: id }, file, auth.userId);
+        after.receiptFile = true;
+      }
       if (Object.keys(after).length) {
         await writeAudit(tx, { actorId: auth.userId, action: 'order.updated', entityType: 'order', entityId: id, before: { orderNumber: current.orderNumber, ...before }, after });
       }

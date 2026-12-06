@@ -5,6 +5,8 @@ import type {
   OrderQuery,
   OrderSaveResult,
   OrderView,
+  PurchaseDocumentFile,
+  ReceiptSuggestion,
   ReceiptView,
   ReceiveInput,
   SupplierFormInput,
@@ -106,4 +108,21 @@ export function useReceive() {
 /** A random key per receiving dialog (crypto.randomUUID needs a secure page – fall back elsewhere). */
 export function newIdempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+// ---------- "צילום קבלה" (Phase 5c) ----------
+
+/** Reads a receipt file (data URL) → a suggestion to check. Nothing is saved. */
+export function useReceiptScan() {
+  return useMutation({ mutationFn: (file: string) => authedRequest<ReceiptSuggestion>('/receipt-scans', { method: 'POST', body: { file } }) });
+}
+
+/** A kept receipt file, loaded only when opened. */
+export function usePurchaseDocument(id: string | null) {
+  return useQuery({
+    queryKey: ['purchase-documents', id ?? ''] as const,
+    queryFn: () => authedRequest<PurchaseDocumentFile>(`/purchase-documents/${encodeURIComponent(id!)}`),
+    enabled: Boolean(id),
+    staleTime: Infinity,
+  });
 }

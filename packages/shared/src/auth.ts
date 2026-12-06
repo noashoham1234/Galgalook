@@ -117,6 +117,8 @@ export interface AuthSettings {
    * e.g. "https://galgalook.example.org". null → the web app uses its own address.
    */
   publicAppUrl: string | null;
+  /** "צילום קבלה" (5c) is on: the server has a receipt reader (an Anthropic API key). Only the yes / no – never the key. */
+  receiptReading: boolean;
 }
 
 /** Header every client sends; also blocks cross-site form posts (CSRF) on cookie endpoints. */

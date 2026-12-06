@@ -13,6 +13,7 @@ import { buttonClass, cardClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
 import { LineText, OrderDialog, OrderStatusTag, SupplierDialog } from './OrderParts.tsx';
 import { ReceiveDialog } from './ReceiveDialog.tsx';
+import { DocumentButton } from './ReceiptParts.tsx';
 
 type Tab = 'orders' | 'receiving' | 'suppliers';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -108,6 +109,7 @@ function ReceiptRow({ receipt: r }: { receipt: ReceiptView }) {
         </p>
         {r.note ? <p className="text-sm text-navy-700">הערה: {r.note}</p> : null}
       </div>
+      {r.documentIds.length ? <DocumentButton id={r.documentIds[0]!} label={`קבלה – קליטה ${r.receiptNumber}`} /> : null}
       <button type="button" className={buttonClass('secondary')} onClick={() => navigate(`/labels?chairs=${r.chairIds.join(',')}`)}>
         <Printer aria-hidden="true" className="size-5" />
         הדפסת ברקודים

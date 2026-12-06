@@ -18,3 +18,4 @@ export * from './repairs.ts';
 export * from './chair-requests.ts';
 export * from './orders.ts';
 export * from './receipts.ts';
+export * from './receipt-scan.ts';

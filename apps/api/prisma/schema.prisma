@@ -379,6 +379,7 @@ model User {
   ordersCreated         Order[]               @relation("OrderCreatedBy")
   ordersCancelled       Order[]               @relation("OrderCancelledBy")
   receipts              Receipt[]             @relation("ReceiptCreatedBy")
+  purchaseDocuments     PurchaseDocument[]    @relation("PurchaseDocumentCreatedBy")
 
   @@map("users")
 }
@@ -624,24 +625,25 @@ model Supplier {
 /// otherwise from the received quantities of its lines (Phase 5b). Never deleted.
 /// CHECK (SQL): the cancel fields together.
 model Order {
-  id            String         @id @default(uuid(7)) @db.Uuid
+  id            String             @id @default(uuid(7)) @db.Uuid
   /// "הזמנה 12" – shown to people.
-  orderNumber   Int            @unique @default(autoincrement()) @map("order_number")
-  supplierId    String         @map("supplier_id") @db.Uuid
-  supplier      Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  orderedOn     DateTime       @map("ordered_on") @db.Date
+  orderNumber   Int                @unique @default(autoincrement()) @map("order_number")
+  supplierId    String             @map("supplier_id") @db.Uuid
+  supplier      Supplier           @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  orderedOn     DateTime           @map("ordered_on") @db.Date
   note          String?
-  createdById   String         @map("created_by_id") @db.Uuid
-  createdBy     User           @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(3)
-  cancelledById String?        @map("cancelled_by_id") @db.Uuid
-  cancelledBy   User?          @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
-  cancelReason  String?        @map("cancel_reason")
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById   String             @map("created_by_id") @db.Uuid
+  createdBy     User               @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledAt   DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?            @map("cancelled_by_id") @db.Uuid
+  cancelledBy   User?              @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelReason  String?            @map("cancel_reason")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   lines         OrderLine[]
   chairRequests ChairRequest[]
   receipts      Receipt[]
+  documents     PurchaseDocument[]
 
   @@index([supplierId])
   @@map("orders")
@@ -681,21 +683,22 @@ enum ReceiptSource {
 /// `idempotency_key` (unique) makes a double click / resent request return the same receiving
 /// instead of creating chairs twice. CHECK (SQL): source order ⇔ order_id. Never deleted.
 model Receipt {
-  id                String        @id @default(uuid(7)) @db.Uuid
+  id                String             @id @default(uuid(7)) @db.Uuid
   /// "קליטה 7" – shown to people.
-  receiptNumber     Int           @unique @default(autoincrement()) @map("receipt_number")
+  receiptNumber     Int                @unique @default(autoincrement()) @map("receipt_number")
   source            ReceiptSource
-  orderId           String?       @map("order_id") @db.Uuid
-  order             Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  storageLocationId String        @map("storage_location_id") @db.Uuid
-  storageLocation   Location      @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
-  receivedOn        DateTime      @map("received_on") @db.Date
+  orderId           String?            @map("order_id") @db.Uuid
+  order             Order?             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  storageLocationId String             @map("storage_location_id") @db.Uuid
+  storageLocation   Location           @relation(fields: [storageLocationId], references: [id], onDelete: Restrict)
+  receivedOn        DateTime           @map("received_on") @db.Date
   note              String?
-  idempotencyKey    String        @unique @map("idempotency_key")
-  createdById       String        @map("created_by_id") @db.Uuid
-  createdBy         User          @relation("ReceiptCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  idempotencyKey    String             @unique @map("idempotency_key")
+  createdById       String             @map("created_by_id") @db.Uuid
+  createdBy         User               @relation("ReceiptCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   lines             ReceiptLine[]
+  documents         PurchaseDocument[]
 
   @@index([orderId])
   @@map("receipts")
@@ -721,4 +724,25 @@ model ReceiptLine {
   @@index([receiptId])
   @@index([orderLineId])
   @@map("receipt_lines")
+}
+
+/// A receipt / delivery note file ("צילום קבלה", Phase 5c) kept with an order or with a receiving
+/// (exactly one – CHECK). JPEG / PNG / PDF, checked by file signature; size = octet_length(data)
+/// (CHECK). Served only through the API (orders.manage). Never deleted. No patient data.
+model PurchaseDocument {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  orderId     String?  @map("order_id") @db.Uuid
+  order       Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  receiptId   String?  @map("receipt_id") @db.Uuid
+  receipt     Receipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  mimeType    String   @map("mime_type")
+  data        Bytes
+  byteSize    Int      @map("byte_size")
+  createdById String   @map("created_by_id") @db.Uuid
+  createdBy   User     @relation("PurchaseDocumentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([receiptId])
+  @@map("purchase_documents")
 }

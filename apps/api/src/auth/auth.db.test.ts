@@ -224,7 +224,7 @@ describe('"זכור אותי" (remember me)', () => {
     const custom = await createTestApp({ SESSION_HOURS: '8', REMEMBER_ME_DAYS: '30' });
     try {
       const res = await request(custom.getHttpServer()).get('/api/v1/auth/settings');
-      expect(res.body).toEqual({ sessionHours: 8, rememberMeDays: 30, demoMode: true, publicAppUrl: null });
+      expect(res.body).toEqual({ sessionHours: 8, rememberMeDays: 30, demoMode: true, publicAppUrl: null, receiptReading: false });
       await createTestUser(prisma, { name: 'dana' });
       const short = await request(custom.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'dana', password: TEST_PASSWORD });
       expect(cookieExpiry(short) - Date.now()).toBeLessThan(8.1 * 3600_000);

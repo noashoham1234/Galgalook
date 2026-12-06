@@ -8,10 +8,12 @@ import {
   supplierFormSchema,
   type OrderStatus,
   type OrderView,
+  type ReceiptSuggestion,
   type SupplierView,
 } from '@galgalook/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ReceiptParts.tsx';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useAddSupplier, useCancelOrder, useLastPrices, useSaveOrder, useSuppliers, useUpdateSupplier } from '../../api/orders.ts';
@@ -153,6 +155,10 @@ interface LineState {
   priceAuto: boolean;
   /** The order the filled price came from ("לפי הזמנה 12"). */
   priceFrom: number | null;
+  /** The price came from the receipt (5c). */
+  priceFromReceipt?: boolean;
+  /** The text of the receipt line this model was filled from (5c). */
+  receiptText?: string;
   /** Names of an existing line's model / size, in case they are no longer in the catalog. */
   modelName?: string;
   seatSizeLabel?: string;
@@ -192,6 +198,33 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
       : [newLine()],
   );
   const [errors, setErrors] = useState<Errors>({});
+  // "צילום קבלה" (5c): the suggestion that filled the form and the file kept with the order on save.
+  const [receipt, setReceipt] = useState<{ suggestion: ReceiptSuggestion; file: string | null } | null>(null);
+
+  /**
+   * Fills the form from the receipt: the supplier (when it is in the list), the date, and one model
+   * line per receipt line (empty lines are replaced, filled ones kept). Nothing is saved.
+   */
+  const applyReceipt = (suggestion: ReceiptSuggestion, file: string) => {
+    setReceipt({ suggestion, file });
+    if (suggestion.supplierId && supplierOptions.some((s) => s.id === suggestion.supplierId)) setSupplierId(suggestion.supplierId);
+    if (suggestion.documentDate) setOrderedOn(suggestion.documentDate);
+    const fromReceipt = suggestion.lines.map(
+      (l): LineState => ({
+        key: nextKey.current++,
+        modelId: l.modelId ?? '',
+        seatSizeId: l.seatSizeId ?? '',
+        quantity: String(l.quantity ?? 1),
+        unitPrice: l.unitPrice !== null ? String(l.unitPrice) : '',
+        priceAuto: l.unitPrice === null,
+        priceFrom: null,
+        priceFromReceipt: l.unitPrice !== null,
+        receiptText: l.description,
+      }),
+    );
+    setLines((ls) => [...ls.filter((l) => l.modelId || l.seatSizeId), ...fromReceipt].slice(0, 50));
+    setErrors({});
+  };
 
   const clearError = (key: string) => setErrors((e) => (e[key] ? { ...e, [key]: '' } : e));
   const setLine = (index: number, key: 'modelId' | 'seatSizeId' | 'quantity' | 'unitPrice', value: string) => {
@@ -199,7 +232,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
       ls.map((l, i) => {
         if (i !== index) return l;
         // A price typed by hand is never replaced; a new model / size may be priced again.
-        if (key === 'unitPrice') return { ...l, unitPrice: value, priceAuto: false, priceFrom: null };
+        if (key === 'unitPrice') return { ...l, unitPrice: value, priceAuto: false, priceFrom: null, priceFromReceipt: false };
         if (key === 'modelId' || key === 'seatSizeId') return { ...l, [key]: value, priceAuto: l.priceAuto || l.unitPrice === '' || Boolean(l.id) };
         return { ...l, [key]: value };
       }),
@@ -244,6 +277,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
         // Without the price permission the field is not shown; an existing price is kept as it was.
         unitPrice: showPrices ? l.unitPrice : (order?.lines.find((o) => o.id === l.id)?.unitPrice ?? null),
       })),
+      receiptFile: receipt?.file ?? null,
     };
     const parsed = orderFormSchema.safeParse(input);
     if (!parsed.success) {
@@ -274,6 +308,12 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
     <Modal open onClose={onClose} title={order ? `עריכת הזמנה ${order.orderNumber}` : 'הזמנה חדשה'} size="lg">
       <form onSubmit={(e) => void submit(e)} noValidate className={modalFormClass}>
         <ModalBody className="space-y-5 pt-2">
+          <ReceiptScanButton onRead={applyReceipt} />
+          {receipt ? (
+            <ReceiptFilledBanner suggestion={receipt.suggestion}>
+              {receipt.file ? <ReceiptKeptNote what="ההזמנה" onRemove={() => setReceipt({ ...receipt, file: null })} /> : null}
+            </ReceiptFilledBanner>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="ספק"
@@ -342,6 +382,12 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                       </button>
                     ) : null}
                   </div>
+                  {line.receiptText ? (
+                    <p className={`mb-2 text-sm ${line.modelId && line.seatSizeId ? 'text-navy-600' : 'font-medium text-amber-900'}`} data-receipt-line={line.modelId && line.seatSizeId ? 'matched' : 'choose'}>
+                      בקבלה: {line.receiptText}
+                      {line.modelId && line.seatSizeId ? '' : ' – יש לבחור דגם ומידה'}
+                    </p>
+                  ) : null}
                   <div className={`grid gap-3 sm:grid-cols-2 ${showPrices ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                     <Field label="דגם" required error={err('modelId')}>
                       {(p) => (
@@ -387,7 +433,9 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                       <Field
                         label="מחיר לכיסא (₪)"
                         error={err('unitPrice')}
-                        hint={line.priceFrom !== null ? `לפי הזמנה ${line.priceFrom} – אפשר לשנות` : undefined}
+                        hint={
+                          line.priceFromReceipt ? 'לפי הקבלה – אפשר לשנות' : line.priceFrom !== null ? `לפי הזמנה ${line.priceFrom} – אפשר לשנות` : undefined
+                        }
                       >
                         {(p) => (
                           <input

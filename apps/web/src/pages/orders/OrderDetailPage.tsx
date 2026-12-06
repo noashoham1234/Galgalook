@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { RequestStatusTag, UrgencyTag } from '../requests/RequestParts.tsx';
 import { CancelOrderDialog, OrderDialog, OrderStatusTag } from './OrderParts.tsx';
 import { ReceiveDialog } from './ReceiveDialog.tsx';
+import { DocumentButton } from './ReceiptParts.tsx';
 
 const backLink = (
   <Link to="/orders" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
@@ -230,6 +231,25 @@ export function OrderDetailPage() {
           </ul>
         )}
       </section>
+
+      {o.documents.length ? (
+        <section className={`${cardClass} mb-6`} aria-labelledby="order-documents">
+          <h2 id="order-documents" className="border-b border-navy-100 px-4 py-3 text-lg font-bold text-navy-950">
+            קבלות
+          </h2>
+          <ul className="flex flex-wrap gap-2 px-4 py-3" data-order-documents>
+            {o.documents.map((d) => (
+              <li key={d.id}>
+                <DocumentButton
+                  id={d.id}
+                  mimeType={d.mimeType}
+                  label={d.receiptNumber !== null ? `קבלה – קליטה ${d.receiptNumber}` : `קבלה – ${formatDate(d.createdAt)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className={cardClass} aria-labelledby="order-requests">
         <h2 id="order-requests" className="border-b border-navy-100 px-4 py-3 text-lg font-bold text-navy-950">

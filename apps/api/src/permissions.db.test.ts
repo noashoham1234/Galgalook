@@ -23,7 +23,8 @@ const unique = () => `${++counter}`;
 const ids = {} as { flow: Record<UserRole, { assignChair: string; assignPatient: string; returnChair: string; replacePatient: string; replaceChair: string; transferChair: string; transferTo: string }>; freeChairs: string[]; chair: string; qrToken: string; patient: string; sapir: string; storage: string; model: string; size: string };
 
 beforeAll(async () => {
-  app = await createTestApp();
+  // The test-only fake receipt reader (5c): reading a receipt answers without sending anything.
+  app = await createTestApp({ RECEIPT_READER: 'fake' });
   await clearTestDatabase(prisma, url);
   await seedCatalogs(prisma);
   await seedDemoData(prisma);
@@ -238,6 +239,26 @@ const cases: Case[] = [
         receivedOn: '2026-12-03',
       }),
   },
+  {
+    name: 'read a receipt photo (5c)',
+    allowed: ADMINS,
+    run: (a) =>
+      a.post('/receipt-scans', { file: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }),
+  },
+  {
+    name: 'open a kept receipt file (5c)',
+    allowed: ADMINS,
+    run: async (a) => {
+      const supplier = await prisma.supplier.create({ data: { name: `ספק קובץ ${unique()}` } });
+      const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
+      const order = await prisma.order.create({ data: { supplierId: supplier.id, orderedOn: new Date('2026-12-01'), createdById: user.id } });
+      const bytes = Buffer.from('%PDF-1.4 test');
+      const doc = await prisma.purchaseDocument.create({
+        data: { orderId: order.id, mimeType: 'application/pdf', data: new Uint8Array(bytes), byteSize: bytes.length, createdById: user.id },
+      });
+      return a.get(`/purchase-documents/${doc.id}`);
+    },
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -268,7 +289,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/purchase-documents/00000000-0000-0000-0000-000000000000', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });

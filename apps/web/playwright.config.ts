@@ -36,7 +36,9 @@ export default defineConfig({
       command: 'npm run build:api && node apps/api/dist/main.js',
       cwd: ROOT_DIR,
       url: `http://127.0.0.1:${E2E_API_PORT}/api/v1/health`,
-      env: { DATABASE_URL: testDatabaseUrl(), API_PORT: String(E2E_API_PORT), LOGIN_RATE_LIMIT: '1000' },
+      // RECEIPT_READER=fake: "צילום קבלה" answers with a fixed reading and never sends anything (also when
+      // the developer's .env has a real ANTHROPIC_API_KEY – the fake wins).
+      env: { DATABASE_URL: testDatabaseUrl(), API_PORT: String(E2E_API_PORT), LOGIN_RATE_LIMIT: '1000', RECEIPT_READER: 'fake' },
       reuseExistingServer: false,
       timeout: 300_000,
     },

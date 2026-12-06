@@ -19,6 +19,7 @@ import { notifyMatchingChair, notifyOrderedChairArrived } from '../notifications
 import { dateOnlyFromDb, dateOnlyToDb, isUuid, receivedByLine } from '../orders/order-records.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { MOVE_REASONS } from '../wheelchairs/wheelchairs.service.ts';
+import { decodeReceiptFile, storeReceiptFile } from '../receipt-scan/document-files.ts';
 
 type Tx = Prisma.TransactionClient;
 type FromOrder = z.output<typeof receiveFromOrderSchema>;
@@ -48,6 +49,7 @@ const receiptInclude = {
       wheelchairs: { select: { id: true, assetNumber: true, serialNumber: true }, orderBy: { assetNumber: 'asc' } },
     },
   },
+  documents: { select: { id: true }, orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.ReceiptInclude;
 type ReceiptRow = Prisma.ReceiptGetPayload<{ include: typeof receiptInclude }>;
 
@@ -91,6 +93,7 @@ export class ReceiptsService {
       totalChairs: chairs.length,
       chairIds: chairs.map((c) => c.id),
       requestsNotified,
+      documentIds: row.documents.map((d) => d.id),
     };
   }
 
@@ -194,6 +197,8 @@ export class ReceiptsService {
    * others, one audit entry. The same idempotency key returns the first receiving, creating nothing.
    */
   async receive(auth: AuthContext, input: ReceiveInput): Promise<ReceiptView> {
+    // The receipt file (5c) is checked before anything is written.
+    const file = input.receiptFile ? decodeReceiptFile(input.receiptFile) : null;
     const { id, notified } = await this.prisma.$transaction(async (tx) => {
       // Same key at the same moment (a double click): the second waits here, then finds the first.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`galgalook:receipt:${input.idempotencyKey}`}))`;
@@ -221,6 +226,7 @@ export class ReceiptsService {
           createdById: auth.userId,
         },
       });
+      if (file) await storeReceiptFile(tx, { receiptId: receipt.id }, file, auth.userId);
       const at = new Date();
       const told = new Set<string>();
       const codes: number[] = [];
@@ -273,6 +279,7 @@ export class ReceiptsService {
           note: input.note,
           lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}`),
           assetCodes: codes.map(formatAssetCode),
+          receiptFile: Boolean(file),
         },
       });
       return { id: receipt.id, notified: told.size };

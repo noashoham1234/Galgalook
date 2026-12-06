@@ -19,7 +19,16 @@ describe('parseConfig', () => {
       rememberMeDays: 14,
       demoMode: true,
       publicAppUrl: null,
+      receiptReader: null,
     });
+  });
+
+  it('receipt reading (5c): off without a key, Claude with one, the fake only outside production', () => {
+    expect(parseConfig({ ...valid, ANTHROPIC_API_KEY: '' }).receiptReader).toBeNull();
+    expect(parseConfig({ ...valid, ANTHROPIC_API_KEY: ' sk-test ' }).receiptReader).toEqual({ kind: 'claude', apiKey: 'sk-test' });
+    // The fake wins over a real key (a test run never sends anything).
+    expect(parseConfig({ ...valid, ANTHROPIC_API_KEY: 'sk-test', RECEIPT_READER: 'fake' }).receiptReader).toEqual({ kind: 'fake' });
+    expect(() => parseConfig({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'true', RECEIPT_READER: 'fake' })).toThrow(/RECEIPT_READER/);
   });
 
   it('reads the fixed site address for QR labels without a trailing slash', () => {

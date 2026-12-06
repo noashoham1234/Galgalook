@@ -60,6 +60,7 @@ export class AuthController {
       rememberMeDays: this.config.rememberMeDays,
       demoMode: this.config.demoMode,
       publicAppUrl: this.config.publicAppUrl,
+      receiptReading: this.config.receiptReader !== null,
     };
   }
 

@@ -10,6 +10,7 @@ import {
   remainingOnLine,
   type OrderView,
   type ReceiptView,
+  type ReceiptSuggestion,
   type ReceiveInput,
 } from '@galgalook/shared';
 import { Printer } from 'lucide-react';
@@ -24,6 +25,7 @@ import { buttonClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { todayIsoDate } from '../../lib/format.ts';
 import { StorageChoice } from '../assignments/AssignmentFields.tsx';
+import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ReceiptParts.tsx';
 
 type Errors = Record<string, string>;
 const toErrors = (
@@ -69,6 +71,46 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [allowed, setAllowed] = useState({ over: false, serial: false });
   const [done, setDone] = useState<ReceiptView | null>(null);
+  // "צילום קבלה" (5c): what the receipt filled, notes about lines that did not fit, and the file kept on receiving.
+  const [receipt, setReceipt] = useState<{ suggestion: ReceiptSuggestion; file: string | null; notes: string[] } | null>(null);
+
+  /**
+   * Fills the quantities from the receipt: from an order, each order line gets the chairs of the same
+   * model + size on the receipt (others 0); without an order, the first recognized line. Lines that
+   * do not fit are listed. Nothing is saved before "קליטה".
+   */
+  const applyReceipt = (suggestion: ReceiptSuggestion, file: string) => {
+    const notes: string[] = [];
+    if (order) {
+      const used = new Set<number>();
+      setQuantities(
+        order.lines.map((l) => {
+          let sum = 0;
+          suggestion.lines.forEach((s, i) => {
+            if (s.modelId === l.modelId && s.seatSizeId === l.seatSizeId) {
+              sum += s.quantity ?? 1;
+              used.add(i);
+            }
+          });
+          return String(sum);
+        }),
+      );
+      suggestion.lines.forEach((s, i) => {
+        if (!used.has(i)) notes.push(`בקבלה יש גם: ${s.description || 'שורה לא מזוהה'} – לא נמצא בהזמנה הזו.`);
+      });
+    } else {
+      const first = suggestion.lines.find((s) => s.modelId || s.seatSizeId) ?? suggestion.lines[0]!;
+      setModelId(first.modelId ?? '');
+      setSeatSizeId(first.seatSizeId ?? '');
+      setQuantities([String(first.quantity ?? 1)]);
+      if (!first.modelId || !first.seatSizeId) notes.push(`בקבלה: ${first.description} – יש לבחור דגם ומידה.`);
+      const others = suggestion.lines.length - 1;
+      if (others > 0) notes.push(others === 1 ? 'בקבלה יש עוד דגם אחד – יש לקלוט אותו בנפרד.' : `בקבלה יש עוד ${others} דגמים – יש לקלוט כל דגם בנפרד.`);
+    }
+    if (suggestion.documentDate) setReceivedOn(suggestion.documentDate);
+    setReceipt({ suggestion, file, notes });
+    setErrors({});
+  };
 
   const clear = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
 
@@ -88,6 +130,7 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
           })),
           allowOverReceive: allow.over,
           allowDuplicateSerials: allow.serial,
+          receiptFile: receipt?.file ?? null,
         }
       : ({
           source,
@@ -100,6 +143,7 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
           note,
           serialNumbers: serials[0]?.slice(0, countInput(quantities[0] ?? '0')),
           allowDuplicateSerials: allow.serial,
+          receiptFile: receipt?.file ?? null,
         } as ReceiveInput);
 
   const submit = async (allow = allowed) => {
@@ -231,6 +275,17 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
     <Modal open onClose={onClose} title={title} size="lg">
       <form onSubmit={onSubmit} noValidate className={modalFormClass}>
         <ModalBody className="space-y-5 pt-2">
+          <ReceiptScanButton onRead={applyReceipt} />
+          {receipt ? (
+            <ReceiptFilledBanner suggestion={receipt.suggestion}>
+              {receipt.notes.map((n) => (
+                <p key={n} data-receipt-note>
+                  {n}
+                </p>
+              ))}
+              {receipt.file ? <ReceiptKeptNote what="הקליטה" onRemove={() => setReceipt({ ...receipt, file: null })} /> : null}
+            </ReceiptFilledBanner>
+          ) : null}
           {order ? (
             <fieldset className="space-y-3" data-invalid={errors.lines ? 'true' : undefined}>
               <legend className="mb-1 text-lg font-bold text-navy-950">כמה הגיעו?</legend>

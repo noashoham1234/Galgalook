@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { noteField } from './assignments.ts';
+import { receiptFileField, type PurchaseDocumentSummary } from './receipt-scan.ts';
 import type { ChairRequestStatus } from './chair-requests.ts';
 import type { OrderReceiptSummary } from './receipts.ts';
 
@@ -153,6 +154,8 @@ export const orderFormSchema = z.object({
   orderedOn: z.string({ error: ORDER_MESSAGES.date }).refine(isRealDate, { error: ORDER_MESSAGES.date }),
   note: noteField,
   lines: z.array(orderLineSchema).min(1, { error: ORDER_MESSAGES.linesRequired }).max(50, { error: ORDER_MESSAGES.tooManyLines }),
+  /** "צילום קבלה" (5c): the receipt read for this order, kept with it (added, never replaced). */
+  receiptFile: receiptFileField,
 });
 export type OrderFormInput = z.input<typeof orderFormSchema>;
 
@@ -205,6 +208,8 @@ export interface OrderView {
   requests: OrderRequestSummary[];
   /** Receivings from this order (Phase 5b), oldest first. */
   receipts: OrderReceiptSummary[];
+  /** Receipt files kept with the order and its receivings (5c), oldest first. */
+  documents: PurchaseDocumentSummary[];
 }
 
 /**

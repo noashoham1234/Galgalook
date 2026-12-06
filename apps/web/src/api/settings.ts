@@ -28,3 +28,8 @@ export function useQrLinkBase(): string {
   const settings = useAppSettings();
   return settings.data?.publicAppUrl ?? window.location.origin;
 }
+
+/** "צילום קבלה" (5c) is on: the server has a receipt reader. Off → the button is not shown at all. */
+export function useReceiptReading(): boolean {
+  return useAppSettings().data?.receiptReading ?? false;
+}
