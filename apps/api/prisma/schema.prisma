@@ -236,6 +236,9 @@ model Wheelchair {
   repairs           Repair[]
   notifications     Notification[]
   stocktakeItems    StocktakeItem[]
+  /// The CSV import it came in with (Phase 5e); null otherwise.
+  chairImportId     String?               @map("chair_import_id") @db.Uuid
+  chairImport       ChairImport?          @relation(fields: [chairImportId], references: [id], onDelete: Restrict)
   /// The receiving it came in with (Phase 5b); null for chairs added by hand or before 5b.
   receiptLineId     String?               @map("receipt_line_id") @db.Uuid
   receiptLine       ReceiptLine?          @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
@@ -387,6 +390,7 @@ model User {
   stocktakesOpened      Stocktake[]           @relation("StocktakeOpenedBy")
   stocktakesClosed      Stocktake[]           @relation("StocktakeClosedBy")
   stocktakeCounts       StocktakeItem[]       @relation("StocktakeCountedBy")
+  chairImports          ChairImport[]         @relation("ChairImportCreatedBy")
 
   @@map("users")
 }
@@ -802,4 +806,22 @@ model StocktakeItem {
   @@index([stocktakeId])
   @@index([wheelchairId])
   @@map("stocktake_items")
+}
+
+/// A chairs import from a CSV file (Phase 5e). `content_hash` (SHA-256 of the rows as imported) finds
+/// the same file imported again (a warning, not a block). Never deleted.
+model ChairImport {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  /// "ייבוא 2" – shown to people.
+  importNumber Int          @unique @default(autoincrement()) @map("import_number")
+  fileName     String       @map("file_name")
+  contentHash  String       @map("content_hash")
+  rowCount     Int          @map("row_count")
+  createdById  String       @map("created_by_id") @db.Uuid
+  createdBy    User         @relation("ChairImportCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  wheelchairs  Wheelchair[]
+
+  @@index([contentHash])
+  @@map("chair_imports")
 }

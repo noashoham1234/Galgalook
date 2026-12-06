@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ChairImportResult,
+  ImportChairsInput,
   LastPrice,
   OrderFormInput,
   OrderQuery,
@@ -124,5 +126,15 @@ export function usePurchaseDocument(id: string | null) {
     queryFn: () => authedRequest<PurchaseDocumentFile>(`/purchase-documents/${encodeURIComponent(id!)}`),
     enabled: Boolean(id),
     staleTime: Infinity,
+  });
+}
+
+// ---------- Importing chairs from a CSV file (Phase 5e) ----------
+
+export function useImportChairs() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ImportChairsInput) => authedRequest<ChairImportResult>('/wheelchair-imports', { method: 'POST', body: input }),
+    onSettled: () => Promise.all(['wheelchairs', 'dashboard', 'places', 'notifications', 'chair-requests'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }

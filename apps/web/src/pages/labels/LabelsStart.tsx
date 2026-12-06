@@ -1,11 +1,11 @@
-import { Accessibility, ArrowRight, QrCode, UserRound } from 'lucide-react';
+import { Accessibility, ArrowRight, PenLine, QrCode, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useIsPhone } from '../../lib/device.ts';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { cardClass } from '../../components/ui.ts';
+import { buttonClass, cardClass } from '../../components/ui.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 
 const checkbox = 'size-5 shrink-0 accent-teal-700';
@@ -174,7 +174,22 @@ function StartButton({ icon, title, hint, chosen, onClick }: { icon: ReactNode; 
  * same screen; the chosen button is marked and the other one switches the list.
  * Phone: a separate step with "חזרה" (unchanged).
  */
-export function LabelsStart({ onPatients, onChairs }: { onPatients: (ids: string[]) => void; onChairs: (ids: string[]) => void }) {
+export function LabelsStart({
+  onPatients,
+  onChairs,
+  onManual,
+}: {
+  onPatients: (ids: string[]) => void;
+  onChairs: (ids: string[]) => void;
+  /** "מדבקה ידנית" (2026-12-06): a name label typed by hand, printed with (or without) patients. */
+  onManual: () => void;
+}) {
+  const manualButton = (
+    <button type="button" className={buttonClass('secondary')} onClick={onManual} data-manual-start>
+      <PenLine aria-hidden="true" className="size-5" />
+      מדבקה ידנית
+    </button>
+  );
   const phone = useIsPhone();
   const [mode, setMode] = useState<'names' | 'chairs' | null>(null);
   const buttons = (
@@ -200,7 +215,14 @@ export function LabelsStart({ onPatients, onChairs }: { onPatients: (ids: string
       <div className="space-y-4">
         {buttons}
         {/* key: switching resets the other list's choice. */}
-        {mode === 'names' ? <PickPatients key="names" onDone={onPatients} /> : mode === 'chairs' ? <PickChairs key="chairs" onDone={onChairs} /> : null}
+        {mode === 'names' ? (
+          <>
+            {manualButton}
+            <PickPatients key="names" onDone={onPatients} />
+          </>
+        ) : mode === 'chairs' ? (
+          <PickChairs key="chairs" onDone={onChairs} />
+        ) : null}
       </div>
     );
   }
@@ -215,7 +237,14 @@ export function LabelsStart({ onPatients, onChairs }: { onPatients: (ids: string
         {mode === 'names' ? <UserRound aria-hidden="true" className="size-6 text-teal-700" /> : <Accessibility aria-hidden="true" className="size-6 text-teal-700" />}
         {mode === 'names' ? 'מדבקות שם' : 'ברקודים לכיסאות'}
       </h2>
-      {mode === 'names' ? <PickPatients onDone={onPatients} /> : <PickChairs onDone={onChairs} />}
+      {mode === 'names' ? (
+        <>
+          {manualButton}
+          <PickPatients onDone={onPatients} />
+        </>
+      ) : (
+        <PickChairs onDone={onChairs} />
+      )}
     </div>
   );
 }

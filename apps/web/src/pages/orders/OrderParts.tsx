@@ -1,7 +1,10 @@
 import {
   cancelOrderSchema,
+  CSV_SAMPLES,
   formatSeatSize,
   linkedRequestsText,
+  readOrderLinesCsv,
+  type CsvProblem,
   ORDER_STATUS_LABELS,
   orderFormSchema,
   releasedRequestsText,
@@ -14,6 +17,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ReceiptParts.tsx';
+import { CsvFileButton, CsvProblems } from './CsvParts.tsx';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useAddSupplier, useCancelOrder, useLastPrices, useSaveOrder, useSuppliers, useUpdateSupplier } from '../../api/orders.ts';
@@ -157,6 +161,8 @@ interface LineState {
   priceFrom: number | null;
   /** The price came from the receipt (5c). */
   priceFromReceipt?: boolean;
+  /** The price came from an imported CSV file (5e). */
+  priceFromFile?: boolean;
   /** The text of the receipt line this model was filled from (5c). */
   receiptText?: string;
   /** Names of an existing line's model / size, in case they are no longer in the catalog. */
@@ -205,6 +211,41 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
    * Fills the form from the receipt: the supplier (when it is in the list), the date, and one model
    * line per receipt line (empty lines are replaced, filled ones kept). Nothing is saved.
    */
+  // "ייבוא מקובץ" (5e): what the file filled and what it could not use.
+  const [csv, setCsv] = useState<{ fileName: string; count: number; merged: number; problems: CsvProblem[]; error: string | null } | null>(null);
+
+  /** Lines from a CSV file (דגם, מידה, כמות, מחיר): empty lines replaced, filled ones kept; nothing saved. */
+  const [pendingCsv, setPendingCsv] = useState<{ rows: string[][]; fileName: string } | null>(null);
+  const applyCsv = (rows: string[][], fileName: string) => {
+    // Matched only against a loaded catalog: a file chosen at once waits for it (see the effect below).
+    if (!catalogs.data) return setPendingCsv({ rows, fileName });
+    const read = readOrderLinesCsv(rows, { models: catalogs.data.models, seatSizes: catalogs.data.seatSizes });
+    setCsv({ fileName, count: read.lines.length, merged: read.merged, problems: read.problems, error: read.error });
+    if (read.error || read.lines.length === 0) return;
+    const fromFile = read.lines.map(
+      (l): LineState => ({
+        key: nextKey.current++,
+        modelId: l.modelId,
+        seatSizeId: l.seatSizeId,
+        quantity: String(l.quantity),
+        unitPrice: l.unitPrice !== null ? String(l.unitPrice) : '',
+        priceAuto: l.unitPrice === null,
+        priceFrom: null,
+        priceFromFile: l.unitPrice !== null,
+      }),
+    );
+    setLines((ls) => [...ls.filter((l) => l.modelId || l.seatSizeId), ...fromFile].slice(0, 50));
+    setErrors({});
+  };
+
+  useEffect(() => {
+    if (pendingCsv && catalogs.data) {
+      setPendingCsv(null);
+      applyCsv(pendingCsv.rows, pendingCsv.fileName);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the catalog arrives
+  }, [pendingCsv, catalogs.data]);
+
   const applyReceipt = (suggestion: ReceiptSuggestion, file: string) => {
     setReceipt({ suggestion, file });
     if (suggestion.supplierId && supplierOptions.some((s) => s.id === suggestion.supplierId)) setSupplierId(suggestion.supplierId);
@@ -232,7 +273,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
       ls.map((l, i) => {
         if (i !== index) return l;
         // A price typed by hand is never replaced; a new model / size may be priced again.
-        if (key === 'unitPrice') return { ...l, unitPrice: value, priceAuto: false, priceFrom: null, priceFromReceipt: false };
+        if (key === 'unitPrice') return { ...l, unitPrice: value, priceAuto: false, priceFrom: null, priceFromReceipt: false, priceFromFile: false };
         if (key === 'modelId' || key === 'seatSizeId') return { ...l, [key]: value, priceAuto: l.priceAuto || l.unitPrice === '' || Boolean(l.id) };
         return { ...l, [key]: value };
       }),
@@ -309,6 +350,26 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
       <form onSubmit={(e) => void submit(e)} noValidate className={modalFormClass}>
         <ModalBody className="space-y-5 pt-2">
           <ReceiptScanButton onRead={applyReceipt} />
+          <CsvFileButton
+            label="ייבוא דגמים מקובץ"
+            sampleHref={CSV_SAMPLES.orderLines}
+            hint="קובץ CSV (אפשר לשמור מאקסל) עם העמודות: דגם, מידה, כמות, מחיר (רשות)."
+            onRows={applyCsv}
+            disabled={!catalogs.data}
+          />
+          {csv ? (
+            <div role="status" className="space-y-1 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300 ring-inset" data-csv-filled>
+              {csv.error ? (
+                <p className="font-semibold">{csv.error}</p>
+              ) : (
+                <p className="font-semibold">
+                  {csv.count === 1 ? 'דגם אחד' : `${csv.count} דגמים`} מולאו מהקובץ {csv.fileName} – יש לבדוק לפני השמירה.
+                </p>
+              )}
+              {csv.merged ? <p>{csv.merged === 1 ? 'שורה אחת חזרה על דגם ומידה ואוחדה' : `${csv.merged} שורות חזרו על דגם ומידה ואוחדו`} (הכמויות חוברו).</p> : null}
+              <CsvProblems problems={csv.problems} />
+            </div>
+          ) : null}
           {receipt ? (
             <ReceiptFilledBanner suggestion={receipt.suggestion}>
               {receipt.file ? <ReceiptKeptNote what="ההזמנה" onRemove={() => setReceipt({ ...receipt, file: null })} /> : null}
@@ -434,7 +495,11 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                         label="מחיר לכיסא (₪)"
                         error={err('unitPrice')}
                         hint={
-                          line.priceFromReceipt ? 'לפי הקבלה – אפשר לשנות' : line.priceFrom !== null ? `לפי הזמנה ${line.priceFrom} – אפשר לשנות` : undefined
+                          line.priceFromReceipt
+                            ? 'לפי הקבלה – אפשר לשנות'
+                            : line.priceFromFile
+                              ? 'מהקובץ – אפשר לשנות'
+                              : line.priceFrom !== null ? `לפי הזמנה ${line.priceFrom} – אפשר לשנות` : undefined
                         }
                       >
                         {(p) => (

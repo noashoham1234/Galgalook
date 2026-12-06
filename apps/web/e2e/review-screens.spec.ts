@@ -271,3 +271,31 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
     await shot('dashboard', true);
   }
 });
+
+test('Phase 5 screens: orders, receiving, stocktake (computer) and the stocktake (phone)', async ({ page }, testInfo) => {
+  const project = testInfo.project.name;
+  const shot = async (name: string, fullPage = false) => {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${dir}/phase5-${project}-${name}.png`, fullPage });
+  };
+  await loginViaApi(page, ADMIN);
+  if (project === 'phone') {
+    await page.goto('/stocktake');
+    await shot('stocktake-list', true);
+    return;
+  }
+  for (const tab of ['orders', 'receiving', 'stocktake', 'suppliers']) {
+    await page.goto(tab === 'orders' ? '/orders' : `/orders?tab=${tab}`);
+    await shot(`tab-${tab}`, true);
+  }
+  await page.goto('/orders');
+  await page.getByRole('button', { name: 'הזמנה חדשה' }).click();
+  await shot('order-dialog');
+  await page.getByRole('dialog').getByRole('button', { name: 'ביטול' }).click();
+  await page.goto('/orders?tab=receiving');
+  await page.getByRole('button', { name: 'ייבוא כיסאות מקובץ' }).click();
+  await shot('chair-import-dialog');
+  await page.getByRole('dialog').getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('button', { name: 'קליטה בלי הזמנה' }).click();
+  await shot('receive-dialog');
+});

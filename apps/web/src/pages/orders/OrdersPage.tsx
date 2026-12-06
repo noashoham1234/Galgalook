@@ -1,5 +1,5 @@
 import { assetCodeRanges, formatPrice, isActiveOrder, RECEIPT_SOURCE_LABELS, type OrderView, type ReceiptView, type SupplierView } from '@galgalook/shared';
-import { PackagePlus, Pencil, Plus, Power, Printer } from 'lucide-react';
+import { FileSpreadsheet, PackagePlus, Pencil, Plus, Power, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../api/http.ts';
@@ -14,6 +14,7 @@ import { formatDate } from '../../lib/format.ts';
 import { LineText, OrderDialog, OrderStatusTag, SupplierDialog } from './OrderParts.tsx';
 import { ReceiveDialog } from './ReceiveDialog.tsx';
 import { DocumentButton } from './ReceiptParts.tsx';
+import { ChairImportDialog } from './ChairImportDialog.tsx';
 import { StocktakeList } from '../stocktake/StocktakeList.tsx';
 
 type Tab = 'orders' | 'receiving' | 'stocktake' | 'suppliers';
@@ -268,7 +269,7 @@ export function OrdersPage() {
   const asked = params.get('tab');
   const tab: Tab = asked === 'suppliers' || asked === 'receiving' || asked === 'stocktake' ? asked : 'orders';
   const [dialog, setDialog] = useState<
-    { kind: 'order' } | { kind: 'supplier'; supplier: SupplierView | null } | { kind: 'receive'; order: OrderView | null } | null
+    { kind: 'order' } | { kind: 'supplier'; supplier: SupplierView | null } | { kind: 'receive'; order: OrderView | null } | { kind: 'import' } | null
   >(null);
   const setTab = (next: Tab) => setParams(next === 'orders' ? {} : { tab: next }, { replace: true });
   const tabClass = (active: boolean) =>
@@ -285,10 +286,16 @@ export function OrdersPage() {
               הזמנה חדשה
             </button>
           ) : tab === 'receiving' ? (
-            <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'receive', order: null })}>
-              <PackagePlus aria-hidden="true" className="size-5" />
-              קליטה בלי הזמנה
-            </button>
+            <>
+              <button type="button" className={buttonClass('secondary')} onClick={() => setDialog({ kind: 'import' })}>
+                <FileSpreadsheet aria-hidden="true" className="size-5" />
+                ייבוא כיסאות מקובץ
+              </button>
+              <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'receive', order: null })}>
+                <PackagePlus aria-hidden="true" className="size-5" />
+                קליטה בלי הזמנה
+              </button>
+            </>
           ) : tab === 'suppliers' ? (
             <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'supplier', supplier: null })}>
               <Plus aria-hidden="true" className="size-5" />
@@ -335,6 +342,7 @@ export function OrdersPage() {
       {dialog?.kind === 'order' ? <OrderDialog order={null} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'supplier' ? <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'receive' ? <ReceiveDialog order={dialog.order} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'import' ? <ChairImportDialog onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

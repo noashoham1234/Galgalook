@@ -290,6 +290,16 @@ const cases: Case[] = [
       return a.post(`/stocktakes/${stocktake.id}/close`, {});
     },
   },
+  {
+    name: 'import chairs from a CSV file (5e)',
+    allowed: ADMINS,
+    run: (a) =>
+      a.post('/wheelchair-imports', {
+        fileName: 'הרשאות.csv',
+        rows: [{ line: 2, modelId: ids.model, seatSizeId: ids.size, storageLocationId: ids.storage }],
+        allowRepeatFile: true,
+      }),
+  },
   { name: 'view users', allowed: ADMINS, run: (a) => a.get('/users') },
   { name: 'view the user-changes log', allowed: ADMINS, run: (a) => a.get('/users/audit') },
   { name: 'add a user', allowed: ADMINS, run: (a) => a.post('/users', { fullName: `משתמש הרשאות ${unique()}`, role: 'physiotherapist' }) },
@@ -328,7 +338,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created', 'stocktake.opened', 'stocktake.closed']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created', 'stocktake.opened', 'stocktake.closed', 'wheelchairs.imported']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

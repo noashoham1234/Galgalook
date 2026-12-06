@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Printer, Settings, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PenLine, Printer, Settings, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { fileOutput } from '../../adapters/files.ts';
@@ -11,10 +11,30 @@ import { PagePreview } from '../../labels/PagePreview.tsx';
 import { PrintPages } from '../../labels/PrintPages.tsx';
 import { completedPatient, type Completions, type NamePart } from '../../labels/nameCompletion.ts';
 import { NameCompletions } from './NameCompletions.tsx';
+import { ManualLabelDialog } from './ManualLabelDialog.tsx';
+import { manualToLabelPatient, type ManualLabel } from '../../labels/manualLabels.ts';
 
-/** Patient name labels for the patients in the address (?patients=id,id…). */
-export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: (id: string) => void }) {
+/**
+ * Patient name labels for the patients in the address (?patients=id,id…), plus manual labels typed
+ * here (2026-12-06 – never saved), all printed together in the same design.
+ */
+export function NameLabelsSection({
+  ids,
+  onRemove,
+  manual,
+  onAddManual,
+  onRemoveManual,
+  startWithDialog = false,
+}: {
+  ids: string[];
+  onRemove: (id: string) => void;
+  manual: ManualLabel[];
+  onAddManual: (label: Omit<ManualLabel, 'key'>) => void;
+  onRemoveManual: (key: number) => void;
+  startWithDialog?: boolean;
+}) {
   const patients = useNameLabelPatients(ids);
+  const [adding, setAdding] = useState(startWithDialog);
   const settings = useInstitutionSettings();
   const canEditSettings = useCan('settings.edit');
   const [pageIndex, setPageIndex] = useState(0);
@@ -26,11 +46,15 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
   const wanted = useMemo(() => new Set(ids), [ids]);
   const found = useMemo(() => patients.data?.filter((p) => wanted.has(p.id)) ?? [], [patients.data, wanted]);
   // What is printed: stored names, completed where a language is missing.
-  const printed = useMemo(() => found.map((p) => completedPatient(p, completions[p.id])), [found, completions]);
+  const printed = useMemo(
+    () => [...found.map((p) => completedPatient(p, completions[p.id])), ...manual.map(manualToLabelPatient)],
+    [found, completions, manual],
+  );
   const pages = useMemo(() => (settings.data ? layoutNameLabels(printed, settings.data) : []), [printed, settings.data]);
 
-  if (patients.isPending || settings.isPending) return <LoadingState label="מכינים את מדבקות השם…" />;
-  if (patients.isError || settings.isError) {
+  const dialog = adding ? <ManualLabelDialog onAdd={onAddManual} onClose={() => setAdding(false)} /> : null;
+  if ((ids.length > 0 && patients.isPending) || settings.isPending) return <LoadingState label="מכינים את מדבקות השם…" />;
+  if ((ids.length > 0 && patients.isError) || settings.isError) {
     return (
       <ErrorState
         onRetry={() => {
@@ -40,7 +64,23 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
       />
     );
   }
-  if (found.length === 0) {
+  if (printed.length === 0) {
+    if (ids.length === 0) {
+      return (
+        <section className={cardClass}>
+          <EmptyState
+            title="עדיין אין מדבקות להדפסה"
+            action={
+              <button type="button" className={buttonClass('primary')} onClick={() => setAdding(true)} data-manual-add>
+                <PenLine aria-hidden="true" className="size-5" />
+                מדבקה ידנית
+              </button>
+            }
+          />
+          {dialog}
+        </section>
+      );
+    }
     return (
       <section className={cardClass}>
         <EmptyState
@@ -65,15 +105,21 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
     <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       <div className="space-y-6">
         <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-labelledby="name-labels-title">
-          <h2 id="name-labels-title" className="text-lg font-bold text-navy-950">
-            מדבקות שם למטופלים
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="name-labels-title" className="text-lg font-bold text-navy-950">
+              מדבקות שם
+            </h2>
+            <button type="button" className={buttonClass('secondary', 'min-h-10')} onClick={() => setAdding(true)} data-manual-add>
+              <PenLine aria-hidden="true" className="size-5" />
+              מדבקה ידנית
+            </button>
+          </div>
           <p className="text-navy-800">
-            <strong className="ltr-nums">{found.length}</strong> {found.length === 1 ? 'מדבקה' : 'מדבקות'} ·{' '}
+            <strong className="ltr-nums">{printed.length}</strong> {printed.length === 1 ? 'מדבקה' : 'מדבקות'} ·{' '}
             <strong className="ltr-nums">{totalPages}</strong> {totalPages === 1 ? 'עמוד' : 'עמודים'} (2 מדבקות בעמוד)
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="המטופלים שיודפסו">
-            {printed.map((p) => (
+            {printed.filter((p) => !p.id.startsWith('manual-')).map((p) => (
               <li key={p.id} className="flex items-center rounded-full bg-navy-50 ps-3 ring-1 ring-navy-100">
                 <span className="text-sm">{printed.find((x) => x.id === p.id)?.displayName ?? p.displayName}</span>
                 <button
@@ -87,6 +133,28 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
               </li>
             ))}
           </ul>
+          {manual.length ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="מדבקות ידניות" data-manual-labels>
+              {manual.map((m) => {
+                const name = manualToLabelPatient(m).displayName;
+                return (
+                  <li key={m.key} className="flex items-center rounded-full bg-amber-50 ps-3 ring-1 ring-amber-200">
+                    <span className="text-sm">
+                      {name} <span className="text-amber-800">(ידנית)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveManual(m.key)}
+                      className="flex size-9 items-center justify-center rounded-full text-navy-600 hover:bg-amber-100 hover:text-navy-950"
+                      aria-label={`הסרת המדבקה הידנית של ${name}`}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
           {missing > 0 ? (
             <p role="note" className="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
               {missing} מהמטופלים שנבחרו לא נמצאו ולא יודפסו.
@@ -157,6 +225,7 @@ export function NameLabelsSection({ ids, onRemove }: { ids: string[]; onRemove: 
         ) : null}
       </section>
       <PrintPages pages={pages} />
+      {dialog}
     </div>
   );
 }
