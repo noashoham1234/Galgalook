@@ -94,8 +94,8 @@ export const orderLabel = (orderNumber: number): string => `הזמנה ${orderNu
 
 export const ORDER_MESSAGES = {
   notFound: 'ההזמנה לא נמצאה.',
-  linesRequired: 'יש להוסיף לפחות שורה אחת',
-  tooManyLines: 'אפשר עד 50 שורות בהזמנה',
+  linesRequired: 'יש להוסיף לפחות דגם אחד',
+  tooManyLines: 'אפשר עד 50 דגמים בהזמנה',
   modelMissing: 'יש לבחור דגם מהרשימה',
   sizeMissing: 'יש לבחור מידה מהרשימה',
   quantity: 'כמות בין 1 ל-999',
@@ -104,7 +104,7 @@ export const ORDER_MESSAGES = {
   supplierMissing: 'יש לבחור ספק',
   alreadyCancelled: 'ההזמנה כבר בוטלה.',
   notEditable: 'אי אפשר לשנות הזמנה שבוטלה או שהתקבלה במלואה.',
-  receivedLine: 'אי אפשר למחוק שורה שכבר התקבלו ממנה כיסאות.',
+  receivedLine: 'אי אפשר להסיר דגם שכבר התקבלו ממנו כיסאות.',
   belowReceived: 'הכמות לא יכולה להיות קטנה ממה שכבר התקבל.',
   cannotCancel: 'אפשר לבטל רק הזמנה פתוחה או שהתקבלה חלקית.',
   orderNotActive: 'אפשר לשייך בקשה רק להזמנה פתוחה או שהתקבלה חלקית.',
@@ -136,7 +136,7 @@ export const orderLineSchema = z.object({
     .int({ error: ORDER_MESSAGES.quantity })
     .min(1, { error: ORDER_MESSAGES.quantity })
     .max(999, { error: ORDER_MESSAGES.quantity }),
-  manufacturer: optionalText(80, 'שם היצרן יכול להכיל עד 80 תווים'),
+  // No "יצרן" on an order (user decision 2026-12-06): old values stay in the database, unseen.
   unitPrice: orderPriceField,
 });
 export type OrderLineInput = z.input<typeof orderLineSchema>;
@@ -169,7 +169,6 @@ export interface OrderLineView {
   quantity: number;
   /** Chairs received from this line (Phase 5b: the sum of its receipt lines). */
   received: number;
-  manufacturer: string | null;
   /** Only for users with orders.prices (the key is missing for anyone else). */
   unitPrice?: number | null;
 }
@@ -208,6 +207,29 @@ export interface OrderView {
   receipts: OrderReceiptSummary[];
 }
 
+/**
+ * The answer of creating / editing an order (2026-12-06): saving links open requests of the same model
+ * + size (up to the quantity, most urgent first, then the oldest) and marks them "הוזמן"; a smaller
+ * quantity returns the least urgent extra ones to "פתוחה".
+ */
+export interface OrderSaveResult extends OrderView {
+  /** Requests marked "הוזמן" by this save. */
+  requestsLinked: number;
+  /** Requests returned to "פתוחה" by this save (a smaller quantity / a model removed). */
+  requestsReleased: number;
+}
+
+/**
+ * The last price of each model + size at a supplier (GET /orders/last-prices?supplierId=…, orders.prices):
+ * the newest order of that supplier (not cancelled) that had a price for it. Filled into a new line.
+ */
+export interface LastPrice {
+  modelId: string;
+  seatSizeId: string;
+  unitPrice: number;
+  orderNumber: number;
+}
+
 export interface OrderQuery {
   /** Default: every order. 'active' = open + partly received (the "הוזמן" picker). */
   status?: 'all' | 'active';
@@ -240,3 +262,9 @@ export function ordersForRequest<
     .map((o) => ({ ...o, matches: o.lines.some((l) => l.modelId === request.modelId && l.seatSizeId === request.seatSizeId) }))
     .sort((a, b) => Number(b.matches) - Number(a.matches) || b.orderedOn.localeCompare(a.orderedOn) || b.orderNumber - a.orderNumber);
 }
+
+/** 'סומנה "הוזמן": בקשה אחת' / 'סומנו "הוזמן": 3 בקשות' (after saving an order and on its page). */
+export const linkedRequestsText = (n: number): string => (n === 1 ? 'סומנה "הוזמן": בקשה אחת' : `סומנו "הוזמן": ${n} בקשות`);
+
+/** 'חזרה ל"פתוחה": בקשה אחת' / 'חזרו ל"פתוחה": 2 בקשות' (a smaller quantity). */
+export const releasedRequestsText = (n: number): string => (n === 1 ? 'חזרה ל"פתוחה": בקשה אחת' : `חזרו ל"פתוחה": ${n} בקשות`);

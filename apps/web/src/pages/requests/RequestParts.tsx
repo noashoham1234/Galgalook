@@ -133,8 +133,14 @@ export function RequestDialog({
     }
     setError(null);
     try {
-      await create.mutateAsync({ patientId: picked.id, modelId, seatSizeId, urgency, note });
-      toast.show(`הבקשה לכיסא עבור ${picked.displayName} נשלחה`, 'success');
+      const created = await create.mutateAsync({ patientId: picked.id, modelId, seatSizeId, urgency, note });
+      // An open order of this model + size with room takes the request at once (2026-12-06).
+      toast.show(
+        created.order
+          ? `הבקשה לכיסא עבור ${picked.displayName} נשלחה וסומנה "הוזמן" – יש כיסא כזה בהזמנה ${created.order.orderNumber}`
+          : `הבקשה לכיסא עבור ${picked.displayName} נשלחה`,
+        'success',
+      );
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.');

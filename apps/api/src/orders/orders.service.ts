@@ -9,7 +9,9 @@ import {
   ORDER_MESSAGES,
   orderTotalPrice,
   SUPPLIER_MESSAGES,
+  type LastPrice,
   type OrderQuery,
+  type OrderSaveResult,
   type OrderView,
   type SupplierView,
   type UserRole,
@@ -21,6 +23,7 @@ import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { dateOnlyFromDb, dateOnlyToDb, isUuid, loadOrderStatus, orderStatusOf, receivedByLine } from './order-records.ts';
+import { lineKeys, releaseOrderRequests, syncOrderRequests, type LinkChanges } from './request-links.ts';
 
 type Tx = Prisma.TransactionClient;
 type SupplierInput = z.output<typeof supplierFormSchema>;
@@ -44,13 +47,9 @@ type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 const priceOf = (value: Prisma.Decimal | null): number | null => (value === null ? null : Number(value.toString()));
 
-/** A line as one readable text for the audit log: "TIS · 45X40 × 3 · יצרן: X · ₪250". */
-function lineText(line: { model: string; size: string; quantity: number; manufacturer: string | null; unitPrice: number | null }): string {
-  return [
-    `${line.model} · ${line.size} × ${line.quantity}`,
-    line.manufacturer ? `יצרן: ${line.manufacturer}` : null,
-    line.unitPrice !== null ? formatPrice(line.unitPrice) : null,
-  ]
+/** A line as one readable text for the audit log: "TIS · 45X40 × 3 · ₪250". */
+function lineText(line: { model: string; size: string; quantity: number; unitPrice: number | null }): string {
+  return [`${line.model} · ${line.size} × ${line.quantity}`, line.unitPrice !== null ? formatPrice(line.unitPrice) : null]
     .filter(Boolean)
     .join(' · ');
 }
@@ -131,7 +130,6 @@ export class OrdersService {
       seatSizeLabel: formatSeatSize(l.seatSize),
       quantity: l.quantity,
       received: received.get(l.id) ?? 0,
-      manufacturer: l.manufacturer,
       ...(prices ? { unitPrice: priceOf(l.unitPrice) } : {}),
     }));
     return {
@@ -188,6 +186,25 @@ export class OrdersService {
     return this.view(row, auth.role, await receivedByLine(this.prisma, row.lines.map((l) => l.id)));
   }
 
+  /**
+   * The last price of each model + size at this supplier: from the newest order (not cancelled) that
+   * had a price for it (2026-12-06; filled into a new order line, can be changed).
+   */
+  async lastPrices(supplierId: string): Promise<LastPrice[]> {
+    if (!isUuid(supplierId)) return [];
+    const lines = await this.prisma.orderLine.findMany({
+      where: { unitPrice: { not: null }, order: { supplierId, cancelledAt: null } },
+      select: { modelId: true, seatSizeId: true, unitPrice: true, order: { select: { orderNumber: true, orderedOn: true } } },
+    });
+    lines.sort((a, b) => b.order.orderedOn.getTime() - a.order.orderedOn.getTime() || b.order.orderNumber - a.order.orderNumber);
+    const latest = new Map<string, LastPrice>();
+    for (const l of lines) {
+      const k = `${l.modelId}|${l.seatSizeId}`;
+      if (!latest.has(k)) latest.set(k, { modelId: l.modelId, seatSizeId: l.seatSizeId, unitPrice: priceOf(l.unitPrice)!, orderNumber: l.order.orderNumber });
+    }
+    return [...latest.values()];
+  }
+
   /** Model + size of every line must exist; a NEW choice must also be active (an existing line may keep an old one). */
   private async checkLines(tx: Tx, lines: OrderInput['lines'], keep: Map<string, { modelId: string; seatSizeId: string }>) {
     const models = new Map((await tx.wheelchairModel.findMany()).map((m) => [m.id, m]));
@@ -200,8 +217,8 @@ export class OrdersService {
       if (!size || (!size.active && old?.seatSizeId !== line.seatSizeId)) throw fieldError(`lines.${i}.seatSizeId`, ORDER_MESSAGES.sizeMissing);
     });
     return {
-      text: (l: { modelId: string; seatSizeId: string; quantity: number; manufacturer: string | null; unitPrice: number | null }) =>
-        lineText({ model: models.get(l.modelId)!.name, size: formatSeatSize(sizes.get(l.seatSizeId)!), quantity: l.quantity, manufacturer: l.manufacturer, unitPrice: l.unitPrice }),
+      text: (l: { modelId: string; seatSizeId: string; quantity: number; unitPrice: number | null }) =>
+        lineText({ model: models.get(l.modelId)!.name, size: formatSeatSize(sizes.get(l.seatSizeId)!), quantity: l.quantity, unitPrice: l.unitPrice }),
     };
   }
 
@@ -218,14 +235,18 @@ export class OrdersService {
       modelId: line.modelId,
       seatSizeId: line.seatSizeId,
       quantity: line.quantity,
-      manufacturer: line.manufacturer,
       unitPrice: line.unitPrice === null ? null : line.unitPrice.toFixed(2),
       sortOrder: index,
     };
   }
 
-  async create(auth: AuthContext, input: OrderInput): Promise<OrderView> {
-    const id = await this.prisma.$transaction(async (tx) => {
+  /** The order + how many requests this save linked / released (shown after saving). */
+  private async saved(auth: AuthContext, id: string, changes: LinkChanges): Promise<OrderSaveResult> {
+    return { ...(await this.get(auth, id)), requestsLinked: changes.linked, requestsReleased: changes.released };
+  }
+
+  async create(auth: AuthContext, input: OrderInput): Promise<OrderSaveResult> {
+    const { id, changes } = await this.prisma.$transaction(async (tx) => {
       const supplier = await this.supplierFor(tx, input.supplierId);
       const lines = input.lines.map((l) => ({ ...l, id: undefined }));
       const { text } = await this.checkLines(tx, lines, new Map());
@@ -245,17 +266,18 @@ export class OrdersService {
         entityId: created.id,
         after: { orderNumber: created.orderNumber, supplier: supplier.name, orderedOn: input.orderedOn, note: input.note, lines: lines.map(text) },
       });
-      return created.id;
+      // Open requests of the same model + size are marked "הוזמן" (2026-12-06).
+      return { id: created.id, changes: await syncOrderRequests(tx, created.id, auth.userId) };
     });
-    return this.get(auth, id);
+    return this.saved(auth, id, changes);
   }
 
   /**
    * Replaces the order's details and lines (matched by id). Refused for a cancelled or fully
    * received order; a line that already received chairs cannot be removed or go below them (5b).
    */
-  async update(auth: AuthContext, id: string, input: OrderInput): Promise<OrderView> {
-    await this.prisma.$transaction(async (tx) => {
+  async update(auth: AuthContext, id: string, input: OrderInput): Promise<OrderSaveResult> {
+    const changes = await this.prisma.$transaction(async (tx) => {
       if (!isUuid(id)) throw new NotFoundException(ORDER_MESSAGES.notFound);
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
       const current = await tx.order.findUnique({ where: { id }, include: { supplier: true, lines: { orderBy: { sortOrder: 'asc' } } } });
@@ -300,11 +322,13 @@ export class OrdersService {
       if (Object.keys(after).length) {
         await writeAudit(tx, { actorId: auth.userId, action: 'order.updated', entityType: 'order', entityId: id, before: { orderNumber: current.orderNumber, ...before }, after });
       }
+      // More room → more open requests are marked "הוזמן"; less room → the least urgent extra ones go back to "פתוחה".
+      return syncOrderRequests(tx, id, auth.userId, lineKeys(current.lines));
     });
-    return this.get(auth, id);
+    return this.saved(auth, id, changes);
   }
 
-  /** "ביטול הזמנה": only while it still waits for chairs. Requests linked to it stay "הוזמן". */
+  /** "ביטול הזמנה": only while it still waits for chairs. Its "הוזמן" requests go back to "פתוחה" (2026-12-06). */
   async cancel(auth: AuthContext, id: string, input: CancelInput): Promise<OrderView> {
     await this.prisma.$transaction(async (tx) => {
       if (!isUuid(id)) throw new NotFoundException(ORDER_MESSAGES.notFound);
@@ -314,13 +338,14 @@ export class OrdersService {
       if (current.cancelledAt) throw new ConflictException(ORDER_MESSAGES.alreadyCancelled);
       if (!isActiveOrder(await loadOrderStatus(tx, current))) throw new ConflictException(ORDER_MESSAGES.cannotCancel);
       await tx.order.update({ where: { id }, data: { cancelledAt: new Date(), cancelledById: auth.userId, cancelReason: input.reason } });
+      const released = await releaseOrderRequests(tx, current, auth.userId);
       await writeAudit(tx, {
         actorId: auth.userId,
         action: 'order.cancelled',
         entityType: 'order',
         entityId: id,
         before: { orderNumber: current.orderNumber },
-        after: { reason: input.reason },
+        after: { reason: input.reason, requestsReopened: released },
       });
     });
     return this.get(auth, id);

@@ -47,7 +47,7 @@ const countInput = (value: string) => Math.min(MAX_CHAIRS_PER_RECEIPT, Math.max(
 
 /**
  * "קליטת כיסאות" (Phase 5b): from an order (how many of each line arrived) or without an order
- * ("תרומה" / "אחר": model, size, manufacturer, quantity). One storage room and date for all; optional
+ * ("תרומה" / "אחר": model, size, quantity; no manufacturer – added in the chair's edit form, 2026-12-06). One storage room and date for all; optional
  * serial numbers. More than ordered or an existing serial number → a confirmation first. At the end:
  * the codes received and "הדפסת ברקודים". One idempotency key per dialog: a double click or a resend
  * never creates chairs twice.
@@ -62,7 +62,6 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
   const [source, setSource] = useState<'donation' | 'other'>('donation');
   const [modelId, setModelId] = useState('');
   const [seatSizeId, setSeatSizeId] = useState('');
-  const [manufacturer, setManufacturer] = useState('');
   const [storageLocationId, setStorage] = useState<string | null>(null);
   const [receivedOn, setReceivedOn] = useState(todayIsoDate());
   const [note, setNote] = useState('');
@@ -95,7 +94,6 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
           idempotencyKey: key,
           modelId,
           seatSizeId,
-          manufacturer,
           quantity: quantities[0] ?? '',
           storageLocationId: storageLocationId ?? '',
           receivedOn,
@@ -244,7 +242,6 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
                     </p>
                     <p className="text-sm text-navy-600">
                       הוזמנו <span className="ltr-nums">{l.quantity}</span> · כבר התקבלו <span className="ltr-nums">{l.received}</span>
-                      {l.manufacturer ? ` · יצרן: ${l.manufacturer}` : ''}
                     </p>
                   </div>
                   <div className="w-32">
@@ -292,7 +289,7 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
                   ))}
                 </div>
               </fieldset>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="דגם" required error={errors.modelId || undefined}>
                   {(p) => (
                     <select
@@ -349,9 +346,6 @@ export function ReceiveDialog({ order, onClose }: { order: OrderView | null; onC
                       className={`${inputClass} ltr-nums`}
                     />
                   )}
-                </Field>
-                <Field label="יצרן" error={errors.manufacturer || undefined}>
-                  {(p) => <input {...p} value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} className={inputClass} autoComplete="off" />}
                 </Field>
               </div>
             </>

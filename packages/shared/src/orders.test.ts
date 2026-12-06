@@ -22,7 +22,8 @@ describe('order form', () => {
       lines: [{ ...line, unitPrice: '₪1,200.5', manufacturer: ' ' }, { ...line, unitPrice: '' }],
     });
     expect(parsed.note).toBeNull();
-    expect(parsed.lines.map((l) => [l.quantity, l.unitPrice, l.manufacturer])).toEqual([[2, 1200.5, null], [2, null, null]]);
+    // No "יצרן" on orders (2026-12-06): a sent value is dropped.
+    expect(parsed.lines.map((l) => [l.quantity, l.unitPrice, 'manufacturer' in l])).toEqual([[2, 1200.5, false], [2, null, false]]);
     expect(orderFormSchema.safeParse({ supplierId: 'x', orderedOn: '2026-12-01', lines: [{ ...line, unitPrice: '1.234' }] }).success).toBe(false);
   });
   it('needs a real date and at least one line', () => {
@@ -60,5 +61,14 @@ describe('ordersForRequest', () => {
       { modelId: 'm', seatSizeId: 's' },
     );
     expect(picked.map((o) => [o.orderNumber, o.matches])).toEqual([[4, true], [1, true], [2, false]]);
+  });
+});
+
+describe('request counts in words', () => {
+  it('one / many', async () => {
+    const { linkedRequestsText, releasedRequestsText } = await import('./orders.ts');
+    expect(linkedRequestsText(1)).toBe('סומנה "הוזמן": בקשה אחת');
+    expect(linkedRequestsText(3)).toBe('סומנו "הוזמן": 3 בקשות');
+    expect(releasedRequestsText(2)).toBe('חזרו ל"פתוחה": 2 בקשות');
   });
 });

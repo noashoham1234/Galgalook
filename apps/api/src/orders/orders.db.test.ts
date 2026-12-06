@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ORDER_MESSAGES, SUPPLIER_MESSAGES, type ChairRequestView, type OrderView, type SupplierView } from '@galgalook/shared';
+import { ORDER_MESSAGES, SUPPLIER_MESSAGES, type ChairRequestView, type LastPrice, type NotificationsResponse, type OrderSaveResult, type OrderView, type SupplierView } from '@galgalook/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
@@ -50,6 +50,7 @@ async function order(supplierId: string) {
     orderedOn: '2026-12-01',
     note: 'הזמנה לבדיקה',
     lines: [
+      // A "manufacturer" sent by an old client is ignored (no יצרן on orders since 2026-12-06).
       { modelId: tis.id, seatSizeId: s4545.id, quantity: 3, manufacturer: 'יצרן הדגמה', unitPrice: '1,250.5' },
       { modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 },
     ],
@@ -93,9 +94,9 @@ describe('orders', () => {
     const o = await order(s.id);
     expect(o).toMatchObject({ status: 'open', orderedOn: '2026-12-01', note: 'הזמנה לבדיקה', totalQuantity: 4, totalReceived: 0, totalPrice: 3751.5 });
     expect(o.orderNumber).toBeGreaterThan(0);
-    expect(o.lines.map((l) => [l.modelName, l.seatSizeLabel, l.quantity, l.manufacturer, l.unitPrice])).toEqual([
-      ['TIS', '45X45', 3, 'יצרן הדגמה', 1250.5],
-      ['ריקליינר', '40X40', 1, null, null],
+    expect(o.lines.map((l) => [l.modelName, l.seatSizeLabel, l.quantity, l.unitPrice])).toEqual([
+      ['TIS', '45X45', 3, 1250.5],
+      ['ריקליינר', '40X40', 1, null],
     ]);
     const asBoard = (await board.get(`/orders/${o.id}`)).body as OrderView;
     expect(asBoard.lines[0]!.unitPrice).toBe(1250.5);
@@ -103,7 +104,8 @@ describe('orders', () => {
     expect(second.orderNumber).toBe(o.orderNumber + 1);
     expect((await manager.get('/suppliers')).body[0]).toMatchObject({ openOrders: 2, totalOrders: 2 });
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: o.id, action: 'order.created' } });
-    expect(audit.after).toMatchObject({ lines: ['TIS · 45X45 × 3 · יצרן: יצרן הדגמה · ₪1,250.50', 'ריקליינר · 40X40 × 1'] });
+    expect(audit.after).toMatchObject({ lines: ['TIS · 45X45 × 3 · ₪1,250.50', 'ריקליינר · 40X40 × 1'] });
+    expect(await prisma.orderLine.count({ where: { manufacturer: { not: null } } })).toBe(0);
   });
 
   it('physiotherapists cannot see orders or suppliers at all (so never a price)', async () => {
@@ -140,7 +142,7 @@ describe('orders', () => {
       orderedOn: '2026-12-02',
       note: '',
       lines: [
-        { id: o.lines[0]!.id, modelId: tis.id, seatSizeId: o.lines[0]!.seatSizeId, quantity: 5, manufacturer: 'יצרן הדגמה', unitPrice: 1250.5 },
+        { id: o.lines[0]!.id, modelId: tis.id, seatSizeId: o.lines[0]!.seatSizeId, quantity: 5, unitPrice: 1250.5 },
         { modelId: tis.id, seatSizeId: s4040.id, quantity: 2 },
       ],
     });
@@ -172,11 +174,13 @@ describe('orders', () => {
 });
 
 describe('chair requests linked to orders', () => {
+  /** A request for TIS 51X40 – a size the test orders do not have, so it is never linked automatically. */
   async function chairRequest() {
     const department = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
     const patient = await prisma.patient.create({ data: { firstName: `הזמנה ${++counter}`, lastName: 'הדגמה', departmentId: department.id } });
-    const { tis, s4545 } = await catalog();
-    const res = await physio.post('/chair-requests', { patientId: patient.id, modelId: tis.id, seatSizeId: s4545.id, urgency: 7 });
+    const { tis } = await catalog();
+    const s5140 = await prisma.seatSize.findFirstOrThrow({ where: { widthCm: 51, depthCm: 40 } });
+    const res = await physio.post('/chair-requests', { patientId: patient.id, modelId: tis.id, seatSizeId: s5140.id, urgency: 7 });
     expect(res.status).toBe(201);
     return res.body as ChairRequestView;
   }
@@ -193,7 +197,7 @@ describe('chair requests linked to orders', () => {
     expect(mine.order?.orderNumber).toBe(o.orderNumber);
     const withRequests = (await manager.get(`/orders/${o.id}`)).body as OrderView;
     expect(withRequests.requests).toEqual([
-      expect.objectContaining({ id: r.id, status: 'ordered', urgency: 7, modelName: 'TIS', seatSizeLabel: '45X45' }),
+      expect.objectContaining({ id: r.id, status: 'ordered', urgency: 7, modelName: 'TIS', seatSizeLabel: '51X40' }),
     ]);
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: r.id, action: 'chair_request.status_changed' } });
     expect(audit.after).toMatchObject({ status: 'ordered', orderId: o.id, orderNumber: o.orderNumber });
@@ -219,5 +223,162 @@ describe('chair requests linked to orders', () => {
     const o = await order((await supplier()).id);
     const r = await chairRequest();
     await expect(prisma.chairRequest.update({ where: { id: r.id }, data: { orderId: o.id } })).rejects.toThrow();
+  });
+});
+
+describe('requests marked "הוזמן" automatically by orders (2026-12-06)', () => {
+  const department = () => prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
+  /** A TIS 45X45 request with this urgency (created one after the other, so the order of creation counts). */
+  async function request(urgency: number, agent = physio) {
+    const patient = await prisma.patient.create({ data: { firstName: `אוטומטי ${++counter}`, lastName: 'הדגמה', departmentId: (await department()).id } });
+    const { tis, s4545 } = await catalog();
+    const res = await agent.post('/chair-requests', { patientId: patient.id, modelId: tis.id, seatSizeId: s4545.id, urgency });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as ChairRequestView;
+  }
+  const status = async (id: string) => prisma.chairRequest.findUniqueOrThrow({ where: { id } });
+  /** An order of TIS 45X45 × quantity (plus ריקליינר 40X40 × 1). */
+  async function orderOf(quantity: number, supplierId?: string) {
+    const { tis, recliner, s4545, s4040 } = await catalog();
+    const res = await manager.post('/orders', {
+      supplierId: supplierId ?? (await supplier()).id,
+      orderedOn: '2026-12-05',
+      lines: [
+        { modelId: tis.id, seatSizeId: s4545.id, quantity },
+        { modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 },
+      ],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as OrderSaveResult;
+  }
+
+  it('saving an order links up to N open requests: most urgent first, then the oldest; the rest stay open; bell + audit', async () => {
+    const a = await request(5);
+    const b = await request(9);
+    const c = await request(5);
+    const o = await orderOf(2);
+    expect(o.requestsLinked).toBe(2);
+    expect((await status(b.id)).status).toBe('ordered');
+    expect((await status(a.id)).status).toBe('ordered');
+    expect((await status(c.id))).toMatchObject({ status: 'open', orderId: null });
+    expect(o.requests.map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
+    const bell = (await physio.get('/notifications')).body as NotificationsResponse;
+    expect(bell.items.filter((n) => n.kind === 'chair_request_status' && n.requestStatus === 'ordered')).toHaveLength(2);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: a.id, action: 'chair_request.status_changed' } });
+    expect(audit.after).toMatchObject({ status: 'ordered', orderId: o.id, via: 'order' });
+  });
+
+  it('a new request joins an active order of its model + size while there is room; then stays open', async () => {
+    const o = await orderOf(2);
+    const first = await request(4);
+    expect(first.status).toBe('ordered');
+    expect(first.order?.orderNumber).toBe(o.orderNumber);
+    const second = await request(4);
+    expect(second.status).toBe('ordered');
+    const third = await request(10);
+    expect(third).toMatchObject({ status: 'open', order: null });
+    // A cancelled order never takes requests.
+    await manager.post(`/orders/${o.id}/cancel`, {});
+    expect((await request(4)).status).toBe('open');
+  });
+
+  it('a smaller quantity returns the least urgent extra request to "פתוחה" (no status fields), a removed model releases all of its own', async () => {
+    const urgent = await request(9);
+    const calm = await request(3);
+    const o = await orderOf(2);
+    const { tis, recliner, s4545, s4040 } = await catalog();
+    const res = await manager.put(`/orders/${o.id}`, {
+      supplierId: o.supplier.id,
+      orderedOn: o.orderedOn,
+      lines: [
+        { id: o.lines[0]!.id, modelId: tis.id, seatSizeId: s4545.id, quantity: 1 },
+        { id: o.lines[1]!.id, modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 },
+      ],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.requestsReleased).toBe(1);
+    expect(await status(calm.id)).toMatchObject({ status: 'open', orderId: null, orderedAt: null, statusChangedAt: null });
+    expect((await status(urgent.id)).status).toBe('ordered');
+    const bell = (await physio.get('/notifications')).body as NotificationsResponse;
+    expect(bell.items.some((n) => n.kind === 'chair_request_status' && n.requestStatus === 'open' && n.request?.id === calm.id)).toBe(true);
+
+    // Removing the TIS model releases its last request too.
+    const removed = await manager.put(`/orders/${o.id}`, {
+      supplierId: o.supplier.id,
+      orderedOn: o.orderedOn,
+      lines: [{ id: o.lines[1]!.id, modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 }],
+    });
+    expect(removed.body.requestsReleased).toBe(1);
+    expect((await status(urgent.id)).status).toBe('open');
+  });
+
+  it('more room in an edit links more open requests', async () => {
+    await request(5);
+    await request(6);
+    const o = await orderOf(1);
+    expect(o.requestsLinked).toBe(1);
+    const { tis, recliner, s4545, s4040 } = await catalog();
+    const res = await manager.put(`/orders/${o.id}`, {
+      supplierId: o.supplier.id,
+      orderedOn: o.orderedOn,
+      lines: [
+        { id: o.lines[0]!.id, modelId: tis.id, seatSizeId: s4545.id, quantity: 3 },
+        { id: o.lines[1]!.id, modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 },
+      ],
+    });
+    expect(res.body.requestsLinked).toBe(1);
+    expect((res.body as OrderView).requests.filter((r) => r.status === 'ordered')).toHaveLength(2);
+  });
+
+  it('cancelling the order reopens its "הוזמן" requests; one already received stays; a cancelled request frees its place', async () => {
+    const a = await request(8);
+    const b = await request(7);
+    const waiting = await request(2);
+    const o = await orderOf(2);
+    expect((await status(waiting.id)).status).toBe('open');
+    // The requester cancels a linked request → the waiting one takes its place.
+    expect((await physio.post(`/chair-requests/${b.id}/status`, { status: 'cancelled' })).status).toBe(200);
+    expect(await status(waiting.id)).toMatchObject({ status: 'ordered', orderId: o.id });
+    // One arrives and is marked received; then the order is cancelled.
+    await manager.post(`/chair-requests/${a.id}/status`, { status: 'received' });
+    const res = await manager.post(`/orders/${o.id}/cancel`, {});
+    expect(res.status).toBe(200);
+    expect((await status(a.id)).status).toBe('received');
+    expect(await status(waiting.id)).toMatchObject({ status: 'open', orderId: null });
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: o.id, action: 'order.cancelled' } });
+    expect(audit.after).toMatchObject({ requestsReopened: 1 });
+  });
+
+  it('the manual "הוזמן" still works for a request of a model the system has no order for', async () => {
+    const o = await orderOf(1);
+    const department = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
+    const patient = await prisma.patient.create({ data: { firstName: 'ידני', lastName: 'הדגמה', departmentId: department.id } });
+    const { tis } = await catalog();
+    const s5540 = await prisma.seatSize.findFirstOrThrow({ where: { widthCm: 55, depthCm: 40 } });
+    const r = (await physio.post('/chair-requests', { patientId: patient.id, modelId: tis.id, seatSizeId: s5540.id })).body as ChairRequestView;
+    expect(r.status).toBe('open');
+    expect((await manager.post(`/chair-requests/${r.id}/status`, { status: 'ordered', orderId: null })).status).toBe(200);
+    expect((await manager.post(`/chair-requests/${(await request(5)).id}/status`, { status: 'ordered', orderId: o.id })).status).toBe(409);
+  });
+});
+
+describe('last prices (2026-12-06)', () => {
+  it('the newest order of the supplier with a price for that model + size; cancelled ignored; managers only', async () => {
+    const { tis, s4545, s4040 } = await catalog();
+    const s = await supplier();
+    const other = await supplier();
+    const post = (supplierId: string, orderedOn: string, lines: object[]) => manager.post('/orders', { supplierId, orderedOn, lines });
+    await post(s.id, '2026-11-01', [{ modelId: tis.id, seatSizeId: s4545.id, quantity: 1, unitPrice: 100 }, { modelId: tis.id, seatSizeId: s4040.id, quantity: 1, unitPrice: 50 }]);
+    const newer = (await post(s.id, '2026-11-20', [{ modelId: tis.id, seatSizeId: s4545.id, quantity: 1, unitPrice: 120 }])).body as OrderView;
+    const cancelled = (await post(s.id, '2026-12-01', [{ modelId: tis.id, seatSizeId: s4545.id, quantity: 1, unitPrice: 999 }])).body as OrderView;
+    await manager.post(`/orders/${cancelled.id}/cancel`, {});
+    await post(other.id, '2026-12-02', [{ modelId: tis.id, seatSizeId: s4545.id, quantity: 1, unitPrice: 77 }]);
+
+    const res = await board.get(`/orders/last-prices?supplierId=${s.id}`);
+    expect(res.status).toBe(200);
+    const prices = res.body as LastPrice[];
+    expect(prices.find((p) => p.seatSizeId === s4545.id)).toEqual({ modelId: tis.id, seatSizeId: s4545.id, unitPrice: 120, orderNumber: newer.orderNumber });
+    expect(prices.find((p) => p.seatSizeId === s4040.id)?.unitPrice).toBe(50);
+    expect((await physio.get(`/orders/last-prices?supplierId=${s.id}`)).status).toBe(403);
   });
 });

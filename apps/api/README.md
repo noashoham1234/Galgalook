@@ -54,7 +54,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | GET · POST | `/suppliers` | orders.manage | suppliers (with open / total order counts) · add `{name, contactName?, phone?}` (unique name, case-insensitive) |
 | PATCH | `/suppliers/:id` | orders.manage | edit details or `{active}` (never deleted) |
 | GET · POST | `/orders` (`?status=active`) | orders.manage | orders newest first (status derived) · new order `{supplierId, orderedOn, note, lines[]}` |
-| GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received) |
+| GET | `/orders/last-prices?supplierId=` | orders.prices | the last price per model + size at that supplier (newest not-cancelled order) |
+| GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received). POST / PUT answer `OrderSaveResult` (`requestsLinked`, `requestsReleased`): saving links open requests of the same model + size up to the quantity |
 | POST | `/orders/:id/cancel` | orders.manage | `{reason?}` – only while open / partly received |
 | GET | `/receipts`, `/receipts/:id` | orders.manage | receivings (newest 100) with their chairs |
 | POST | `/receipts` | orders.manage | receive chairs: `{source: 'order', orderId, lines[{orderLineId, quantity, serialNumbers?}]}` or `{source: 'donation' / 'other', modelId, seatSizeId, quantity, manufacturer?, serialNumbers?}` + `idempotencyKey, storageLocationId, receivedOn, note`; 409 `over_received` / `duplicate_serial` unless `allowOverReceive` / `allowDuplicateSerials`; the same key returns the first receiving |

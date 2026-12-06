@@ -1,5 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OrderFormInput, OrderQuery, OrderView, ReceiptView, ReceiveInput, SupplierFormInput, SupplierView, UpdateSupplierInput } from '@galgalook/shared';
+import type {
+  LastPrice,
+  OrderFormInput,
+  OrderQuery,
+  OrderSaveResult,
+  OrderView,
+  ReceiptView,
+  ReceiveInput,
+  SupplierFormInput,
+  SupplierView,
+  UpdateSupplierInput,
+} from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Suppliers and orders (Phase 5a) – always the real API; physio manager and management only. */
@@ -41,19 +52,30 @@ export function useOrder(id: string | undefined) {
   });
 }
 
-function useOrderMutation<TVars>(fn: (vars: TVars) => Promise<OrderView>) {
+/** The supplier's last price per model + size (orders.prices; empty supplier id = nothing to load). */
+export function useLastPrices(supplierId: string) {
+  return useQuery({
+    queryKey: ['orders', 'last-prices', supplierId] as const,
+    queryFn: () => authedRequest<LastPrice[]>(`/orders/last-prices?supplierId=${encodeURIComponent(supplierId)}`),
+    enabled: Boolean(supplierId),
+  });
+}
+
+function useOrderMutation<TVars, TResult extends OrderView>(fn: (vars: TVars) => Promise<TResult>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSettled: () => Promise.all(['orders', 'suppliers', 'chair-requests'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    // Saving / cancelling an order also marks requests "הוזמן" / "פתוחה" (2026-12-06).
+    onSettled: () =>
+      Promise.all(['orders', 'suppliers', 'chair-requests', 'patients', 'notifications', 'dashboard'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
 export const useSaveOrder = () =>
   useOrderMutation(({ id, input }: { id?: string; input: OrderFormInput }) =>
     id
-      ? authedRequest<OrderView>(`/orders/${encodeURIComponent(id)}`, { method: 'PUT', body: input })
-      : authedRequest<OrderView>('/orders', { method: 'POST', body: input }),
+      ? authedRequest<OrderSaveResult>(`/orders/${encodeURIComponent(id)}`, { method: 'PUT', body: input })
+      : authedRequest<OrderSaveResult>('/orders', { method: 'POST', body: input }),
   );
 
 export const useCancelOrder = () =>

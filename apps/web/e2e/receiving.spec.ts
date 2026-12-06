@@ -35,7 +35,8 @@ test('order → receiving with a warning and a serial number → barcodes → th
   const manager = await apiAs(request, ADMIN);
   const physio = await apiAs(request, PHYSIO);
   const { catalogs } = manager;
-  const model = catalogs.models.find((m: { name: string }) => m.name === 'כורסא דיאיזה');
+  // Its own model, so the orders test (כורסא דיאיזה) never takes this test's requests (they run in parallel).
+  const model = catalogs.models.find((m: { name: string }) => m.name === 'כורסא גריאטרית מרופדת');
   const size = catalogs.seatSizes.find((s: { widthCm: number; depthCm: number }) => s.widthCm === 51 && s.depthCm === 40);
   const supplierName = `ספק קליטה ${id}`;
   const suppliers = await manager.post('/suppliers', { name: supplierName });
@@ -43,7 +44,7 @@ test('order → receiving with a warning and a serial number → barcodes → th
   const order = await manager.post('/orders', {
     supplierId: supplier.id,
     orderedOn: '2026-12-01',
-    lines: [{ modelId: model.id, seatSizeId: size.id, quantity: 3, manufacturer: `יצרן קליטה ${id}` }],
+    lines: [{ modelId: model.id, seatSizeId: size.id, quantity: 3 }],
   });
   const patient = await physio.post('/patients', {
     firstName: `קליטה ${id}`,
@@ -52,8 +53,9 @@ test('order → receiving with a warning and a serial number → barcodes → th
     active: true,
     allowDuplicateName: true,
   });
+  // Created after the order: it is marked "הוזמן" with it automatically (2026-12-06).
   const req = await physio.post('/chair-requests', { patientId: patient.id, modelId: model.id, seatSizeId: size.id, urgency: 6 });
-  await manager.post(`/chair-requests/${req.id}/status`, { status: 'ordered', orderId: order.id });
+  expect(req.order?.id).toBe(order.id);
 
   await loginViaApi(page, ADMIN);
   await page.goto('/orders?tab=receiving');

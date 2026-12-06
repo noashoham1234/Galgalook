@@ -1,4 +1,4 @@
-import { formatPrice, isActiveOrder } from '@galgalook/shared';
+import { formatPrice, isActiveOrder, linkedRequestsText } from '@galgalook/shared';
 import { ArrowRight, Ban, PackagePlus, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -144,9 +144,6 @@ export function OrderDetailPage() {
                   דגם · מידה
                 </th>
                 <th scope="col" className={cell}>
-                  יצרן
-                </th>
-                <th scope="col" className={cell}>
                   כמות
                 </th>
                 <th scope="col" className={cell}>
@@ -170,7 +167,6 @@ export function OrderDetailPage() {
                   <th scope="row" className={`${cell} font-semibold whitespace-nowrap`}>
                     {l.modelName} · <span className="ltr-nums">{l.seatSizeLabel}</span>
                   </th>
-                  <td className={cell}>{l.manufacturer ?? '—'}</td>
                   <td className={`${cell} ltr-nums`}>{l.quantity}</td>
                   <td className={`${cell} ltr-nums`}>{l.received}</td>
                   {priced ? (
@@ -186,7 +182,7 @@ export function OrderDetailPage() {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-navy-200 font-semibold">
-                <th scope="row" className={cell} colSpan={2}>
+                <th scope="row" className={cell}>
                   סה״כ
                 </th>
                 <td className={`${cell} ltr-nums`}>{o.totalQuantity}</td>
@@ -239,8 +235,12 @@ export function OrderDetailPage() {
         <h2 id="order-requests" className="border-b border-navy-100 px-4 py-3 text-lg font-bold text-navy-950">
           בקשות שמקושרות להזמנה
         </h2>
+        {/* Saving the order marks open requests of its models "הוזמן" by itself (2026-12-06). */}
+        <p className="border-b border-navy-100 px-4 py-2 font-medium text-navy-900" data-order-linked>
+          {linkedRequestsText(o.requests.filter((r) => r.status === 'ordered').length)}
+        </p>
         {o.requests.length === 0 ? (
-          <p className="px-4 py-3 text-navy-700">אין בקשות שמקושרות להזמנה הזו. מקשרים בקשה כשמסמנים אותה "הוזמן" במסך "בקשות לכיסאות".</p>
+          <p className="px-4 py-3 text-navy-700">אין בקשות שמקושרות להזמנה הזו. בקשות פתוחות של אותו דגם ומידה מסומנות "הוזמן" כשההזמנה נשמרת, ובקשה חדשה מצטרפת כשיש עוד מקום.</p>
         ) : (
           <ul className="divide-y divide-navy-100" data-order-requests>
             {o.requests.map((r) => (

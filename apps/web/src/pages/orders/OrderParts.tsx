@@ -1,18 +1,20 @@
 import {
   cancelOrderSchema,
   formatSeatSize,
+  linkedRequestsText,
   ORDER_STATUS_LABELS,
   orderFormSchema,
+  releasedRequestsText,
   supplierFormSchema,
   type OrderStatus,
   type OrderView,
   type SupplierView,
 } from '@galgalook/shared';
 import { Plus, Trash2 } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
-import { useAddSupplier, useCancelOrder, useSaveOrder, useSuppliers, useUpdateSupplier } from '../../api/orders.ts';
+import { useAddSupplier, useCancelOrder, useLastPrices, useSaveOrder, useSuppliers, useUpdateSupplier } from '../../api/orders.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
@@ -143,16 +145,24 @@ interface LineState {
   modelId: string;
   seatSizeId: string;
   quantity: string;
-  manufacturer: string;
   unitPrice: string;
+  /**
+   * The price may still be filled from the supplier's last order (2026-12-06): a new line, or an
+   * existing one whose model / size was changed – until the price is typed by hand.
+   */
+  priceAuto: boolean;
+  /** The order the filled price came from ("לפי הזמנה 12"). */
+  priceFrom: number | null;
   /** Names of an existing line's model / size, in case they are no longer in the catalog. */
   modelName?: string;
   seatSizeLabel?: string;
 }
 
 /**
- * "הזמנה חדשה" / "עריכת הזמנה": supplier, date, lines (model, size, quantity, optional
- * manufacturer and – for orders.prices – price per chair), note. Nothing is saved before "שמירה".
+ * "הזמנה חדשה" / "עריכת הזמנה": supplier, date, models ("דגם 1", "דגם 2"…: model, size, quantity and –
+ * for orders.prices – price per chair, filled from the supplier's last order of that model + size and
+ * changeable), note. No "יצרן" (2026-12-06). Nothing is saved before "שמירה"; the message after saving
+ * says how many requests were marked "הוזמן" / returned to "פתוחה".
  */
 export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | null; onClose: () => void; onSaved?: (order: OrderView) => void }) {
   const catalogs = useCatalogs();
@@ -161,7 +171,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
   const toast = useToast();
   const showPrices = useCan('orders.prices');
   const nextKey = useRef(1);
-  const newLine = (): LineState => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', manufacturer: '', unitPrice: '' });
+  const newLine = (): LineState => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', unitPrice: '', priceAuto: true, priceFrom: null });
   const [supplierId, setSupplierId] = useState(order?.supplier.id ?? '');
   const [orderedOn, setOrderedOn] = useState(order?.orderedOn ?? todayIsoDate());
   const [note, setNote] = useState(order?.note ?? '');
@@ -173,8 +183,9 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
           modelId: l.modelId,
           seatSizeId: l.seatSizeId,
           quantity: String(l.quantity),
-          manufacturer: l.manufacturer ?? '',
           unitPrice: l.unitPrice === null || l.unitPrice === undefined ? '' : String(l.unitPrice),
+          priceAuto: false,
+          priceFrom: null,
           modelName: l.modelName,
           seatSizeLabel: l.seatSizeLabel,
         }))
@@ -183,10 +194,38 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
   const [errors, setErrors] = useState<Errors>({});
 
   const clearError = (key: string) => setErrors((e) => (e[key] ? { ...e, [key]: '' } : e));
-  const setLine = (index: number, key: keyof LineState, value: string) => {
-    setLines((ls) => ls.map((l, i) => (i === index ? { ...l, [key]: value } : l)));
+  const setLine = (index: number, key: 'modelId' | 'seatSizeId' | 'quantity' | 'unitPrice', value: string) => {
+    setLines((ls) =>
+      ls.map((l, i) => {
+        if (i !== index) return l;
+        // A price typed by hand is never replaced; a new model / size may be priced again.
+        if (key === 'unitPrice') return { ...l, unitPrice: value, priceAuto: false, priceFrom: null };
+        if (key === 'modelId' || key === 'seatSizeId') return { ...l, [key]: value, priceAuto: l.priceAuto || l.unitPrice === '' || Boolean(l.id) };
+        return { ...l, [key]: value };
+      }),
+    );
     clearError(`lines.${index}.${key}`);
   };
+
+  // The supplier's last prices fill the lines that may still be priced automatically.
+  const lastPrices = useLastPrices(showPrices ? supplierId : '');
+  useEffect(() => {
+    const prices = lastPrices.data;
+    if (!prices) return;
+    setLines((ls) => {
+      let changed = false;
+      const next = ls.map((l) => {
+        if (!l.priceAuto || !l.modelId || !l.seatSizeId) return l;
+        const found = prices.find((p) => p.modelId === l.modelId && p.seatSizeId === l.seatSizeId);
+        const unitPrice = found ? String(found.unitPrice) : l.priceFrom !== null ? '' : l.unitPrice;
+        const priceFrom = found ? found.orderNumber : null;
+        if (unitPrice === l.unitPrice && priceFrom === l.priceFrom) return l;
+        changed = true;
+        return { ...l, unitPrice, priceFrom };
+      });
+      return changed ? next : ls;
+    });
+  }, [lastPrices.data, lines]);
 
   // A deactivated supplier stays selectable only on the order that already has it.
   const supplierOptions = (suppliers.data ?? []).filter((s) => s.active || s.id === order?.supplier.id);
@@ -202,7 +241,6 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
         modelId: l.modelId,
         seatSizeId: l.seatSizeId,
         quantity: l.quantity,
-        manufacturer: l.manufacturer,
         // Without the price permission the field is not shown; an existing price is kept as it was.
         unitPrice: showPrices ? l.unitPrice : (order?.lines.find((o) => o.id === l.id)?.unitPrice ?? null),
       })),
@@ -214,7 +252,11 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
     }
     try {
       const saved = await save.mutateAsync({ id: order?.id, input: parsed.data });
-      toast.show(order ? `הזמנה ${saved.orderNumber} נשמרה` : `הזמנה ${saved.orderNumber} נוצרה`, 'success');
+      const counts = [
+        saved.requestsLinked ? linkedRequestsText(saved.requestsLinked) : null,
+        saved.requestsReleased ? releasedRequestsText(saved.requestsReleased) : null,
+      ].filter(Boolean);
+      toast.show(order ? `הזמנה ${saved.orderNumber} נשמרה` : `הזמנה ${saved.orderNumber} נוצרה`, 'success', counts.length ? { details: counts.join('\n') } : undefined);
       onSaved?.(saved);
       onClose();
     } catch (e) {
@@ -285,12 +327,12 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
               return (
                 <div key={line.key} data-order-line={i} className="rounded-lg border border-navy-200 p-3">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-navy-900">שורה {i + 1}</h3>
+                    <h3 className="font-semibold text-navy-900">דגם {i + 1}</h3>
                     {lines.length > 1 ? (
                       <button
                         type="button"
                         className={buttonClass('ghost', 'min-h-10 px-2 text-red-700')}
-                        aria-label={`הסרת שורה ${i + 1}`}
+                        aria-label={`הסרת דגם ${i + 1}`}
                         onClick={() => {
                           setLines((ls) => ls.filter((_, j) => j !== i));
                           setErrors({});
@@ -300,7 +342,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                       </button>
                     ) : null}
                   </div>
-                  <div className={`grid gap-3 sm:grid-cols-2 ${showPrices ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+                  <div className={`grid gap-3 sm:grid-cols-2 ${showPrices ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                     <Field label="דגם" required error={err('modelId')}>
                       {(p) => (
                         <select {...p} value={line.modelId} onChange={(e) => setLine(i, 'modelId', e.target.value)} className={inputClass}>
@@ -341,13 +383,12 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                         />
                       )}
                     </Field>
-                    <Field label="יצרן" error={err('manufacturer')}>
-                      {(p) => (
-                        <input {...p} value={line.manufacturer} onChange={(e) => setLine(i, 'manufacturer', e.target.value)} className={inputClass} autoComplete="off" />
-                      )}
-                    </Field>
                     {showPrices ? (
-                      <Field label="מחיר לכיסא (₪)" error={err('unitPrice')}>
+                      <Field
+                        label="מחיר לכיסא (₪)"
+                        error={err('unitPrice')}
+                        hint={line.priceFrom !== null ? `לפי הזמנה ${line.priceFrom} – אפשר לשנות` : undefined}
+                      >
                         {(p) => (
                           <input
                             {...p}
@@ -356,6 +397,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
                             onChange={(e) => setLine(i, 'unitPrice', e.target.value)}
                             className={`${inputClass} ltr-nums`}
                             autoComplete="off"
+                            data-price-auto={line.priceFrom !== null || undefined}
                           />
                         )}
                       </Field>
@@ -367,7 +409,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
             {lineError ? <p className="text-sm font-medium text-red-700">{lineError}</p> : null}
             <button type="button" className={buttonClass('secondary')} onClick={() => setLines((ls) => [...ls, newLine()])} disabled={lines.length >= 50}>
               <Plus aria-hidden="true" className="size-5" />
-              הוספת שורה
+              הוספת דגם
             </button>
           </fieldset>
 
@@ -393,7 +435,7 @@ export function OrderDialog({ order, onClose, onSaved }: { order: OrderView | nu
   );
 }
 
-/** "ביטול הזמנה" with an optional reason. Requests linked to it stay "הוזמן". */
+/** "ביטול הזמנה" with an optional reason. Its "הוזמן" requests go back to "פתוחה" (2026-12-06). */
 export function CancelOrderDialog({ order, onClose }: { order: OrderView; onClose: () => void }) {
   const cancel = useCancelOrder();
   const toast = useToast();
@@ -425,7 +467,7 @@ export function CancelOrderDialog({ order, onClose }: { order: OrderView; onClos
           <p className="text-navy-800">ההזמנה תסומן "בוטלה" ותישאר ברשימה.</p>
           {waiting ? (
             <p className="rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300 ring-inset">
-              {waiting === 1 ? 'בקשה אחת מחכה להזמנה הזו' : `${waiting} בקשות מחכות להזמנה הזו`} – הן יישארו "הוזמן". אפשר לבטל או לעדכן אותן במסך "בקשות לכיסאות".
+              {waiting === 1 ? 'בקשה אחת תחזור ל"פתוחה"' : `${waiting} בקשות יחזרו ל"פתוחה"`}, ומי שביקש/ה יקבל/תקבל הודעה בפעמון.
             </p>
           ) : null}
           <Field label="סיבה (רשות)" error={error ?? undefined}>

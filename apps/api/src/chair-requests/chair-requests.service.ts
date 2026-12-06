@@ -17,6 +17,7 @@ import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { notifyRequestStatus } from '../notifications/notify.ts';
 import { activeOrderForLink } from '../orders/order-records.ts';
+import { linkNewRequest, syncOrderRequests } from '../orders/request-links.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 
@@ -171,6 +172,8 @@ export class ChairRequestsService {
         entityId: created.id,
         after: { patientId: patient.id, model: model.name, seatSize: formatSeatSize(size), urgency: input.urgency, note: input.note },
       });
+      // An active order of this model + size with room: the request is marked "הוזמן" with it at once (2026-12-06).
+      await linkNewRequest(tx, created.id, auth.userId);
       return created.id;
     });
     const row = await this.prisma.chairRequest.findUniqueOrThrow({ where: { id }, include: requestInclude });
@@ -209,6 +212,8 @@ export class ChairRequestsService {
         before: { status: current.status },
         after: order ? { status, orderId: order.id, orderNumber: order.orderNumber } : { status },
       });
+      // A cancelled request of an order frees its place for the next open request (2026-12-06).
+      if (status === 'cancelled' && current.orderId && current.status === 'ordered') await syncOrderRequests(tx, current.orderId, auth.userId);
     });
     const row = await this.prisma.chairRequest.findUniqueOrThrow({ where: { id }, include: requestInclude });
     return (await this.view([row]))[0]!;

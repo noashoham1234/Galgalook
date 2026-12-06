@@ -6,6 +6,10 @@ import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
  * Each test makes its own patients and chairs (desktop and phone run in parallel).
  */
 
+// The tests of one project share a model + size (a chair made by one would answer another's request):
+// in this file they run one after the other (the two projects still run side by side).
+test.describe.configure({ mode: 'default' });
+
 /** Desktop and phone run in parallel: each uses its own size, so their requests never match each other's chairs. */
 const sizeOf = (testInfo: TestInfo) => (testInfo.project.name === 'phone' ? { w: 45, d: 40, label: '45X40' } : { w: 55, d: 40, label: '55X40' });
 

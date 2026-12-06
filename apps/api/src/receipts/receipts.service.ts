@@ -51,14 +51,13 @@ const receiptInclude = {
 } satisfies Prisma.ReceiptInclude;
 type ReceiptRow = Prisma.ReceiptGetPayload<{ include: typeof receiptInclude }>;
 
-/** One line to create: model, size, manufacturer, how many, their serial numbers, the order line. */
+/** One line to create: model, size, how many, their serial numbers, the order line. */
 interface PlannedLine {
   orderLineId: string | null;
   modelId: string;
   seatSizeId: string;
   modelName: string;
   sizeLabel: string;
-  manufacturer: string | null;
   quantity: number;
   serials: Array<string | null>;
 }
@@ -74,7 +73,6 @@ export class ReceiptsService {
       orderLineId: l.orderLineId,
       modelName: l.model.name,
       seatSizeLabel: formatSeatSize(l.seatSize),
-      manufacturer: l.manufacturer,
       quantity: l.quantity,
       chairs: l.wheelchairs.map((c) => ({ id: c.id, assetNumber: c.assetNumber, assetCode: formatAssetCode(c.assetNumber), serialNumber: c.serialNumber })),
     }));
@@ -138,7 +136,6 @@ export class ReceiptsService {
         seatSizeId: line.seatSizeId,
         modelName: line.model.name,
         sizeLabel,
-        manufacturer: line.manufacturer,
         quantity: l.quantity,
         serials: l.serialNumbers,
       });
@@ -161,7 +158,6 @@ export class ReceiptsService {
         seatSizeId: size.id,
         modelName: model.name,
         sizeLabel: formatSeatSize(size),
-        manufacturer: input.manufacturer,
         quantity: input.quantity,
         serials: input.serialNumbers,
       },
@@ -193,7 +189,7 @@ export class ReceiptsService {
 
   /**
    * One receiving, all or nothing: the receipt, its lines, every chair (own code + barcode token,
-   * acquisition date = receiving date, manufacturer from the order line), "קליטה למלאי" in the
+   * acquisition date = receiving date, no manufacturer – 2026-12-06), "קליטה למלאי" in the
    * movement history, "הכיסא שהוזמן הגיע" to requesters of the order and "כיסא מתאים התפנה" to the
    * others, one audit entry. The same idempotency key returns the first receiving, creating nothing.
    */
@@ -235,7 +231,6 @@ export class ReceiptsService {
             orderLineId: line.orderLineId,
             modelId: line.modelId,
             seatSizeId: line.seatSizeId,
-            manufacturer: line.manufacturer,
             quantity: line.quantity,
             sortOrder: index,
           },
@@ -245,7 +240,6 @@ export class ReceiptsService {
             modelId: line.modelId,
             seatSizeId: line.seatSizeId,
             storageLocationId: storage.id,
-            manufacturer: line.manufacturer,
             serialNumber: line.serials[i] ?? null,
             acquisitionDate: receivedOn,
             receiptLineId: receiptLine.id,
@@ -277,7 +271,7 @@ export class ReceiptsService {
           storage: storage.name,
           receivedOn: input.receivedOn,
           note: input.note,
-          lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}${l.manufacturer ? ` · יצרן: ${l.manufacturer}` : ''}`),
+          lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}`),
           assetCodes: codes.map(formatAssetCode),
         },
       });

@@ -4,6 +4,8 @@ import {
   orderFormSchema,
   supplierFormSchema,
   updateSupplierSchema,
+  type LastPrice,
+  type OrderSaveResult,
   type OrderView,
   type SupplierView,
 } from '@galgalook/shared';
@@ -48,6 +50,13 @@ export class OrdersController {
     return this.orders.list(auth, { status: status === 'active' ? 'active' : 'all' });
   }
 
+  /** For filling a new line's price (orders.prices only – the route overrides the class permission). */
+  @RequirePermission('orders.prices')
+  @Get('orders/last-prices')
+  lastPrices(@Query('supplierId') supplierId?: string): Promise<LastPrice[]> {
+    return this.orders.lastPrices(supplierId ?? '');
+  }
+
   @Get('orders/:id')
   get(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<OrderView> {
     return this.orders.get(auth, id);
@@ -57,7 +66,7 @@ export class OrdersController {
   create(
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(orderFormSchema)) body: z.output<typeof orderFormSchema>,
-  ): Promise<OrderView> {
+  ): Promise<OrderSaveResult> {
     return this.orders.create(auth, body);
   }
 
@@ -66,7 +75,7 @@ export class OrdersController {
     @CurrentAuth() auth: AuthContext,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(orderFormSchema)) body: z.output<typeof orderFormSchema>,
-  ): Promise<OrderView> {
+  ): Promise<OrderSaveResult> {
     return this.orders.update(auth, id, body);
   }
 

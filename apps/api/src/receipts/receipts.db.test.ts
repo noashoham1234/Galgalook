@@ -49,7 +49,7 @@ const catalog = async () => ({
   storage: await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } }),
 });
 
-/** An order: TIS 45X45 × 3 (manufacturer "יצרן הדגמה") and ריקליינר 40X40 × 1. */
+/** An order: TIS 45X45 × 3 and ריקליינר 40X40 × 1. */
 async function order(lines?: object[]) {
   const { tis, recliner, s4545, s4040 } = await catalog();
   const supplier = await manager.post('/suppliers', { name: `ספק ${++counter}` });
@@ -58,7 +58,7 @@ async function order(lines?: object[]) {
     supplierId: s.id,
     orderedOn: '2026-12-01',
     lines: lines ?? [
-      { modelId: tis.id, seatSizeId: s4545.id, quantity: 3, manufacturer: 'יצרן הדגמה' },
+      { modelId: tis.id, seatSizeId: s4545.id, quantity: 3 },
       { modelId: recliner.id, seatSizeId: s4040.id, quantity: 1 },
     ],
   });
@@ -80,7 +80,7 @@ const fromOrder = async (o: OrderView, quantities: number[], extra: object = {})
 };
 
 describe('receiving from an order', () => {
-  it('creates one chair per item: own code + token, storage, date, manufacturer; partial → all; audited', async () => {
+  it('creates one chair per item: own code + token, storage, date, no manufacturer; partial → all; audited', async () => {
     const o = await order();
     const res = await manager.post('/receipts', await fromOrder(o, [2, 0]));
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -91,7 +91,7 @@ describe('receiving from an order', () => {
     expect(chairs).toHaveLength(2);
     expect(new Set(chairs.map((c) => c.qrToken)).size).toBe(2);
     for (const c of chairs) {
-      expect(c).toMatchObject({ manufacturer: 'יצרן הדגמה', condition: 'ready', lifecycle: 'active', ownership: 'institution' });
+      expect(c).toMatchObject({ manufacturer: null, condition: 'ready', lifecycle: 'active', ownership: 'institution' });
       expect(c.acquisitionDate?.toISOString().slice(0, 10)).toBe('2026-12-03');
       expect(c.storageLocationId).not.toBeNull();
       expect(c.locationEvents).toHaveLength(1);
@@ -143,16 +143,18 @@ describe('receiving from an order', () => {
   });
 
   it('a request of the order stays "הוזמן"; its requester is told "הכיסא שהוזמן הגיע", others waiting get ONE matching notice', async () => {
-    const o = await order();
     const { tis, s4545 } = await catalog();
+    // An order of ONE TIS 45X45: the first request is linked to it automatically, the second stays open.
+    const o = await order([{ modelId: tis.id, seatSizeId: s4545.id, quantity: 1 }]);
     const department = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
     const patient = (n: string) => prisma.patient.create({ data: { firstName: n, lastName: 'קליטה', departmentId: department.id } });
     const linked = (await physio.post('/chair-requests', { patientId: (await patient('מקושר')).id, modelId: tis.id, seatSizeId: s4545.id })).body as ChairRequestView;
-    await manager.post(`/chair-requests/${linked.id}/status`, { status: 'ordered', orderId: o.id });
+    expect(linked.order?.id).toBe(o.id);
     const other = await loginAs(app, prisma, 'physio two', 'physiotherapist');
-    await other.post('/chair-requests', { patientId: (await patient('ממתין')).id, modelId: tis.id, seatSizeId: s4545.id });
+    const open = (await other.post('/chair-requests', { patientId: (await patient('ממתין')).id, modelId: tis.id, seatSizeId: s4545.id })).body as ChairRequestView;
+    expect(open.status).toBe('open');
 
-    const res = await manager.post('/receipts', await fromOrder(o, [3, 0]));
+    const res = await manager.post('/receipts', await fromOrder(o, [3], { allowOverReceive: true }));
     expect(res.body.requestsNotified).toBe(1);
     expect((await prisma.chairRequest.findUniqueOrThrow({ where: { id: linked.id } })).status).toBe('ordered');
 
@@ -204,7 +206,7 @@ describe('receiving without an order', () => {
   };
 
   it('a donation; "אחר" needs a note; too many refused', async () => {
-    const res = await board.post('/receipts', await body({ manufacturer: 'יצרן תרומה', serialNumbers: ['SN-1', ''] }));
+    const res = await board.post('/receipts', await body({ serialNumbers: ['SN-1', ''] }));
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body).toMatchObject({ source: 'donation', order: null, totalChairs: 2 });
     const serials = (res.body as ReceiptView).lines[0]!.chairs.map((c) => c.serialNumber);

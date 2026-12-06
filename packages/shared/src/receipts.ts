@@ -5,8 +5,8 @@ import { formatAssetCode } from './rules.ts';
 /**
  * Receiving chairs ("קליטה", Phase 5b, plan approved 2026-12-03): chairs that arrived – from an
  * order (one or more of its lines) or without an order ("תרומה" / "אחר") – go into one storage room.
- * Every chair gets its own code and barcode token; acquisition date = the receiving date; the
- * manufacturer comes from the order line's "יצרן". A double click or a resent request never creates
+ * Every chair gets its own code and barcode token; acquisition date = the receiving date; no
+ * manufacturer (since 2026-12-06 – added in the chair's edit form). A double click or a resent request never creates
  * chairs twice (`idempotencyKey`). Receiving more than ordered and an existing serial number need a
  * confirmation (409 with a code; resend with `allowOverReceive` / `allowDuplicateSerials`).
  * A request linked to the order stays "הוזמן"; its requester gets "הכיסא שהוזמן הגיע".
@@ -93,17 +93,11 @@ export const receiveWithoutOrderSchema = z
     source: z.enum(['donation', 'other']),
     modelId: z.string({ error: RECEIPT_MESSAGES.modelMissing }).min(1, { error: RECEIPT_MESSAGES.modelMissing }),
     seatSizeId: z.string({ error: RECEIPT_MESSAGES.sizeMissing }).min(1, { error: RECEIPT_MESSAGES.sizeMissing }),
-    manufacturer: z
-      .string()
-      .trim()
-      .max(80, { error: 'שם היצרן יכול להכיל עד 80 תווים' })
-      .nullable()
-      .optional()
-      .transform((v) => (v ? v : null)),
     quantity: quantity(1),
     serialNumbers,
   })
   .superRefine((v, ctx) => {
+    // (No "יצרן" here since 2026-12-06 – it is added in the chair's edit form if needed.)
     if (v.source === 'other' && !v.note) ctx.addIssue({ code: 'custom', path: ['note'], message: RECEIPT_MESSAGES.noteForOther });
     if (v.serialNumbers.length > v.quantity) ctx.addIssue({ code: 'custom', path: ['serialNumbers'], message: RECEIPT_MESSAGES.serialsTooMany });
   });
@@ -138,7 +132,6 @@ export interface ReceiptView {
     orderLineId: string | null;
     modelName: string;
     seatSizeLabel: string;
-    manufacturer: string | null;
     quantity: number;
     chairs: ReceiptChair[];
   }>;
