@@ -28,6 +28,14 @@ export class RepairsController {
   }
 
   /** "חזר מתיקון" */
+  /** "ביטול" in the message right after "שליחה לתיקון" (2026-12-06). */
+  @RequirePermission('chairs.edit')
+  @Post('wheelchairs/:id/repairs/:repairId/undo')
+  @HttpCode(200)
+  undo(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Param('repairId') repairId: string): Promise<{ repairId: string }> {
+    return this.repairs.undo(auth.userId, id, repairId);
+  }
+
   @RequirePermission('chairs.edit')
   @Post('wheelchairs/:id/repairs/close')
   @HttpCode(200)

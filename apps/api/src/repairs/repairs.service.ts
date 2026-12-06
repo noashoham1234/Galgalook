@@ -4,6 +4,7 @@ import {
   formatPatientName,
   formatSeatSize,
   REPAIR_MESSAGES,
+  REPAIR_UNDO_SECONDS,
   type CloseRepairResult,
   type OpenRepairItem,
 } from '@galgalook/shared';
@@ -92,6 +93,32 @@ export class RepairsService {
         }
       }
       return { repairId: open.id, temporaryChair };
+    });
+  }
+
+  /**
+   * "ביטול" right after "שליחה לתיקון" (2026-12-06): only the same person, only while that repair is still
+   * the chair's open one and was opened at most REPAIR_UNDO_SECONDS ago. The repair is closed and marked
+   * cancelled (hidden from the history, never deleted) and the chair is "תקין" again. No bell notice –
+   * for everyone else the chair never stopped being what it was.
+   */
+  async undo(actorId: string, wheelchairId: string, repairId: string): Promise<{ repairId: string }> {
+    return this.prisma.$transaction(async (tx) => {
+      const chair = await RepairsService.lockedChair(tx, wheelchairId);
+      const open = await findOpenRepair(tx, chair.id);
+      const fresh = open && Date.now() - open.openedAt.getTime() <= REPAIR_UNDO_SECONDS * 1000;
+      if (!open || open.id !== repairId || open.openedById !== actorId || !fresh) throw new ConflictException(REPAIR_MESSAGES.undoTooLate);
+      const at = new Date();
+      await tx.repair.update({ where: { id: open.id }, data: { closedAt: at, closedById: actorId, cancelledAt: at } });
+      await tx.wheelchair.update({ where: { id: chair.id }, data: { condition: 'ready' } });
+      await writeAudit(tx, {
+        actorId,
+        action: 'repair.undone',
+        entityType: 'wheelchair',
+        entityId: chair.id,
+        after: { chair: formatAssetCode(chair.assetNumber), repairId: open.id },
+      });
+      return { repairId: open.id };
     });
   }
 

@@ -192,9 +192,10 @@ test('repairs', async ({ page }, testInfo) => {
   // A free chair of this project (desktop WC-3 area, phone further down the list).
   await page.goto('/wheelchairs?status=available');
   await page.getByRole('link', { name: /WC-\d+ – פנוי/ }).filter({ visible: true }).nth(project === 'phone' ? 3 : 1).click();
+  // One click (2026-12-06): the message with "ביטול".
   await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
-  await shot('send-to-repair-dialog');
-  await page.getByRole('dialog').getByRole('button', { name: 'שליחה לתיקון' }).click();
+  await page.getByTestId('toasts').getByRole('button', { name: 'ביטול' }).waitFor();
+  await shot('send-to-repair-message');
   await page.goto('/maintenance');
   await shot('maintenance', true);
   await page.locator('[data-repair-row]').first().getByRole('button', { name: 'חזר מתיקון' }).click();

@@ -13,7 +13,11 @@ export const REPAIR_MESSAGES = {
   alreadyInRepair: 'הכיסא כבר בתיקון.',
   notInRepair: 'הכיסא אינו בתיקון.',
   retired: 'הכיסא הוצא משימוש.',
+  undoTooLate: 'כבר אי אפשר לבטל את השליחה לתיקון. אפשר ללחוץ "חזר מתיקון".',
 } as const;
+
+/** How long after "שליחה לתיקון" its "ביטול" is still accepted (the message shows it for 8 s). */
+export const REPAIR_UNDO_SECONDS = 120;
 
 /** POST /wheelchairs/:id/repairs – "שליחה לתיקון" (an optional short note). */
 /**

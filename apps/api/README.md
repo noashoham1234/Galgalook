@@ -47,7 +47,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/wheelchairs/:id/return` | assignments.manage | `{storageLocationId, condition: ready or in_repair, note?}` – ends the assignment |
 | POST | `/patients/:id/replace-chair` | assignments.manage | `{wheelchairId, storageLocationId, condition, note?}` – old chair returned + new chair assigned in one step |
 | POST | `/assignments/transfer` | assignments.manage | `{wheelchairId, toPatientId, storageLocationId?, condition?, note?}` – an assigned chair to another patient (the old chair of the target, if any, back to storage) |
-| POST | `/wheelchairs/:id/repairs` · `/wheelchairs/:id/repairs/close` | chairs.edit | `{note?, photos?: dataUrl[]}` (JPEG/PNG, up to 4 × 1 MB, signature checked) – "העברה לתיקון" / "סיום תיקון" |
+| POST | `/wheelchairs/:id/repairs` · `/wheelchairs/:id/repairs/close` | chairs.edit | `{note?}` → `{repairId}` – "שליחה לתיקון" / "חזר מתיקון" (no photos since 4R-d) |
+| POST | `/wheelchairs/:id/repairs/:repairId/undo` | chairs.edit | "ביטול" right after "שליחה לתיקון": same person, ≤ 120 s, still open → cancelled (kept, hidden from history), chair ready |
 | GET | `/repairs` · `/repair-photos/:id` | login | open repairs ("תחזוקה") · one photo as `{dataUrl}` |
 | GET · POST | `/chair-requests` (`?status=all&patientId`) | login · requests.create | the waiting list (a physiotherapist sees only their own) · new request (one active per patient) |
 | POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled, orderId?}` – the requester may only cancel; `orderId` (with ordered only) links the request to an active order |

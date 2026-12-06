@@ -233,7 +233,8 @@ export class WheelchairsService {
       this.prisma.assignment.findMany({ where: { wheelchairId: id }, include: assignmentInclude, orderBy: { startedAt: 'desc' } }),
       this.prisma.locationEvent.findMany({ where: { wheelchairId: id }, include: eventInclude, orderBy: [{ at: 'desc' }, { createdAt: 'desc' }] }),
       this.prisma.repair.findMany({
-        where: { wheelchairId: id },
+        // A repair cancelled right after it was sent ("ביטול") never happened for the history.
+        where: { wheelchairId: id, cancelledAt: null },
         include: {
           openedBy: { select: { fullName: true } },
           closedBy: { select: { fullName: true } },

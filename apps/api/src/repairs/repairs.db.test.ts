@@ -122,3 +122,41 @@ describe('repairs (Phase 4b, simplified in 4R-d)', () => {
     await expect(prisma.repair.create({ data: { wheelchairId: chair.id, openedAt: new Date() } })).rejects.toThrow();
   });
 });
+
+describe('"ביטול" right after "שליחה לתיקון" (2026-12-06)', () => {
+  it('the same person, at once: the chair is ready again, the repair is hidden from the history (kept, cancelled), audited', async () => {
+    const chair = await ready(false);
+    const sent = await physio.post(`/wheelchairs/${chair.id}/repairs`, {});
+    expect(sent.status).toBe(200);
+    const undo = await physio.post(`/wheelchairs/${chair.id}/repairs/${sent.body.repairId}/undo`);
+    expect(undo.status, JSON.stringify(undo.body)).toBe(200);
+    const d = await detail(chair.id);
+    expect(d.status).toBe('available');
+    expect(d.repairs.find((r) => r.id === sent.body.repairId)).toBeUndefined();
+    const row = await prisma.repair.findUniqueOrThrow({ where: { id: sent.body.repairId } });
+    expect(row.cancelledAt).not.toBeNull();
+    expect(row.closedAt).not.toBeNull();
+    expect(await prisma.auditLog.count({ where: { entityId: chair.id, action: 'repair.undone' } })).toBe(1);
+    // It can be sent again afterwards.
+    expect((await physio.post(`/wheelchairs/${chair.id}/repairs`, {})).status).toBe(200);
+  });
+
+  it('refused: someone else, an old repair, an already closed one', async () => {
+    const chair = await ready(false);
+    const sent = await physio.post(`/wheelchairs/${chair.id}/repairs`, {});
+    const manager = await loginAs(app, prisma, 'manager', 'physio_manager');
+    expect((await manager.post(`/wheelchairs/${chair.id}/repairs/${sent.body.repairId}/undo`)).status).toBe(409);
+    await prisma.repair.update({ where: { id: sent.body.repairId }, data: { openedAt: new Date(Date.now() - 5 * 60_000) } });
+    const late = await physio.post(`/wheelchairs/${chair.id}/repairs/${sent.body.repairId}/undo`);
+    expect(late.status).toBe(409);
+    expect((await detail(chair.id)).status).toBe('in_repair');
+    await physio.post(`/wheelchairs/${chair.id}/repairs/close`, {});
+    expect((await physio.post(`/wheelchairs/${chair.id}/repairs/${sent.body.repairId}/undo`)).status).toBe(409);
+  });
+
+  it('SQL: a cancelled repair must be closed', async () => {
+    const chair = await ready(false);
+    const sent = await physio.post(`/wheelchairs/${chair.id}/repairs`, {});
+    await expect(prisma.repair.update({ where: { id: sent.body.repairId }, data: { cancelledAt: new Date() } })).rejects.toThrow();
+  });
+});

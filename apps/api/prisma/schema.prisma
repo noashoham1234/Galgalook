@@ -526,6 +526,9 @@ model Repair {
   closedBy     User?         @relation("RepairClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
   /// "מה תוקן?" (optional, only on a closed repair).
   fixNote      String?       @map("fix_note")
+  /// "ביטול" right after "שליחה לתיקון" (2026-12-06): the repair was a mistake – closed at once, hidden
+  /// from the chair's history, kept in the table and the audit log. CHECK (SQL): only on a closed repair.
+  cancelledAt  DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   photos       RepairPhoto[]

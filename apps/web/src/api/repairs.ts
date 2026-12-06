@@ -29,3 +29,12 @@ export const useFinishRepair = () =>
   useRepairMutation(({ wheelchairId }: { wheelchairId: string }) =>
     authedRequest<CloseRepairResult>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs/close`, { method: 'POST', body: {} }),
   );
+
+/** "ביטול" right after "שליחה לתיקון" (2026-12-06): the chair is "תקין" again. */
+export const useUndoRepair = () =>
+  useRepairMutation(({ wheelchairId, repairId }: { wheelchairId: string; repairId: string }) =>
+    authedRequest<{ repairId: string }>(`/wheelchairs/${encodeURIComponent(wheelchairId)}/repairs/${encodeURIComponent(repairId)}/undo`, {
+      method: 'POST',
+      body: {},
+    }),
+  );
