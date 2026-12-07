@@ -51,21 +51,15 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/wheelchairs/:id/repairs/:repairId/undo` | chairs.edit | "ביטול" right after "שליחה לתיקון": same person, ≤ 120 s, still open → cancelled (kept, hidden from history), chair ready |
 | GET | `/repairs` · `/repair-photos/:id` | login | open repairs ("תחזוקה") · one photo as `{dataUrl}` |
 | GET · POST | `/chair-requests` (`?status=all&patientId`) | login · requests.create | the waiting list (a physiotherapist sees only their own) · new request (one active per patient) |
-| POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled, orderId?}` – the requester may only cancel; `orderId` (with ordered only) links the request to an active order |
-| GET · POST | `/suppliers` | orders.manage | suppliers (with open / total order counts) · add `{name, contactName?, phone?}` (unique name, case-insensitive) |
-| PATCH | `/suppliers/:id` | orders.manage | edit details or `{active}` (never deleted) |
-| GET · POST | `/orders` (`?status=active`) | orders.manage | orders newest first (status derived) · new order `{supplierId, orderedOn, note, lines[]}` |
-| GET | `/orders/last-prices?supplierId=` | orders.prices | the last price per model + size at that supplier (newest not-cancelled order) |
-| GET · PUT | `/orders/:id` | orders.manage | one order with lines and linked requests · replace details + lines (matched by id; not when cancelled / fully received). POST / PUT answer `OrderSaveResult` (`requestsLinked`, `requestsReleased`): saving links open requests of the same model + size up to the quantity |
-| POST | `/orders/:id/cancel` | orders.manage | `{reason?}` – only while open / partly received |
-| POST | `/receipt-scans` | orders.manage | `{file: data URL (JPEG / PNG / PDF)}` → a suggestion (supplier, date, lines with catalog ids); nothing is saved; 503 when no reader is configured (`ANTHROPIC_API_KEY`), 502 when reading failed |
-| GET | `/purchase-documents/:id` | orders.manage | a receipt file kept with an order / receiving → `{dataUrl}` |
-| POST | `/wheelchair-imports` | orders.manage | chairs from a CSV (rows matched in the browser, `{fileName, rows[{line, modelId, seatSizeId, storageLocationId, manufacturer?, serialNumber?, acquisitionDate?, notes?}]}`, ≤ 500); 409 `repeat_file` / `duplicate_serial` unless `allowRepeatFile` / `allowDuplicateSerials` |
+| POST | `/chair-requests/:id/status` | requests.create (+ requests.manage for הוזמן / התקבל) | `{status: ordered / received / cancelled}` – set by hand; the requester may only cancel |
+| POST | `/wheelchair-additions` | chairs.edit | "הוספת כיסאות": `{idempotencyKey, storageLocationId, receivedOn (any date), note, lines[{modelId, seatSizeId, quantity, serialNumbers?}] (1–50, ≤ 200 chairs), receiptFile?}` → the addition with every chair code; 409 `duplicate_serial` unless `allowDuplicateSerials`; the same key returns the first addition |
+| GET | `/wheelchair-additions/:id` | chairs.edit | one addition |
+| POST | `/receipt-scans` | chairs.edit | `{file: data URL (JPEG / PNG / PDF)}` of an order document → a suggestion (date, document number, lines with catalog ids); nothing is saved; 503 when no reader is configured (`ANTHROPIC_API_KEY`), 502 when reading failed |
+| GET | `/purchase-documents/:id` | chairs.edit | an order document kept with an addition → `{dataUrl}` |
+| POST | `/wheelchair-imports` | chairs.edit | chairs from a CSV (rows matched in the browser, `{fileName, rows[{line, modelId, seatSizeId, storageLocationId, manufacturer?, serialNumber?, acquisitionDate?, notes?}]}`, ≤ 500); 409 `repeat_file` / `duplicate_serial` unless `allowRepeatFile` / `allowDuplicateSerials` |
 | GET · POST | `/stocktakes` | stocktake.count · stocktake.manage | the open stocktakes then the history (with summaries) · open one `{locationId (null = whole institution), note}` – one open per place |
 | GET | `/stocktakes/:id` | stocktake.count | the stocktake with every row and its result |
 | POST | `/stocktakes/:id/count` · `/uncount` · `/close` | stocktake.count · stocktake.count · stocktake.manage | count `{scannedText or code or wheelchairId, locationId?}` → `{item, repeat, summary}` · untick an expected chair · close `{note}` (summary audited; nothing changes a chair) |
-| GET | `/receipts`, `/receipts/:id` | orders.manage | receivings (newest 100) with their chairs |
-| POST | `/receipts` | orders.manage | receive chairs: `{source: 'order', orderId, lines[{orderLineId, quantity, serialNumbers?}]}` or `{source: 'donation' / 'other', modelId, seatSizeId, quantity, manufacturer?, serialNumbers?}` + `idempotencyKey, storageLocationId, receivedOn, note`; 409 `over_received` / `duplicate_serial` unless `allowOverReceive` / `allowDuplicateSerials`; the same key returns the first receiving |
 | GET | `/patients/:id/active-request` | assignments.manage | the patient's active request (model + size) for the chair picker |
 | GET | `/places` | login | departments and storage rooms with counts |
 | POST · PATCH | `/places/departments`, `/places/storage` (`/:id`) | catalogs.edit | add · rename / (de)activate |

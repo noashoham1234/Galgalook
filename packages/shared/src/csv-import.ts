@@ -3,8 +3,8 @@ import { noteField } from './assignments.ts';
 import { formatSeatSize } from './rules.ts';
 
 /**
- * CSV import (Phase 5e): order lines into the order form, and chairs (an existing list, e.g. from
- * Excel) into the inventory. The file is read in the browser; rows are matched to the catalog here
+ * CSV import (Phase 5e; orders removed 2026-12-07): chairs (a list, e.g. from Excel) added to the
+ * inventory – one of the three ways of "הוספת כיסאות". The file is read in the browser; rows are matched to the catalog here
  * (pure); the server checks every row again. No supplier API is pretended – only files.
  */
 
@@ -113,8 +113,6 @@ export function parseImportDate(text: string): string | null {
 const HEADERS = {
   model: ['דגם', 'model'],
   size: ['מידה', 'size', 'seat size'],
-  quantity: ['כמות', 'quantity', 'qty'],
-  price: ['מחיר', 'מחיר לכיסא', 'price', 'unit price'],
   storage: ['מחסן', 'storage'],
   manufacturer: ['יצרן', 'manufacturer'],
   serial: ['מספר סידורי', 'מס סידורי', "מס' סידורי", 'serial', 'serial number'],
@@ -140,8 +138,6 @@ export const CSV_MESSAGES = {
   tooMany: (max: number) => `אפשר לייבא עד ${max} שורות בפעם אחת.`,
   model: (v: string) => (v ? `דגם לא מוכר: "${v}"` : 'חסר דגם'),
   size: (v: string) => (v ? `מידה לא מוכרת: "${v}" (למשל 45X40)` : 'חסרה מידה'),
-  quantity: 'כמות בין 1 ל-999',
-  price: 'מחיר לא תקין',
   storage: (v: string) => (v ? `מחסן לא מוכר: "${v}"` : 'חסר מחסן'),
   date: (v: string) => `תאריך לא תקין: "${v}" (למשל 31/12/2025)`,
 } as const;
@@ -150,60 +146,6 @@ export const CSV_MESSAGES = {
 export interface CsvProblem {
   line: number;
   problems: string[];
-}
-
-// ---------- Order lines ----------
-
-export const MAX_ORDER_IMPORT_ROWS = 50;
-
-export interface ImportedOrderLine {
-  modelId: string;
-  seatSizeId: string;
-  quantity: number;
-  unitPrice: number | null;
-  /** The file lines merged into this one (a model + size that appears more than once). */
-  lines: number[];
-}
-
-/**
- * Order lines from a CSV with the columns דגם, מידה, כמות (and optionally מחיר). The same model +
- * size twice is merged into one line (quantities added; the first price kept) – the duplicate check.
- */
-export function readOrderLinesCsv(
-  rows: string[][],
-  catalog: ImportCatalog,
-): { lines: ImportedOrderLine[]; problems: CsvProblem[]; merged: number; error: string | null } {
-  if (rows.length < 2) return { lines: [], problems: [], merged: 0, error: CSV_MESSAGES.empty };
-  const cols = columnsOf(rows[0]!);
-  const missing = (['model', 'size', 'quantity'] as const).filter((c) => cols[c] === undefined).map((c) => HEADERS[c][0]);
-  if (missing.length) return { lines: [], problems: [], merged: 0, error: CSV_MESSAGES.missingColumns(missing) };
-  if (rows.length - 1 > MAX_ORDER_IMPORT_ROWS) return { lines: [], problems: [], merged: 0, error: CSV_MESSAGES.tooMany(MAX_ORDER_IMPORT_ROWS) };
-  const lines: ImportedOrderLine[] = [];
-  const problems: CsvProblem[] = [];
-  let merged = 0;
-  rows.slice(1).forEach((row, i) => {
-    const line = i + 2;
-    const cell = (c: Column) => (cols[c] === undefined ? '' : (row[cols[c]!] ?? ''));
-    const issues: string[] = [];
-    const modelId = matchModel(cell('model'), catalog.models);
-    if (!modelId) issues.push(CSV_MESSAGES.model(cell('model')));
-    const seatSizeId = matchSeatSize(cell('size'), catalog.seatSizes);
-    if (!seatSizeId) issues.push(CSV_MESSAGES.size(cell('size')));
-    const quantity = Number(cell('quantity').replace(/[,\s]/g, ''));
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) issues.push(CSV_MESSAGES.quantity);
-    const priceText = cell('price').replace(/[,\s₪]/g, '');
-    const unitPrice = priceText === '' ? null : /^\d{1,7}(\.\d{1,2})?$/.test(priceText) ? Number(priceText) : NaN;
-    if (Number.isNaN(unitPrice)) issues.push(CSV_MESSAGES.price);
-    if (issues.length) return void problems.push({ line, problems: issues });
-    const same = lines.find((l) => l.modelId === modelId && l.seatSizeId === seatSizeId);
-    if (same) {
-      same.quantity = Math.min(999, same.quantity + quantity);
-      same.unitPrice ??= unitPrice;
-      same.lines.push(line);
-      merged++;
-    } else lines.push({ modelId: modelId!, seatSizeId: seatSizeId!, quantity, unitPrice, lines: [line] });
-  });
-  return { lines, problems, merged, error: null };
 }
 
 // ---------- Chairs ----------
@@ -292,6 +234,5 @@ export const importLineLabel = (modelName: string, size: { widthCm: number; dept
 
 /** The sample files (served by the web app). */
 export const CSV_SAMPLES = {
-  orderLines: '/samples/order-lines-sample.csv',
   chairs: '/samples/chairs-sample.csv',
 } as const;

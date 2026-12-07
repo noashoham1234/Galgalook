@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { RECEIPT_FILE_LIMITS, RECEIPT_SCAN_MESSAGES, type ReceiptFileType } from '@galgalook/shared';
 import type { Prisma } from '../generated/prisma/client.ts';
 
-/** A receipt file after its checks (decorator-free; used by the scan, orders and receipts services). */
+/** An order document after its checks (decorator-free; used by the scan and the additions services). */
 export interface ReceiptFile {
   mimeType: ReceiptFileType;
   bytes: Buffer;
@@ -34,10 +34,10 @@ export function decodeReceiptFile(dataUrl: string): ReceiptFile {
   return { mimeType, bytes, base64: m[2]! };
 }
 
-/** Keeps a checked receipt file with an order or a receiving (inside the caller's transaction). */
+/** Keeps a checked order document with an addition of chairs (inside the caller's transaction). */
 export async function storeReceiptFile(
   tx: Prisma.TransactionClient,
-  owner: { orderId: string } | { receiptId: string },
+  owner: { receiptId: string },
   file: ReceiptFile,
   actorId: string,
 ) {

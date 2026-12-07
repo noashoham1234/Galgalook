@@ -2,7 +2,7 @@ import { RECEIPT_PRIVACY_NOTE, RECEIPT_SCAN_MESSAGES, type ReceiptFileType, type
 import { Camera, FileText, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../api/http.ts';
-import { usePurchaseDocument, useReceiptScan } from '../../api/orders.ts';
+import { usePurchaseDocument, useReceiptScan } from '../../api/additions.ts';
 import { useReceiptReading } from '../../api/settings.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { LoadingState } from '../../components/States.tsx';
@@ -10,7 +10,8 @@ import { buttonClass } from '../../components/ui.ts';
 import { prepareReceiptFile, ReceiptFileError } from '../../lib/receiptFile.ts';
 
 /**
- * "צילום קבלה" (Phase 5c): choose / photograph a receipt → it is read on the server → `onRead` gets
+ * "סריקת קובץ ההזמנה" (Phase 5c; part of "הוספת כיסאות" since 2026-12-07): choose / photograph an order
+ * document → it is read on the server → `onRead` gets
  * the suggestion and the file (to keep with the order when it is saved). Not shown at all when the
  * server has no reader (no API key). Nothing is saved here.
  */
@@ -53,7 +54,7 @@ export function ReceiptScanButton({ onRead }: { onRead: (suggestion: ReceiptSugg
       />
       <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => input.current?.click()}>
         <Camera aria-hidden="true" className="size-5" />
-        {busy ? 'קוראים את הקבלה…' : 'צילום קבלה'}
+        {busy ? 'קוראים את הקובץ…' : 'בחירת קובץ ההזמנה (צילום או PDF)'}
       </button>
       <p className="text-sm text-navy-600">{RECEIPT_PRIVACY_NOTE}</p>
       {error ? (
@@ -65,13 +66,12 @@ export function ReceiptScanButton({ onRead }: { onRead: (suggestion: ReceiptSugg
   );
 }
 
-/** "מולא מהקבלה – יש לבדוק לפני השמירה" + notes (supplier not in the list, lines left out…). */
+/** "מולא מקובץ ההזמנה – יש לבדוק לפני ההוספה" + notes (lines left out…). */
 export function ReceiptFilledBanner({ suggestion, children }: { suggestion: ReceiptSuggestion; children?: ReactNode }) {
   return (
     <div role="status" className="space-y-1 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300 ring-inset" data-receipt-filled>
-      <p className="font-semibold">מולא מהקבלה – יש לבדוק לפני השמירה.</p>
-      {!suggestion.supplierId && suggestion.supplierName ? <p>בקבלה מופיע ספק: {suggestion.supplierName} – לא נמצא ברשימה.</p> : null}
-      {suggestion.documentNumber ? <p className="text-sm">מספר מסמך בקבלה: {suggestion.documentNumber}</p> : null}
+      <p className="font-semibold">מולא מקובץ ההזמנה – יש לבדוק לפני ההוספה.</p>
+      {suggestion.documentNumber ? <p className="text-sm">מספר המסמך: {suggestion.documentNumber}</p> : null}
       {children}
     </div>
   );
@@ -82,10 +82,10 @@ export function ReceiptKeptNote({ what, onRemove }: { what: string; onRemove: ()
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-navy-800" data-receipt-kept>
       <FileText aria-hidden="true" className="size-4" />
-      הקבלה תישמר עם {what}.
+      קובץ ההזמנה יישמר עם {what}.
       <button type="button" className="inline-flex items-center gap-1 text-teal-800 underline underline-offset-2" onClick={onRemove}>
         <X aria-hidden="true" className="size-4" />
-        לא לשמור את הקבלה
+        לא לשמור את הקובץ
       </button>
     </p>
   );
@@ -114,7 +114,7 @@ export function DocumentButton({ id, mimeType: known, label }: { id: string; mim
         <Modal open onClose={() => setOpen(false)} title={label} size="lg">
           <ModalBody className="pt-2">
             {doc.isPending ? (
-              <LoadingState label="טוען את הקבלה…" />
+              <LoadingState label="טוען את הקובץ…" />
             ) : doc.isError ? (
               <p className="text-red-700">לא הצלחנו לפתוח את הקובץ.</p>
             ) : mimeType === 'application/pdf' ? (

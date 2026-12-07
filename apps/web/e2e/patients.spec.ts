@@ -176,7 +176,7 @@ test('phone: no dashboard – the first screen is "מחלקות", also when the 
   await expect(page.getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
 });
 
-test('dashboard (computer): per-model chart with legend and table view; 6 cards and the storage rooms', async ({ page }, testInfo) => {
+test('dashboard (computer): per-model chart with legend and table view; 7 cards and the storage rooms', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the dashboard is for computers');
   await loginViaApi(page, BOARD);
   await page.goto('/');
@@ -204,10 +204,11 @@ test('dashboard (computer): per-model chart with legend and table view; 6 cards 
   // The table stays only for screen readers in chart view.
   await expect(chart.locator('table').locator('..')).toHaveClass(/sr-only/);
 
-  // 6 cards (after the 4R review): no "כיסאות של מטופלים שעזבו", no "הוספת כיסא"; storage counts are back.
-  const cards = page.getByRole('region', { name: 'סיכום מצב המלאי' }).getByRole('link');
-  await expect(cards).toHaveCount(6);
-  await expect(page.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ })).toHaveCount(0);
+  // 7 cards (2026-12-07: + "כיסאות פרטיים"); "כיסאות של מטופלים שעזבו" is a row of "מה דורש טיפול היום", not a card; no "הוספת כיסא".
+  const region = page.getByRole('region', { name: 'סיכום מצב המלאי' });
+  const cards = region.getByRole('link');
+  await expect(cards).toHaveCount(7);
+  await expect(region.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'הוספת כיסא' })).toHaveCount(0);
   // The 3 storage rooms (tests may add more).
   expect(await page.locator('[data-storage-counts]').getByRole('link').count()).toBeGreaterThanOrEqual(3);
@@ -252,7 +253,8 @@ test('stars: a physiotherapist marks own departments; they come first and "המ�
   const otherPage = await other.newPage();
   await loginViaApi(otherPage, starUser(testInfo));
   await otherPage.goto('/locations');
-  await expect(otherPage.locator('[data-star="on"]')).toHaveCount(1);
+  // A fresh device loads the whole app first (slow on a busy test machine).
+  await expect(otherPage.locator('[data-star="on"]')).toHaveCount(1, { timeout: 20_000 });
   await other.close();
   // Unstar: back to all departments, no switch.
   await star('שוהם').click();
@@ -260,28 +262,50 @@ test('stars: a physiotherapist marks own departments; they come first and "המ�
   await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
 });
 
-test('swipe right on a patient opens "שיוך כיסא" (finger on a phone, mouse on a computer); ⋮ is the alternative', async ({ page }) => {
+test('department page (2026-12-07): swipe right = the name label; "ללא כיסא" = assign; a chair = the chair page', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await openDepartment(page, 'לשם');
-  const row = page.locator('[data-swipe-row]').filter({ hasText: 'ללא כיסא' }).first();
+  const row = page.locator('[data-swipe-row]').filter({ has: page.locator('[data-no-chair]') }).first();
+  const name = (await row.getAttribute('data-swipe-row'))!;
   // The middle of the screen: never under the phone's bottom bar.
   await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
-  const box = (await row.boundingBox())!;
-  const y = box.y + box.height - 12;
-  // Drag from the middle to the right, slowly, like a finger.
-  await page.mouse.move(box.x + box.width * 0.4, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width * 0.4 + i * 15, y);
-  await page.mouse.up();
-  const dialog = page.getByRole('dialog', { name: /שיוך כיסא/ });
+  // "ללא כיסא" opens the assign (chain) dialog for that patient.
+  await row.locator('[data-no-chair]').click();
+  const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${name}` });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  // A short move does nothing.
-  await page.mouse.move(box.x + box.width * 0.4, y);
+
+  // A short move (in the top padding of the row – not the name link, not "ללא כיסא") does nothing.
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box1 = (await row.boundingBox())!;
+  await page.mouse.move(box1.x + box1.width * 0.4, box1.y + 5);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.4 + 30, y);
+  await page.mouse.move(box1.x + box1.width * 0.4 + 30, box1.y + 5);
   await page.mouse.up();
-  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/labels/);
+
+  // Drag from the middle to the right, slowly, like a finger: the print screen with the patient chosen.
+  // (Measured again: closing the dialog may have scrolled the page.)
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box2 = (await row.boundingBox())!;
+  const y2 = box2.y + 5;
+  await page.mouse.move(box2.x + box2.width * 0.4, y2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(box2.x + box2.width * 0.4 + i * 15, y2);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/labels\?patients=/);
+  await expect(page.getByRole('button', { name: `הסרת ${name} מההדפסה` })).toBeVisible();
+  // A new page starts at the top.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // A patient's chair opens the chair page.
+  await page.goBack();
+  const chip = page.locator('[data-patient-card] a[data-chair-chip]').first();
+  if (await chip.count()) {
+    const code = (await chip.getAttribute('data-chair-chip'))!;
+    await chip.click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(code);
+  }
 });

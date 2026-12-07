@@ -65,25 +65,13 @@ const institution = () =>
       </DesktopOnly>
     ),
   }));
-// "ספירת מלאי והזמנות" (Phase 5a): physio manager and management, computers only for now (the stocktake tab of 5d will work on phones).
-const orders = () =>
-  import('../pages/orders/OrdersPage.tsx').then((m) => ({
+// "הוספת כיסאות" (2026-12-07): by hand, from a scanned order document or from a CSV file.
+const addChairs = () =>
+  import('../pages/additions/AddChairsPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback={PHONE_HOME}>
-        <RequirePermission permission="orders.manage">
-          <m.OrdersPage />
-        </RequirePermission>
-      </DesktopOnly>
-    ),
-  }));
-const orderDetail = () =>
-  import('../pages/orders/OrderDetailPage.tsx').then((m) => ({
-    Component: () => (
-      <DesktopOnly fallback={PHONE_HOME}>
-        <RequirePermission permission="orders.manage">
-          <m.OrderDetailPage />
-        </RequirePermission>
-      </DesktopOnly>
+      <RequirePermission permission="chairs.edit">
+        <m.AddChairsPage />
+      </RequirePermission>
     ),
   }));
 // "ספירת מלאי" (5d): phones and computers, everyone who counts (physiotherapists too).
@@ -133,6 +121,7 @@ export const routes: RouteObject[] = [
       { index: true, lazy: dashboard },
       { path: 'wheelchairs', lazy: list },
       { path: 'wheelchairs/new', lazy: form },
+      { path: 'wheelchairs/add', lazy: addChairs },
       { path: 'wheelchairs/:id', lazy: detail },
       { path: 'wheelchairs/:id/edit', lazy: form },
       { path: 'admin/users', lazy: users },
@@ -149,8 +138,8 @@ export const routes: RouteObject[] = [
       { path: 'labels', lazy: labels },
       { path: 'admin/institution', lazy: institution },
       { path: 'admin/accessories', lazy: accessories },
-      { path: 'orders', lazy: orders },
-      { path: 'orders/:id', lazy: orderDetail },
+      // Orders were removed (2026-12-07 – the institution orders in its own system).
+      { path: 'orders/*', element: <Navigate to="/stocktake" replace /> },
       { path: 'stocktake', lazy: stocktakes },
       { path: 'stocktake/:id', lazy: stocktakeDetail },
       // Target of QR label links: /c/<public token> (login first, then the chair page).

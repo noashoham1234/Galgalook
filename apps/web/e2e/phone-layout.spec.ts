@@ -57,7 +57,7 @@ test('bottom bar right to left: תפריט · מחלקות · סריקת ברק�
   await expect(account.getByRole('button', { name: 'יציאה', exact: true })).toBeInViewport();
   expect(await account.getByText(ADMIN.fullName).evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
   // Computer-only screens are not in the phone menu.
-  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'ספירת מלאי והזמנות', 'דוחות']) {
+  for (const name of ['לוח בקרה', 'הגדרות מוסד', 'ניהול משתמשים', 'דוחות']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
   // The stocktake works on phones (5d, user request 2026-12-03).

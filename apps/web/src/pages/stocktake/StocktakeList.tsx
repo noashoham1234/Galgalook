@@ -146,8 +146,8 @@ function Row({ s }: { s: StocktakeListItem }) {
 }
 
 /**
- * "ספירות מלאי" (Phase 5d): the open stocktakes first, then the history. Used by the "ספירת מלאי" page
- * (phones and anyone who counts) and by the tab of "ספירת מלאי והזמנות" (computers, managers).
+ * "ספירות מלאי" (Phase 5d): the open stocktakes first, then the history, on the "ספירת מלאי" page
+ * (phones and computers, anyone who counts).
  */
 export function StocktakeList() {
   const list = useStocktakes();

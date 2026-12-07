@@ -20,15 +20,10 @@ import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus 
  *   its owner still has a temporary institution chair – to every physio manager, until that
  *   chair is returned to storage (then it disappears from every bell).
  */
-/**
- * - "ordered_chair_arrived" (Phase 5b): a chair was received for the order a request is linked to
- *   (same model + size) – to the requester; the request stays "הוזמן" ("התקבל" only on assignment).
- *   Shown like "matching_chair" (with "שיוך ל…") while the chair is available and the request active.
- */
-export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair' | 'temporary_chair_return' | 'ordered_chair_arrived';
+export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair' | 'temporary_chair_return';
 
 /** Kinds about a chair offered to a request ("שיוך ל…" in the bell). */
-export const CHAIR_OFFER_KINDS: readonly NotificationKind[] = ['matching_chair', 'ordered_chair_arrived'];
+export const CHAIR_OFFER_KINDS: readonly NotificationKind[] = ['matching_chair'];
 
 export const NOTIFICATION_KEEP_DAYS = 30;
 
@@ -91,10 +86,6 @@ export function notificationText(n: AppNotification): string {
       return n.request && n.chair
         ? `כיסא מתאים התפנה: ${n.chair.assetCode}${n.chair.locationName ? ` ב${n.chair.locationName}` : ''} – לבקשה ${requestWords(n.request)}${n.chair.stillAvailable ? '' : '. הכיסא כבר לא זמין.'}`
         : 'כיסא מתאים התפנה';
-    case 'ordered_chair_arrived':
-      return n.request && n.chair
-        ? `הכיסא שהוזמן הגיע: ${n.chair.assetCode}${n.chair.locationName ? ` ב${n.chair.locationName}` : ''} – לבקשה ${requestWords(n.request)}${n.chair.stillAvailable ? '' : '. הכיסא כבר לא זמין.'}`
-        : 'הכיסא שהוזמן הגיע';
     case 'temporary_chair_return':
       return n.chair
         ? `הכיסא הפרטי של ${n.chair.holder?.displayName ?? 'המטופל/ת'} חזר מתיקון – יש להחזיר למחסן את הכיסא הזמני ${n.chair.assetCode}`

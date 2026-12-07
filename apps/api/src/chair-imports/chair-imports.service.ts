@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import { notifyMatchingChair } from '../notifications/notify.ts';
-import { isUuid } from '../orders/order-records.ts';
+import { isUuid } from '../common/uuid.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { MOVE_REASONS } from '../wheelchairs/wheelchairs.service.ts';
 

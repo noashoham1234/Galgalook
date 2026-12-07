@@ -261,5 +261,5 @@ export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
       assignments: demo.assignments.length,
       events: demo.locationEvents.length,
     };
-  });
+  }, { timeout: 120_000, maxWait: 15_000 });
 }

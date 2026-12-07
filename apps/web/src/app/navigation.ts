@@ -8,7 +8,6 @@ import {
   Printer,
   ScanLine,
   Settings,
-  Truck,
   UserCog,
   Wrench,
   type LucideIcon,
@@ -40,7 +39,7 @@ export interface NavGroup {
  * "ראשי" (computer: לוח בקרה, מחלקות, כיסאות גלגלים; phone: מחלקות, סריקת ברקוד, כיסאות
  * גלגלים), "כלים", "ניהול". Items the user may not open, or that are not for this device,
  * are not shown; an empty group is not shown at all. Screens of later phases appear only
- * when built (ספירת מלאי והזמנות → "ניהול"). The account items (name, role, החלפת
+ * when built. The account items (name, role, החלפת
  * סיסמה, יציאה) follow at the end of the menu (UserPanel).
  */
 export const navGroups: NavGroup[] = [
@@ -65,9 +64,8 @@ export const navGroups: NavGroup[] = [
     label: 'ניהול',
     items: [
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
-      { to: '/orders', label: 'ספירת מלאי והזמנות', icon: Truck, permission: 'orders.manage', desktopOnly: true },
-      // 5d: counting works on phones (physiotherapists too); on a computer it is the tab "ספירות מלאי" of the screen above.
-      { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardCheck, permission: 'stocktake.count', phoneOnly: true },
+      // Phones and computers; physiotherapists count, the physio manager and management open / close.
+      { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardCheck, permission: 'stocktake.count' },
       { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
       { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
     ],

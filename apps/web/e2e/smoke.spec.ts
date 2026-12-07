@@ -173,8 +173,12 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toContainText(/WC-(4[3-9]|[5-9]\d|\d{3,}) – פנוי – מחסן מבואה/);
   // "פרטים נוספים" and the history are on the computer chair page only.
-  // Only entered details are shown, inside "פרטים נוספים" – a new chair has none (4R-f).
-  if (!isMobile) await expect(page.locator('[data-chair-details]')).toHaveCount(0);
+  // Only entered details are shown, inside "פרטים נוספים" – a new chair has only its acquisition date (today by default, 2026-12-07).
+  if (!isMobile) {
+    await page.locator('[data-chair-details] summary').click();
+    await expect(page.locator('[data-chair-details]')).toContainText('תאריך רכישה');
+    await expect(page.locator('[data-chair-details]')).not.toContainText('יצרן');
+  }
   await expect(page.getByText(/כיסא חדש נוצר: WC-\d+/)).toBeVisible();
 
   // Saved in the database: still there after a refresh.

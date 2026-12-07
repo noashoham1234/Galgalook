@@ -34,12 +34,6 @@ const SECTION_ORDER: StocktakeResult[] = ['not_counted', 'elsewhere', 'unknown',
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
 
-/** The list of a stocktake for whoever returns: managers on a computer go back to the tab. */
-function useBackPath() {
-  const phone = useIsPhone();
-  const orders = useCan('orders.manage');
-  return orders && !phone ? '/orders?tab=stocktake' : '/stocktake';
-}
 
 /**
  * One stocktake (Phase 5d): the summary, counting (phones: "סריקת ברקודים"; everyone: a code field and
@@ -55,7 +49,7 @@ export function StocktakeDetailPage() {
   const canManage = useCan('stocktake.manage');
   const phone = useIsPhone();
   const toast = useToast();
-  const back = useBackPath();
+  const back = '/stocktake';
   const [place, setPlace] = useState('');
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);

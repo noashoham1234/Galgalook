@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { decodeCsvBytes, matchSeatSize, parseCsv, parseImportDate, readChairsCsv, readOrderLinesCsv } from './csv-import.ts';
+import { decodeCsvBytes, matchSeatSize, parseCsv, parseImportDate, readChairsCsv } from './csv-import.ts';
 
 const catalog = {
   models: [
@@ -46,24 +46,6 @@ describe('matching', () => {
     expect(parseImportDate('1/2/2024')).toBe('2024-02-01');
     expect(parseImportDate('2025-12-31')).toBe('2025-12-31');
     expect(parseImportDate('31/02/2024')).toBeNull();
-  });
-});
-
-describe('readOrderLinesCsv', () => {
-  it('the sample file; the same model + size twice is merged; problems listed by line', () => {
-    const fromSample = readOrderLinesCsv(parseCsv(decodeCsvBytes(sample('order-lines-sample.csv'))), catalog);
-    expect(fromSample.error).toBeNull();
-    expect(fromSample.lines.map((l) => [l.modelId, l.seatSizeId, l.quantity, l.unitPrice])).toEqual([
-      ['tis', '4540', 2, 950],
-      ['rec', '4040', 1, null],
-      ['dia', '5140', 3, 1200.5],
-    ]);
-    const r = readOrderLinesCsv(parseCsv('דגם,מידה,כמות,מחיר\nTIS,45X40,2,950\ntis,45/40,1,\nדגם ישן,45X40,1,\nTIS,99X99,0,abc'), catalog);
-    expect(r.lines).toEqual([{ modelId: 'tis', seatSizeId: '4540', quantity: 3, unitPrice: 950, lines: [2, 3] }]);
-    expect(r.merged).toBe(1);
-    expect(r.problems.map((p) => p.line)).toEqual([4, 5]);
-    expect(r.problems[1]!.problems).toHaveLength(3);
-    expect(readOrderLinesCsv(parseCsv('model,qty\nTIS,1'), catalog).error).toContain('מידה');
   });
 });
 

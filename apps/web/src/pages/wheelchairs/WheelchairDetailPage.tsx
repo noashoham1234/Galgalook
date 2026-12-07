@@ -53,7 +53,6 @@ function Specs({ rows }: { rows: Array<[string, ReactNode]> }) {
 export function WheelchairDetailPage() {
   const { id } = useParams();
   const { data, isPending, isError, error, refetch } = useWheelchair(id);
-  // Printing is for computers.
   const phone = useIsPhone();
   const canAssign = useCan('assignments.manage');
   const canEditChairs = useCan('chairs.edit');
@@ -147,12 +146,18 @@ export function WheelchairDetailPage() {
               ) : null}
             </Section>
           )}
-          {w.lifecycle === 'retired' || (!canAssign && !canEditChairs) ? null : (
+          {w.lifecycle === 'retired' || (!canAssign && !canEditChairs && !canPrint) ? null : (
             <Section title="פעולות" icon={null}>
-              <ChairAssignmentActions detail={data} />
-              {/* "שליחה לתיקון" or "חזר מתיקון" (4R-d). */}
+              {canAssign || canEditChairs ? <ChairAssignmentActions detail={data} /> : null}
+              {/* "שליחה לתיקון" or "חזר מתיקון" (4R-d); "הדפסת ברקוד" also on a phone (2026-12-07). */}
               <div className="mt-2 flex flex-wrap gap-2">
-                <ChairRepairActions chair={w} />
+                {canEditChairs ? <ChairRepairActions chair={w} /> : null}
+                {canPrint ? (
+                  <button type="button" className={buttonClass('secondary')} onClick={() => navigate(`/labels?chairs=${w.id}`)}>
+                    <Printer aria-hidden="true" className="size-5" />
+                    הדפסת ברקוד
+                  </button>
+                ) : null}
               </div>
             </Section>
           )}

@@ -56,8 +56,10 @@ describe('wheelchairFormSchema', () => {
     expect(firstMessage({ ...valid, storageLocationId: '' })).toBe('יש לבחור מחסן');
   });
 
-  it('rejects a future acquisition date', () => {
-    expect(firstMessage({ ...valid, acquisitionDate: '2999-01-01' })).toBe('תאריך הרכישה לא יכול להיות בעתיד');
+  it('accepts a past or a future acquisition date, but not a broken one', () => {
+    expect(firstMessage({ ...valid, acquisitionDate: '2999-01-01' })).toBeNull();
+    expect(firstMessage({ ...valid, acquisitionDate: '2001-05-20' })).toBeNull();
+    expect(firstMessage({ ...valid, acquisitionDate: '2026-13-40' })).toBe('יש להזין תאריך רכישה תקין');
   });
 });
 

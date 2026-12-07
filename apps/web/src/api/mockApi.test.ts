@@ -1,7 +1,6 @@
 import { compareSeatSizes, type WheelchairFormValues } from '@galgalook/shared';
 import { describe, expect, it } from 'vitest';
 import { INITIAL_DEPARTMENTS } from '@galgalook/shared';
-import { createMockDb } from '../mocks/data.ts';
 import { chairTitle } from '../lib/chairTitle.ts';
 import { createMockApi, MockValidationError } from './mockApi.ts';
 import { NotFoundError, type WheelchairListItem } from './types.ts';
@@ -34,7 +33,7 @@ describe('mock data – catalogs', () => {
       'כורסא דיאיזה',
       'כיסא ממונע',
     ]);
-    expect(catalogs.seatSizes.map((s) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40']);
+    expect(catalogs.seatSizes.map((s) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40', '60X45']);
   });
 });
 
@@ -67,7 +66,6 @@ describe('mock API – wheelchair list', () => {
   });
 
   it('sorts by seat size (width, then depth) in both directions', async () => {
-    const db = createMockDb();
     const sizeOf = (item: WheelchairListItem) => {
       const [w, d] = item.seatSizeLabel.split('X').map(Number);
       return { widthCm: w!, depthCm: d! };
@@ -76,7 +74,8 @@ describe('mock API – wheelchair list', () => {
     expect(asc).toEqual([...asc].sort(compareSeatSizes));
     const desc = (await all({ sortBy: 'seatSize', sortDir: 'desc' })).map(sizeOf);
     expect(desc).toEqual([...desc].sort((a, b) => compareSeatSizes(b, a)));
-    expect(new Set(asc.map((s) => `${s.widthCm}X${s.depthCm}`)).size).toBe(db.seatSizes.length);
+    // Demo chairs use the first five sizes (60X45 was added later, 2026-12-07).
+    expect(new Set(asc.map((s) => `${s.widthCm}X${s.depthCm}`)).size).toBe(5);
   });
 
   it('finds partial text in the model name', async () => {

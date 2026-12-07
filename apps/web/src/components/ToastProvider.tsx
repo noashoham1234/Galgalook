@@ -56,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className={t.details ? 'font-semibold' : undefined}>
+                <p className={`whitespace-pre-line ${t.details ? 'font-semibold' : ''}`}>
                   <CodeText text={t.message} />
                 </p>
                 {t.details ? (

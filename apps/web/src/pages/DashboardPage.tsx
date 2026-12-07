@@ -1,3 +1,4 @@
+import { REPAIR_OVERDUE_DAYS, transferText, type DashboardSummary } from '@galgalook/shared';
 import { useCan } from '../auth/useCan.ts';
 import type { WheelchairStatus } from '@galgalook/shared';
 import { ArrowLeftRight, Warehouse } from 'lucide-react';
@@ -9,7 +10,10 @@ import { cardClass } from '../components/ui.ts';
 import type { LocationCount } from '@galgalook/shared';
 import { PlaceDot } from '../components/PlaceColor.tsx';
 import { formatRelative } from '../lib/format.ts';
+import { AttentionList } from './dashboard/AttentionList.tsx';
 import { DepartmentModelChart } from './dashboard/DepartmentModelChart.tsx';
+import { FreeStockTable } from './dashboard/FreeStockTable.tsx';
+import { StatusBar } from './dashboard/StatusBar.tsx';
 
 const statusCardStyle: Record<WheelchairStatus, string> = {
   available: 'border-s-teal-600',
@@ -51,7 +55,7 @@ function StatCard({
   );
 }
 
-/** How many chairs each storage room holds (unassigned, including those in repair). */
+/** "כיסאות במחסנים" (2026-12-07): the FREE chairs of each storage room ("זמין"; in repair not counted). */
 function StorageCounts({ data }: { data: LocationCount[] }) {
   if (data.length === 0) return null;
   return (
@@ -60,24 +64,32 @@ function StorageCounts({ data }: { data: LocationCount[] }) {
         <Warehouse aria-hidden="true" className="size-5 text-teal-700" />
         כיסאות במחסנים
       </h2>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+      <p className="mt-1 text-sm text-navy-600">כיסאות פנויים בכל מחסן</p>
+      <ul className="mt-3 space-y-2">
         {data.map((d) => (
           <li key={d.locationId}>
             <Link
-              to={`/wheelchairs?location=${d.locationId}`}
-              className="block rounded-lg border border-navy-100 px-4 py-3 transition-shadow hover:shadow-md"
+              to={`/wheelchairs?location=${d.locationId}&status=available`}
+              className="flex items-center justify-between gap-3 rounded-lg border border-navy-100 px-4 py-3 transition-shadow hover:shadow-md"
+              data-storage-row={d.name}
             >
-              <p className="flex items-center gap-2 text-sm font-medium text-navy-600">
+              <span className="flex items-center gap-2 font-medium text-navy-800">
                 <PlaceDot color={d.color} />
                 {d.name}
-              </p>
-              <p className="mt-1 text-2xl font-bold text-navy-950">{d.chairs}</p>
+              </span>
+              <span className="text-2xl font-bold text-navy-950 tabular-nums">{d.available ?? 0}</span>
             </Link>
           </li>
         ))}
       </ul>
     </section>
   );
+}
+
+/** "ממוצע X ימים · Y מעל 14" under "בתיקון" (repairs closed in the last 90 days; chairs in repair over 14 days). */
+function repairHint(r: DashboardSummary['repairs']): string | undefined {
+  const parts = [r.averageDays !== null ? `ממוצע ${r.averageDays.toLocaleString('he-IL', { maximumFractionDigits: 1 })} ימים` : null, r.overdue ? `${r.overdue} מעל ${REPAIR_OVERDUE_DAYS}` : null];
+  return parts.filter(Boolean).join(' · ') || undefined;
 }
 
 export function DashboardPage() {
@@ -96,7 +108,7 @@ export function DashboardPage() {
       ) : (
         <div className="space-y-6">
           {/* One row of 6 cards (after the 4R review, 2026-12-02). Private chairs are never counted. */}
-          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <section aria-label="סיכום מצב המלאי" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
             <StatCard
               label="כל הכיסאות"
               value={data.byStatus.available + data.byStatus.assigned + data.byStatus.in_repair}
@@ -105,10 +117,17 @@ export function DashboardPage() {
               to="/wheelchairs"
             />
             <StatCard label="זמינים" value={data.byStatus.available} accent={statusCardStyle.available} to="/wheelchairs?status=available" />
-            <StatCard label="משויכים" value={data.byStatus.assigned} accent={statusCardStyle.assigned} to="/wheelchairs?status=assigned" />
+            <StatCard
+              label="משויכים"
+              value={data.byStatus.assigned}
+              // Utilization: assigned out of the working chairs (available + assigned).
+              hint={data.totalOperational ? `ניצולת ${Math.round((data.byStatus.assigned / data.totalOperational) * 100)}%` : undefined}
+              accent={statusCardStyle.assigned}
+              to="/wheelchairs?status=assigned"
+            />
             <StatCard
               label="בתיקון"
-              hint={data.inRepairAssigned ? `מתוכם ${data.inRepairAssigned} משויכים למטופלים` : undefined}
+              hint={repairHint(data.repairs)}
               value={data.byStatus.in_repair}
               accent={statusCardStyle.in_repair}
               to="/maintenance"
@@ -122,12 +141,11 @@ export function DashboardPage() {
               to={canManageRequests ? '/requests' : undefined}
             />
             <StatCard label="הוצאו משימוש" value={data.byStatus.retired} accent={statusCardStyle.retired} to="/wheelchairs?status=retired" />
+            {/* Private chairs (not retired): their own card, never in any other number (2026-12-07). */}
+            <StatCard label="כיסאות פרטיים" value={data.privateChairs} hint="לא נספרים בשאר" accent="border-s-violet-500" to="/wheelchairs?own=private" />
           </section>
-          {data.privateChairs > 0 ? (
-            <p className="text-sm text-navy-600" data-private-count>
-              כיסאות פרטיים של מטופלים: {data.privateChairs} (לא נספרים למעלה)
-            </p>
-          ) : null}
+
+          <StatusBar byStatus={data.byStatus} />
 
           <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
             <div className="min-w-0 xl:col-span-2">
@@ -149,7 +167,9 @@ export function DashboardPage() {
                         <span className="ltr-nums">{m.assetCode}</span>
                       </Link>
                       <p className="text-sm text-navy-700">
-                        {m.fromLocationName ?? 'ללא מיקום'} ← {m.toLocationName}
+                        {m.toPatientName || m.fromPatientName
+                          ? transferText(m, m.fromPatientName, m.toPatientName ?? m.toLocationName)
+                          : `${m.fromLocationName ?? 'ללא מיקום'} ← ${m.toLocationName}`}
                       </p>
                       <p className="text-xs text-navy-500">
                         {formatRelative(m.at)}
@@ -162,7 +182,14 @@ export function DashboardPage() {
             </section>
           </div>
 
-          <StorageCounts data={data.byStorage} />
+          <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
+            <div className="min-w-0 xl:col-span-2">
+              <AttentionList data={data} />
+            </div>
+            <StorageCounts data={data.byStorage} />
+          </div>
+
+          <FreeStockTable data={data} />
         </div>
       )}
     </>

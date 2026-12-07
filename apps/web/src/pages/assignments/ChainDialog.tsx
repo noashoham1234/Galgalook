@@ -1,5 +1,7 @@
-import { chainLabelLines, type ChainResult, type Condition } from '@galgalook/shared';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import {
+  transferText,
+  chairWithModel, chainLabelLines, type ChainResult, type Condition } from '@galgalook/shared';
+import { AlertTriangle, ArrowRight, Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useChainChairs } from '../../api/assignments.ts';
@@ -34,18 +36,13 @@ export function ChainView({ links, waiting }: { links: ChainLink[]; waiting: Pic
   return (
     <ol aria-label="השרשרת" data-chain className="space-y-1 rounded-lg bg-navy-50 p-3 text-navy-950">
       {links.map((l) => (
-        <li key={l.chair.id} className="flex flex-wrap items-center gap-x-2">
+        // "[הקודם/ת ←] WC-3 – ריקליינר 45X40 ← [המקבל/ת]" (2026-12-07), read right to left.
+        <li key={l.chair.id} data-chain-link>
+          {l.chair.holder ? `${l.chair.holder.displayName} ← ` : null}
+          <span className="font-semibold">{chairWithModel(l.chair)}</span>
+          {' ← '}
           <strong>{l.patient.displayName}</strong>
-          <ArrowLeft aria-label="מקבל/ת את" className="size-4 text-navy-500" />
-          <span className="ltr-nums font-semibold">{l.chair.assetCode}</span>
-          {l.chair.holder ? (
-            <>
-              <ArrowLeft aria-label="מ" className="size-4 text-navy-500" />
-              <span>{l.chair.holder.displayName}</span>
-            </>
-          ) : (
-            <span className="text-sm text-navy-600">({l.chair.locationName ?? 'מחסן'})</span>
-          )}
+          {l.chair.holder ? null : <span className="text-sm text-navy-600"> (מ{l.chair.locationName ?? 'המחסן'})</span>}
         </li>
       ))}
       {waiting ? (
@@ -65,14 +62,16 @@ function useChainToast() {
   const formUrl = useInstitutionSettings().data?.maintenanceFormUrl ?? null;
   return (r: ChainResult) => {
     const first = r.steps[0]!;
+    // Each move as "[הקודם/ת ←] WC-3 – ריקליינר 45X40 ← [המקבל/ת]" (2026-12-07).
+    const move = (s: ChainResult['steps'][number]) => transferText(s, s.fromPatient?.displayName ?? null, s.patientDisplayName);
     const message =
       r.steps.length > 1
-        ? `בוצעו ${r.steps.length} העברות: ${r.steps.map((s) => `${s.assetCode} ל${s.patientDisplayName}`).join(', ')}`
+        ? [`בוצעו ${r.steps.length} העברות:`, ...r.steps.map(move)].join('\n')
         : first.fromPatient
-          ? `הכיסא ${first.assetCode} עבר מ${first.fromPatient.displayName} ל${first.patientDisplayName}`
+          ? `הכיסא עבר: ${move(first)}`
           : first.previousAssetCode
-          ? `הכיסא של ${first.patientDisplayName} הוחלף ל-${first.assetCode}`
-          : `הכיסא ${first.assetCode} שויך ל${first.patientDisplayName}`;
+            ? `הכיסא הוחלף: ${move(first)}`
+            : `הכיסא שויך: ${move(first)}`;
     const lines = chainLabelLines(r);
     if (r.waiting) lines.push(`${r.waiting.displayName} נשאר/ה בלי כיסא (ממתין/ה לכיסא).`);
     const firstLabel = r.steps.find((s) => s.firstChair);

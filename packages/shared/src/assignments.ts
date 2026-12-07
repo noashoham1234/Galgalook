@@ -74,12 +74,28 @@ export interface ChainStepResult {
   departmentName: string;
   wheelchairId: string;
   assetCode: string;
+  modelName: string;
+  seatSizeLabel: string;
   /** Whose chair it was (null: it came from storage). */
   fromPatient: { id: string; displayName: string } | null;
   /** The patient's chair before this step (P0's old chair, or for later links the chair they just gave away). */
   previousAssetCode: string | null;
   /** The patient never had a chair before: no name label yet. */
   firstChair: boolean;
+}
+
+/** "WC-3 – ריקליינר 45X40" (2026-12-07: how a chair is named wherever a move is shown). */
+export function chairWithModel(chair: { assetCode: string; modelName: string | null; seatSizeLabel: string | null }): string {
+  const spec = [chair.modelName, chair.seatSizeLabel].filter(Boolean).join(' ');
+  return spec ? `${chair.assetCode} – ${spec}` : chair.assetCode;
+}
+
+/**
+ * A move, read from right to left (2026-12-07): "WC-3 – ריקליינר 45X40 ← דנה כהן", and when the chair
+ * was someone else's: "רון לוי ← WC-3 – ריקליינר 45X40 ← דנה כהן".
+ */
+export function transferText(chair: { assetCode: string; modelName: string | null; seatSizeLabel: string | null }, from: string | null, to: string): string {
+  return `${from ? `${from} ← ` : ''}${chairWithModel(chair)} ← ${to}`;
 }
 
 export interface ChainResult {

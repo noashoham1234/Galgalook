@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  formatSeatSize,
   ASSIGNMENT_MESSAGES,
   ASSIGNMENT_MOVE_REASONS,
   chairAssignProblem,
@@ -34,6 +35,8 @@ const chairSelect = {
   condition: true,
   storageLocationId: true,
   ownership: true,
+  model: { select: { name: true } },
+  seatSize: { select: { widthCm: true, depthCm: true } },
   assignments: { where: { endedAt: null }, select: { id: true, patientId: true, temporary: true } },
 } satisfies Prisma.WheelchairSelect;
 type ChairState = Prisma.WheelchairGetPayload<{ select: typeof chairSelect }>;
@@ -404,6 +407,8 @@ export class AssignmentsService {
           departmentName: patient.department.name,
           wheelchairId: chair.id,
           assetCode: formatAssetCode(chair.assetNumber),
+          modelName: chair.model.name,
+          seatSizeLabel: formatSeatSize(chair.seatSize),
           fromPatient: fromId ? { id: fromId, displayName: formatPatientName(patients.get(fromId)!) } : null,
           previousAssetCode: previous ? formatAssetCode(chairs.get(previous)!.assetNumber) : null,
           firstChair: firstChair.get(patient.id)!,

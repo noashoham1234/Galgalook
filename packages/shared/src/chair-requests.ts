@@ -74,8 +74,6 @@ export type CreateChairRequestInput = z.input<typeof createChairRequestSchema>;
 /** POST /chair-requests/:id/status – "הוזמן" / "התקבל" (physio manager) or "בוטלה" (requester or manager). */
 export const changeRequestStatusSchema = z.object({
   status: z.enum(['ordered', 'received', 'cancelled'], { error: 'מצב לא מוכר' }),
-  /** With "הוזמן" only (Phase 5a): the order the chair was ordered in; missing / null = "ללא הזמנה במערכת". */
-  orderId: z.string().nullable().optional().transform((v) => v || null),
 });
 export type ChangeRequestStatusInput = z.input<typeof changeRequestStatusSchema>;
 
@@ -102,8 +100,6 @@ export interface ChairRequestView {
   statusChangedBy: string | null;
   /** When it was marked "הוזמן" (kept after "התקבל"). */
   orderedAt: string | null;
-  /** The order it was marked "הוזמן" with (Phase 5a), or null. Never with a price. */
-  order: { id: string; orderNumber: number; supplierName: string } | null;
   /** Available chairs of exactly this model and size right now (for active requests; 0 otherwise). */
   matchingAvailable: number;
 }

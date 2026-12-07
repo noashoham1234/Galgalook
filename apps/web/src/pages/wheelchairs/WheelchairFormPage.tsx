@@ -26,6 +26,7 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { armrestLabels, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
+import { todayIsoDate } from '../../lib/format.ts';
 import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
@@ -57,20 +58,21 @@ function toFormInput(w: Wheelchair): WheelchairFormInput {
   };
 }
 
-const NEW_CHAIR_DEFAULTS: WheelchairFormInput = {
+/** A new chair: the acquisition date is today by default (any date may be chosen). */
+const newChairDefaults = (): WheelchairFormInput => ({
   modelId: '',
   seatSizeId: '',
   condition: 'ready',
   storageLocationId: '',
   manufacturer: '',
   serialNumber: '',
-  acquisitionDate: '',
+  acquisitionDate: todayIsoDate(),
   footrestType: '',
   armrestType: '',
   notes: '',
   ownership: 'institution',
   ownerPatientId: '',
-};
+});
 
 function WheelchairForm({
   catalogs,
@@ -127,7 +129,6 @@ function WheelchairForm({
   });
 
   const errorCount = Object.keys(errors).length;
-  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-6">
@@ -265,7 +266,7 @@ function WheelchairForm({
           {(p) => <input {...p} {...register('serialNumber')} className={`${inputClass} ltr-nums`} autoComplete="off" />}
         </Field>
         <Field label="תאריך רכישה" hint="גיל הכיסא מחושב מתאריך זה." error={errors.acquisitionDate?.message}>
-          {(p) => <input {...p} {...register('acquisitionDate')} type="date" max={today} className={inputClass} />}
+          {(p) => <input {...p} {...register('acquisitionDate')} type="date" className={inputClass} />}
         </Field>
         <Field label="משענת רגליים" error={errors.footrestType?.message}>
           {(p) => (
@@ -360,7 +361,7 @@ export function WheelchairFormPage() {
       <WheelchairForm
         key={w?.id ?? 'new'}
         catalogs={catalogs.data}
-        initial={w ? toFormInput(w) : NEW_CHAIR_DEFAULTS}
+        initial={w ? toFormInput(w) : newChairDefaults()}
         wheelchairId={w?.id}
         assetCode={w?.assetCode}
         assignment={existing.data?.currentAssignment ?? null}

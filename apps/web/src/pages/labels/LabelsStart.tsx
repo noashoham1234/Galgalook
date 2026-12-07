@@ -1,5 +1,7 @@
 import { Accessibility, ArrowRight, PenLine, QrCode, UserRound } from 'lucide-react';
+import { sortPatients, type PatientSort } from '@galgalook/shared';
 import { useState, type ReactNode } from 'react';
+import { PatientFacts, PatientSortSelect } from '../../components/PatientFacts.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
@@ -29,7 +31,8 @@ function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
   const [q, setQ] = useState<string | undefined>(undefined);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const patients = usePatients({ q, departmentId: departmentId || undefined, status: 'active' });
-  const list = patients.data ?? [];
+  const [sort, setSort] = useState<PatientSort>('name');
+  const list = sortPatients(patients.data ?? [], sort);
   const allOn = list.length > 0 && list.every((p) => selected.has(p.id));
   const departments = catalogs.data?.departments ?? [];
   const chip = (id: string, name: string) => (
@@ -50,7 +53,10 @@ function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
           {chip('', 'כל המחלקות')}
           {departments.map((d) => chip(d.id, d.name))}
         </div>
-        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} className="flex flex-col gap-1.5 sm:max-w-sm" />
+        <div className="flex flex-wrap items-end gap-3">
+          <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
+          <PatientSortSelect value={sort} onChange={setSort} />
+        </div>
         {patients.isPending ? (
           <LoadingState label="טוען מטופלים…" />
         ) : patients.isError ? (
@@ -76,6 +82,7 @@ function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
                     <span>
                       {p.displayName}
                       {departmentId ? null : <span className="text-navy-600"> · {p.departmentName}</span>}
+                      <PatientFacts patient={p} />
                     </span>
                   </label>
                 </li>
@@ -123,10 +130,11 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
                   checked={selected.has(c.id)}
                   onChange={(e) => setSelected((s) => toggle(s, c.id, e.target.checked))}
                 />
-                <span>
+                {/* Code, the patient (when assigned), model and size – only to choose; the label itself has no patient details. */}
+                <span data-label-chair={c.assetCode}>
                   <span className="ltr-nums font-semibold">{c.assetCode}</span>
-                  <span className="text-navy-700">
-                    {' · '}
+                  {c.patient ? <span className="font-semibold"> – {c.patient.displayName}</span> : null}
+                  <span className="block text-sm text-navy-700">
                     {c.modelName} · <span className="ltr-nums">{c.seatSizeLabel}</span>
                   </span>
                 </span>

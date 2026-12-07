@@ -1,6 +1,6 @@
 import { BarChart3, Table2 } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
+import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import type { LocationCount } from '../../api/types.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
@@ -64,7 +64,9 @@ function buildSeries(models: Array<{ id: string; name: string }>, data: Location
     .filter((s) => used(s.id));
   if (folded.some(used)) series.push({ id: OTHER_ID, name: 'אחר', color: OTHER_COLOR });
   const rows = data.map((d) => {
-    const row: Record<string, number | string> = { name: d.name, color: d.color, total: d.chairs };
+    const patients = d.patients ?? 0;
+    // `labelAt`: where "כיסאות/מטופלים" sits – above the column or the dashed line, whichever is higher.
+    const row: Record<string, number | string> = { name: d.name, color: d.color, total: d.chairs, patients, labelAt: Math.max(d.chairs, patients) };
     for (const s of series) {
       row[s.id] = s.id === OTHER_ID ? folded.reduce((sum, id) => sum + (d.byModel[id] ?? 0), 0) : (d.byModel[s.id] ?? 0);
     }
@@ -80,7 +82,7 @@ function ChartTooltip({ active, payload, label, series }: TooltipContentProps<nu
   return (
     <div dir="rtl" className="rounded-lg border border-navy-100 bg-white px-3 py-2 text-start shadow-md">
       <p className="font-semibold text-navy-950">
-        {label} · {row.total} כיסאות
+        {label} · {row.total} כיסאות · {row.patients} מטופלים
       </p>
       {lines.length === 0 ? <p className="text-sm text-navy-600">אין כיסאות משויכים</p> : null}
       <ul className="mt-1 space-y-0.5">
@@ -96,7 +98,28 @@ function ChartTooltip({ active, payload, label, series }: TooltipContentProps<nu
   );
 }
 
-/** "כיסאות לפי מחלקה": one stacked bar per department, split by model. */
+const PATIENTS_INK = '#1b3354';
+const BAR_GAP = 0.22;
+const Y_AXIS_WIDTH = 36;
+
+/**
+ * The patients of a department (2026-12-07): a dashed line across the column at the number of
+ * patients "במוסד" (same scale as the chairs – one axis), and "כיסאות/מטופלים" above it all.
+ */
+function PatientsMark({ cx, cy, width }: { cx?: number; cy?: number; width: number }) {
+  if (cx === undefined || cy === undefined) return null;
+  return <line x1={cx - width / 2} x2={cx + width / 2} y1={cy} y2={cy} stroke={PATIENTS_INK} strokeWidth={2} strokeDasharray="6 4" />;
+}
+function RatioLabel({ cx, cy, payload }: { cx?: number; cy?: number; payload?: Record<string, number> }) {
+  if (cx === undefined || cy === undefined || !payload) return null;
+  return (
+    <text x={cx} y={cy - 8} textAnchor="middle" fontSize={14} fontWeight={600} fill={INK} direction="ltr">
+      {`${payload.total}/${payload.patients}`}
+    </text>
+  );
+}
+
+/** "כיסאות לפי מחלקה": one stacked bar per department, split by model; the patients as a dashed line. */
 export function DepartmentModelChart({ data, models }: { data: LocationCount[]; models: Array<{ id: string; name: string }> }) {
   const [view, setView] = useState<View>(readView);
   const showTable = view === 'table';
@@ -111,6 +134,8 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
   // Straight names when each column is wider than the widest name (measured in the real font).
   const widestName = useMemo(() => Math.max(0, ...data.map((d) => textWidth(d.name))), [data]);
   const straightLabels = chartWidth > 0 && (chartWidth - 60) / Math.max(1, rows.length) >= widestName + 6;
+  // The width of one column (for the dashed patients line across it).
+  const barWidth = chartWidth > 0 ? ((chartWidth - Y_AXIS_WIDTH - 16) / Math.max(1, rows.length)) * (1 - BAR_GAP) : 24;
 
   // Chart view: the table stays for screen readers (sr-only wrapper – a hidden wide
   // table would otherwise push the phone page sideways). Table view: the table
@@ -135,6 +160,9 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
           <th scope="col" className="py-2 text-start font-semibold">
             סה״כ
           </th>
+          <th scope="col" className="px-2 py-2 text-start font-semibold">
+            מטופלים
+          </th>
         </tr>
       </thead>
       <tbody className="divide-y divide-navy-50">
@@ -152,6 +180,9 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
               </td>
             ))}
             <td className="py-1.5 font-semibold tabular-nums">{r.total}</td>
+            <td className="px-2 py-1.5 tabular-nums" data-patients-cell>
+              {r.patients}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -167,7 +198,7 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
             כיסאות לפי מחלקה
           </h2>
           <p className="mt-1 text-sm text-navy-600">
-            הכיסאות המשויכים למטופלי כל מחלקה (גם בתיקון), לפי דגם. במעבר עכבר או בנגיעה מופיע הפירוט.
+            הכיסאות המשויכים למטופלי כל מחלקה (גם בתיקון), לפי דגם; הקו המקווקו – מספר המטופלים במוסד. מעל כל עמודה: כיסאות/מטופלים.
           </p>
         </div>
         <button
@@ -191,11 +222,17 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
             {s.name}
           </li>
         ))}
+        <li className="flex items-center gap-1.5 text-sm text-navy-800">
+          <svg aria-hidden="true" width="18" height="4" className="shrink-0">
+            <line x1="0" x2="18" y1="2" y2="2" stroke={PATIENTS_INK} strokeWidth="2" strokeDasharray="5 3" />
+          </svg>
+          מטופלים במוסד
+        </li>
       </ul>
 
       <div className="mt-3 h-80" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" onResize={(width) => setChartWidth(width)}>
-          <BarChart data={rows} margin={{ top: 8, right: 8, left: 8, bottom: 8 }} barCategoryGap="22%">
+          <ComposedChart data={rows} margin={{ top: 24, right: 8, left: 8, bottom: 8 }} barCategoryGap={`${BAR_GAP * 100}%`}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e1e8f1" vertical={false} />
             <XAxis
               dataKey="name"
@@ -208,7 +245,16 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
               interval={0}
               tickLine={false}
             />
-            <YAxis orientation="right" allowDecimals={false} tick={{ fontSize: 14, fill: INK_MUTED }} width={36} axisLine={false} tickLine={false} />
+            <YAxis
+              orientation="right"
+              allowDecimals={false}
+              // Room above the highest column for its "כיסאות/מטופלים".
+              domain={[0, (max: number) => Math.ceil(max * 1.12) + 1]}
+              tick={{ fontSize: 14, fill: INK_MUTED }}
+              width={Y_AXIS_WIDTH}
+              axisLine={false}
+              tickLine={false}
+            />
             <Tooltip
               cursor={{ fill: '#f2f5f9' }}
               content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} />}
@@ -228,7 +274,9 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
                 isAnimationActive={false}
               />
             ))}
-          </BarChart>
+            <Scatter dataKey="patients" name="מטופלים במוסד" isAnimationActive={false} shape={(p: { cx?: number; cy?: number }) => <PatientsMark cx={p.cx} cy={p.cy} width={barWidth} />} />
+            <Scatter dataKey="labelAt" legendType="none" isAnimationActive={false} shape={(p: { cx?: number; cy?: number; payload?: Record<string, number> }) => <RatioLabel {...p} />} />
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
         </>

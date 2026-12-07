@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { ADMIN, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
 
 /**
- * Phase 5d – stocktake. Computer: the manager opens one for a storage room from the tab, ticks a
+ * Phase 5d – stocktake. Computer: the manager opens one for a storage room from the menu, ticks a
  * chair, adds one by its code (found elsewhere) and closes it. Phone: a physiotherapist scans with the
  * camera (Chromium's fake camera shows the label of WC-3) in a whole-institution stocktake.
  */
@@ -21,7 +21,7 @@ async function apiAs(request: APIRequestContext, user: { fullName: string; passw
 }
 
 test('computer: open for a storage room, tick, add a chair found elsewhere by its code, close with the summary kept', async ({ page, request, isMobile }) => {
-  test.skip(isMobile, 'the tab of "ספירת מלאי והזמנות" is for computers');
+  test.skip(isMobile, 'the phone run is the next test');
   const manager = await apiAs(request, ADMIN);
   // A chair the system has in another storage room, to be "found" here.
   const catalogs = await manager.get('/catalogs');
@@ -41,8 +41,9 @@ test('computer: open for a storage room, tick, add a chair found elsewhere by it
   });
 
   await loginViaApi(page, ADMIN);
-  await page.goto('/orders');
-  await page.getByRole('tab', { name: 'ספירות מלאי' }).click();
+  await page.goto('/wheelchairs');
+  await page.getByRole('link', { name: 'ספירת מלאי', exact: true }).click();
+  await expect(page).toHaveURL(/\/stocktake$/);
   await page.getByRole('button', { name: 'ספירה חדשה' }).click();
   const dialog = page.getByRole('dialog', { name: 'ספירה חדשה' });
   await dialog.getByLabel('מה סופרים?').selectOption({ label: 'מחסן קומת כניסה' });

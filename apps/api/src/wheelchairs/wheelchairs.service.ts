@@ -3,6 +3,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import {
   assignedWheelchairFormSchema,
   compareSeatSizes,
+  formatSeatSize,
+  REPAIR_AVERAGE_WINDOW_DAYS,
+  REPAIR_OVERDUE_DAYS,
   DEFAULT_PAGE_SIZE,
   URGENT_FROM,
   formatAssetCode,
@@ -41,6 +44,7 @@ import {
   chairLocation,
   chairStatus,
   eventInclude,
+  eventPatients,
   SYSTEM_ACTOR,
   toAssignmentView,
   toEventView,
@@ -51,6 +55,8 @@ import {
 } from './wheelchair-views.ts';
 
 type Tx = Prisma.TransactionClient;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const CHAIR_MESSAGES = {
   notFound: 'הכיסא לא נמצא.',
@@ -177,6 +183,7 @@ export class WheelchairsService {
       // Still assigned to a patient who left the institution: to bring back to storage.
       and.push({ assignments: { some: { endedAt: null, patient: { active: false } } } });
     }
+    if (query.privateOnly) and.push({ ownership: 'private' });
     if (query.myDepartmentIds?.length) {
       // "המחלקות שלי": hide chairs of patients in OTHER departments; storage-room and retired chairs stay.
       const mine = query.myDepartmentIds.filter(isUuid);
@@ -242,6 +249,7 @@ export class WheelchairsService {
         orderBy: { openedAt: 'desc' },
       }),
     ]);
+    const eventNames = await eventPatients(this.prisma, events);
     const active = assignments.find((a) => a.endedAt === null) ?? null;
     const location = chairLocation(chair);
     return {
@@ -253,7 +261,7 @@ export class WheelchairsService {
       location: location ? toLocation(location) : null,
       currentAssignment: active ? toAssignmentView(active) : null,
       assignmentHistory: assignments.map(toAssignmentView),
-      locationHistory: events.map(toEventView),
+      locationHistory: events.map((e) => toEventView(e, eventNames)),
       repairs: repairs.map((r) => ({
         id: r.id,
         openedAt: r.openedAt.toISOString(),
@@ -475,7 +483,9 @@ export class WheelchairsService {
   async dashboard(viewer: { userId: string; role: UserRole }): Promise<DashboardSummary> {
     // Chair requests: a physiotherapist counts only their own (as in the list).
     const requestWhere = { status: { in: ['open' as const, 'ordered' as const] }, ...(viewer.role === 'physiotherapist' ? { requestedById: viewer.userId } : {}) };
-    const [chairs, locations, events, models, openRequests, urgentRequests] = await Promise.all([
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - REPAIR_AVERAGE_WINDOW_DAYS * DAY_MS);
+    const [chairs, locations, events, models, openRequests, urgentRequests, closedRepairs, openRepairs, patientsHere, waiting, sizes] = await Promise.all([
       this.prisma.wheelchair.findMany({ include: chairInclude }),
       this.prisma.location.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.locationEvent.findMany({
@@ -487,13 +497,25 @@ export class WheelchairsService {
       this.prisma.wheelchairModel.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.chairRequest.count({ where: requestWhere }),
       this.prisma.chairRequest.count({ where: { ...requestWhere, urgency: { gte: URGENT_FROM } } }),
+      this.prisma.repair.findMany({ where: { closedAt: { gte: windowStart }, cancelledAt: null }, select: { openedAt: true, closedAt: true } }),
+      this.prisma.repair.findMany({
+        where: { closedAt: null, wheelchair: { lifecycle: 'active', ownership: 'institution' } },
+        select: { openedAt: true, wheelchairId: true, wheelchair: { select: { assetNumber: true } } },
+        orderBy: { openedAt: 'asc' },
+      }),
+      this.prisma.patient.groupBy({ by: ['departmentId'], where: { presence: 'present' }, _count: { _all: true } }),
+      this.prisma.patient.groupBy({ by: ['departmentId'], where: { active: true, waitingSince: { not: null }, assignments: { none: { endedAt: null } } }, _count: { _all: true } }),
+      this.prisma.seatSize.findMany({ where: { active: true } }),
     ]);
+    const eventNames = await eventPatients(this.prisma, events);
     const byStatus = Object.fromEntries(WHEELCHAIR_STATUSES.map((s) => [s, 0])) as Record<WheelchairStatus, number>;
     let inRepairAssigned = 0;
     let leftPatientChairs = 0;
     let privateChairs = 0;
     const perLocation = new Map<string, number>();
     const perLocationModel = new Map<string, Record<string, number>>();
+    const freePerStorage = new Map<string, number>();
+    const freeStock = new Map<string, { modelId: string; seatSizeId: string; count: number }>();
     for (const chair of chairs) {
       // Private chairs are not the institution's stock: counted on their own (4R-e).
       if (chair.ownership === 'private') {
@@ -504,6 +526,13 @@ export class WheelchairsService {
       byStatus[status]++;
       if (status === 'in_repair' && chair.assignments.length > 0) inRepairAssigned++;
       if (chair.assignments[0] && !chair.assignments[0].patient.active) leftPatientChairs++;
+      if (status === 'available') {
+        if (chair.storageLocationId) freePerStorage.set(chair.storageLocationId, (freePerStorage.get(chair.storageLocationId) ?? 0) + 1);
+        const key = `${chair.modelId}:${chair.seatSizeId}`;
+        const cell = freeStock.get(key) ?? { modelId: chair.modelId, seatSizeId: chair.seatSizeId, count: 0 };
+        cell.count++;
+        freeStock.set(key, cell);
+      }
       const location = chairLocation(chair);
       if (location) {
         perLocation.set(location.id, (perLocation.get(location.id) ?? 0) + 1);
@@ -515,7 +544,20 @@ export class WheelchairsService {
     const countsFor = (type: 'department' | 'storage') =>
       locations
         .filter((l) => l.type === type)
-        .map((l) => ({ locationId: l.id, name: l.name, color: l.color, chairs: perLocation.get(l.id) ?? 0, byModel: perLocationModel.get(l.id) ?? {} }));
+        .map((l) => ({
+          locationId: l.id,
+          name: l.name,
+          color: l.color,
+          chairs: perLocation.get(l.id) ?? 0,
+          byModel: perLocationModel.get(l.id) ?? {},
+          ...(type === 'department'
+            ? { patients: patientsHere.find((p) => p.departmentId === l.departmentId)?._count._all ?? 0 }
+            : { available: freePerStorage.get(l.id) ?? 0 }),
+        }));
+    const days = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;
+    const overdue = openRepairs.filter((r) => days(r.openedAt, now) > REPAIR_OVERDUE_DAYS);
+    const oldest = overdue[0];
+    const departmentLocation = (departmentId: string) => locations.find((l) => l.departmentId === departmentId);
     return {
       totalOperational: OPERATIONAL_STATUSES.reduce((sum, s) => sum + byStatus[s], 0),
       byStatus,
@@ -524,10 +566,21 @@ export class WheelchairsService {
       models: models.map((m) => ({ id: m.id, name: m.name })),
       byDepartment: countsFor('department'),
       byStorage: countsFor('storage'),
-      recentMoves: events.map(toEventView),
+      recentMoves: events.map((e) => toEventView(e, eventNames)),
       openRequests,
       urgentRequests,
       privateChairs,
+      repairs: {
+        averageDays: closedRepairs.length ? Math.round((closedRepairs.reduce((sum, r) => sum + days(r.openedAt, r.closedAt!), 0) / closedRepairs.length) * 10) / 10 : null,
+        overdue: overdue.length,
+        oldest: oldest ? { wheelchairId: oldest.wheelchairId, assetCode: formatAssetCode(oldest.wheelchair.assetNumber), days: Math.floor(days(oldest.openedAt, now)) } : null,
+      },
+      waitingByDepartment: waiting
+        .map((w) => ({ w, location: departmentLocation(w.departmentId) }))
+        .filter((x) => x.location)
+        .map(({ w, location }) => ({ departmentId: w.departmentId, locationId: location!.id, name: location!.name, color: location!.color, count: w._count._all })),
+      seatSizes: [...sizes].sort(compareSeatSizes).map((z) => ({ id: z.id, label: formatSeatSize(z) })),
+      freeStock: [...freeStock.values()],
     };
   }
 }

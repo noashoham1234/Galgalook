@@ -89,7 +89,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
   // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
-  const done = toastWith(page, `הכיסא ${chair.assetCode} שויך ל${patient.displayName}`);
+  const done = toastWith(page, `הכיסא שויך: ${chair.assetCode} – `);
   await expect(done).toBeVisible();
   if (isMobile) await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   else {
@@ -130,7 +130,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await pickChair(page, another.assetCode);
   await page.getByRole('dialog').getByRole('button', { name: 'אישור', exact: true }).click();
   const again = toastWith(page, `להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
-  await expect(again).toContainText(`הכיסא ${another.assetCode} שויך ל${patient.displayName}`);
+  await expect(again).toContainText(`הכיסא שויך: ${another.assetCode} – `);
   await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   await expect(again.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
   // The message closes by itself after 8 seconds.

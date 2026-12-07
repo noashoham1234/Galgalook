@@ -5,8 +5,8 @@ import { RequirePermission } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { ReceiptScanService } from './receipt-scan.service.ts';
 
-/** "צילום קבלה" (5c): physio manager and management (orders.manage), like orders and receiving. */
-@RequirePermission('orders.manage')
+/** "סריקת קובץ ההזמנה" (5c; part of "הוספת כיסאות" since 2026-12-07): chairs.edit. */
+@RequirePermission('chairs.edit')
 @Controller()
 export class ReceiptScanController {
   constructor(private readonly scans: ReceiptScanService) {}

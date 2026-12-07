@@ -42,6 +42,8 @@ export const INITIAL_SEAT_SIZES = [
   { widthCm: 45, depthCm: 45 },
   { widthCm: 51, depthCm: 40 },
   { widthCm: 55, depthCm: 40 },
+  // Added 2026-12-07 (migration 20261207100000_seat_size_60x45_desk_tray adds it to an existing database).
+  { widthCm: 60, depthCm: 45 },
 ] as const;
 
 /**
@@ -51,7 +53,7 @@ export const INITIAL_SEAT_SIZES = [
 export const DEMO_ACCESSORY_NAMES = [
   'כרית למניעת פצעי לחץ',
   'משענת ראש',
-  'מגש',
+  'שולחנית',
   'חגורת בטיחות',
   'מונע התהפכות',
   'תומכי צד',

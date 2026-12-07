@@ -53,6 +53,10 @@ export function useSwipeRight(onSwipe: () => void, enabled: boolean) {
           if (done) onSwipe();
         },
         onPointerCancel: reset,
+        // The browser took the pointer away (e.g. it started scrolling): never leave the row half-moved.
+        onLostPointerCapture: () => {
+          if (start.current) reset();
+        },
       }
     : {};
 

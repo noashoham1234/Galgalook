@@ -51,8 +51,8 @@ const baseSchema = z.object({
       z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'יש להזין תאריך רכישה תקין' })
-        .refine((value) => !Number.isNaN(Date.parse(value)), { error: 'יש להזין תאריך רכישה תקין' })
-        .refine((value) => new Date(value) <= new Date(), { error: 'תאריך הרכישה לא יכול להיות בעתיד' }),
+        // Any real date: an older one, or a later one (2026-12-07 – chairs bought for a future date).
+        .refine((value) => !Number.isNaN(Date.parse(value)), { error: 'יש להזין תאריך רכישה תקין' }),
     ])
     .nullable(),
   footrestType: optionalEnum(FOOTREST_TYPES, 'יש לבחור סוג משענת רגליים מהרשימה'),

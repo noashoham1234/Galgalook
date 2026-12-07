@@ -72,13 +72,14 @@ describe('chair imports', () => {
     expect(await prisma.wheelchair.count()).toBe(4);
   });
 
-  it('a wrong row is refused with its line (nothing created); physiotherapists cannot import', async () => {
+  it('a wrong row is refused with its line (nothing created); management cannot import (chairs.edit)', async () => {
     const data = await rows();
     const dept = await prisma.location.findFirstOrThrow({ where: { type: 'department' } });
     const res = await manager.post('/wheelchair-imports', { fileName: 'c.csv', rows: [data[0], { ...data[1]!, storageLocationId: dept.id }] });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('שורה 3: מחסן לא מוכר');
     expect(await prisma.wheelchair.count()).toBe(0);
-    expect((await physio.post('/wheelchair-imports', { fileName: 'c.csv', rows: data })).status).toBe(403);
+    const board = await loginAs(app, prisma, 'board', 'management');
+    expect((await board.post('/wheelchair-imports', { fileName: 'c.csv', rows: data })).status).toBe(403);
   });
 });

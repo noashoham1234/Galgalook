@@ -89,6 +89,7 @@ function toListItem(p: PatientRow): PatientListItem {
     accessories: p.accessories
       .map((a) => ({ id: a.accessoryType.id, name: a.accessoryType.name, active: a.accessoryType.active }))
       .sort((a, b) => a.name.localeCompare(b.name, 'he')),
+    createdAt: p.createdAt.toISOString(),
   };
 }
 

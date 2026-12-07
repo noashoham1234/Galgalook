@@ -1,3 +1,4 @@
+import { transferText } from '@galgalook/shared';
 import type { WheelchairDetail } from '@galgalook/shared';
 import { Link } from 'react-router';
 import { formatDateTime } from '../../lib/format.ts';
@@ -21,9 +22,10 @@ export function ChairHistory({ detail }: { detail: WheelchairDetail }) {
       at: e.at,
       body: (
         <>
-          <p className="font-medium text-navy-900">
-            {e.fromLocationName ? `${e.fromLocationName} ← ` : ''}
-            {e.toLocationName}
+          <p className="font-medium text-navy-900" data-history-move>
+            {e.toPatientName || e.fromPatientName
+              ? transferText(e, e.fromPatientName, e.toPatientName ?? e.toLocationName)
+              : `${e.fromLocationName ? `${e.fromLocationName} ← ` : ''}${e.toLocationName}`}
           </p>
           <p className="text-sm text-navy-600">
             {e.reason ? <>{e.reason} · </> : null}

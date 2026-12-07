@@ -139,7 +139,7 @@ describe('GET /wheelchairs/:id, /catalogs, /dashboard', () => {
   it('catalogs: models in order, sizes from small to large, 13 locations', async () => {
     const { body } = await physio.get('/catalogs');
     expect(body.models.map((m: { name: string }) => m.name)).toEqual(['ריקליינר', 'כס״ג רגיל', 'TIS', 'כורסא גריאטרית מרופדת', 'כורסא דיאיזה', 'כיסא ממונע']);
-    expect(body.seatSizes.map((s: { widthCm: number; depthCm: number }) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40']);
+    expect(body.seatSizes.map((s: { widthCm: number; depthCm: number }) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40', '60X45']);
     expect(body.locations).toHaveLength(13);
   });
 
@@ -151,6 +151,35 @@ describe('GET /wheelchairs/:id, /catalogs, /dashboard', () => {
     expect(placed).toBe(42 - body.byStatus.retired);
     expect(body.inRepairAssigned).toBeGreaterThan(0);
     expect(body.recentMoves.length).toBeGreaterThan(0);
+    // 2026-12-07: free stock = the available chairs; free chairs per storage room; patients per department.
+    const free = (body.freeStock as Array<{ count: number }>).reduce((s, c) => s + c.count, 0);
+    expect(free).toBe(body.byStatus.available);
+    expect((body.byStorage as Array<{ available: number }>).reduce((s, l) => s + l.available, 0)).toBe(body.byStatus.available);
+    const present = await prisma.patient.count({ where: { presence: 'present' } });
+    expect((body.byDepartment as Array<{ patients: number }>).reduce((s, l) => s + l.patients, 0)).toBe(present);
+    expect(body.seatSizes.map((z: { label: string }) => z.label)).toContain('60X45');
+  });
+
+  it('dashboard (2026-12-07): repair time, chairs in repair over 14 days, patients waiting per department', async () => {
+    const chairs = await prisma.wheelchair.findMany({ where: { lifecycle: 'active', condition: 'ready', ownership: 'institution', assignments: { none: { endedAt: null } } }, take: 2 });
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    // A finished repair of 4 days (in the last 90 days) and a cancelled one (not counted).
+    await prisma.repair.create({ data: { wheelchairId: chairs[0]!.id, openedAt: new Date(now - 10 * day), closedAt: new Date(now - 6 * day) } });
+    await prisma.repair.create({ data: { wheelchairId: chairs[0]!.id, openedAt: new Date(now - 30 * day), closedAt: new Date(now - 1 * day), cancelledAt: new Date(now - day) } });
+    // A chair in repair for 20 days.
+    await prisma.wheelchair.update({ where: { id: chairs[1]!.id }, data: { condition: 'in_repair' } });
+    await prisma.repair.create({ data: { wheelchairId: chairs[1]!.id, openedAt: new Date(now - 20 * day) } });
+    const sapir = await prisma.department.findUniqueOrThrow({ where: { name: 'ספיר' } });
+    await prisma.patient.create({ data: { firstName: 'ממתין', lastName: 'לוח', departmentId: sapir.id, waitingSince: new Date() } });
+
+    const { body } = await board.get('/dashboard');
+    const closedRecently = await prisma.repair.findMany({ where: { closedAt: { gte: new Date(now - 90 * day) }, cancelledAt: null } });
+    const average = closedRecently.reduce((s, r) => s + (r.closedAt!.getTime() - r.openedAt.getTime()) / day, 0) / closedRecently.length;
+    expect(body.repairs.averageDays).toBeCloseTo(average, 0);
+    expect(body.repairs.overdue).toBeGreaterThanOrEqual(1);
+    expect(body.repairs.oldest.days).toBeGreaterThanOrEqual(20);
+    expect(body.waitingByDepartment).toContainEqual(expect.objectContaining({ departmentId: sapir.id, name: 'ספיר', count: 1 }));
   });
 
   it('requires a login', async () => {

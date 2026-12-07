@@ -14,7 +14,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
-import { useImportChairs } from '../../api/orders.ts';
+import { useImportChairs } from '../../api/additions.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { buttonClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';

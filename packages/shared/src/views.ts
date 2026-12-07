@@ -119,6 +119,11 @@ export interface LocationEventView {
   at: string;
   actor: string;
   reason: string | null;
+  modelName: string | null;
+  seatSizeLabel: string | null;
+  /** The patient the chair left at this move / reached by it (from the assignments that ended / started then). */
+  fromPatientName: string | null;
+  toPatientName: string | null;
 }
 
 export interface LocationCount {
@@ -129,7 +134,24 @@ export interface LocationCount {
   chairs: number;
   /** The same chairs per model id (models without chairs are omitted). */
   byModel: Record<string, number>;
+  /** Departments: patients "במוסד" (the dashed line of the department chart, 2026-12-07). */
+  patients?: number;
+  /** Storage rooms: free chairs ("זמין") kept there. */
+  available?: number;
 }
+
+/** "מה דורש טיפול היום" and the repair line of the dashboard (2026-12-07). */
+export interface DashboardRepairs {
+  /** Average days of the repairs closed in the last 90 days (cancelled ones excluded); null = none. */
+  averageDays: number | null;
+  /** Chairs in repair for more than 14 days now. */
+  overdue: number;
+  /** The chair in repair the longest (when over 14 days). */
+  oldest: { wheelchairId: string; assetCode: string; days: number } | null;
+}
+
+export const REPAIR_OVERDUE_DAYS = 14;
+export const REPAIR_AVERAGE_WINDOW_DAYS = 90;
 
 export interface DashboardSummary {
   /** Chairs in working order: available + assigned-and-ready (not in repair, not retired). */
@@ -153,6 +175,13 @@ export interface DashboardSummary {
    */
   openRequests: number;
   urgentRequests: number;
-  /** Private chairs (4R-e, not retired): never in the counts above, shown as one small line. */
+  /** Private chairs (4R-e, not retired): never in the counts above – their own card (2026-12-07). */
   privateChairs: number;
+  repairs: DashboardRepairs;
+  /** Patients waiting for a chair ("ממתין/ה לכיסא"), per department with any. */
+  waitingByDepartment: Array<{ departmentId: string; locationId: string; name: string; color: string; count: number }>;
+  /** Seat sizes in order (the columns of "מלאי פנוי לפי דגם ומידה"). */
+  seatSizes: Array<{ id: string; label: string }>;
+  /** Free institution chairs per model + size (only pairs with at least one). */
+  freeStock: Array<{ modelId: string; seatSizeId: string; count: number }>;
 }

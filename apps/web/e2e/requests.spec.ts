@@ -118,7 +118,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(assign.getByLabel('לסמן את הבקשה כ"התקבל"')).toBeChecked();
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
   await assign.getByRole('button', { name: 'אישור', exact: true }).click();
-  await expect(page.getByTestId('toasts')).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`, { timeout: 10_000 });
+  await expect(page.getByTestId('toasts')).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);
   await expect(page.locator('[data-request-row]').first()).toContainText('התקבל');
@@ -209,11 +209,6 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   await expect(row).toContainText('דחיפות 6');
   await row.getByRole('button', { name: `פעולות לבקשה של ${patient.displayName}` }).click();
   await page.getByRole('button', { name: 'סימון "הוזמן"' }).click();
-  // Phase 5a: the dialog asks which order; here none (orders are tested in orders.spec.ts).
-  const pick = page.getByRole('dialog', { name: 'סימון "הוזמן"' });
-  await pick.getByRole('radio', { name: 'ללא הזמנה במערכת' }).check();
-  await pick.getByRole('button', { name: 'סימון "הוזמן"' }).click();
-  await expect(pick).toBeHidden();
   await expect(row).toContainText('הוזמן');
 
   // "היסטוריה": the handled request with its status and date; the summary counts it per model and size.

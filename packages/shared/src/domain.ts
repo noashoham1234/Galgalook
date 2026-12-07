@@ -198,6 +198,8 @@ export interface WheelchairQuery {
   locationId?: string;
   /** Only chairs still assigned to a patient who left the institution ("עזב/ה את המוסד"). */
   patientLeft?: boolean;
+  /** Only private chairs ("כיסאות פרטיים", the dashboard card of 2026-12-07; URL `own=private`). */
+  privateOnly?: boolean;
   /**
    * The chair list (2026-12-02): no retired chairs, except the exact code match of a number
    * search (a retired chair is still found by its code).

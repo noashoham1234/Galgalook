@@ -194,9 +194,9 @@ export function WheelchairListPage() {
       <PageHeader
         title="כיסאות גלגלים"
         actions={
-          <GuardedLink permission="chairs.edit" to="/wheelchairs/new" className={buttonClass('primary')}>
+          <GuardedLink permission="chairs.edit" to="/wheelchairs/add" className={buttonClass('primary')}>
             <Plus aria-hidden="true" className="size-5" />
-            הוספת כיסא
+            הוספת כיסאות
           </GuardedLink>
         }
       />

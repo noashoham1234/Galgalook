@@ -2,36 +2,13 @@ import { expect, test } from '@playwright/test';
 import { ADMIN, loginViaApi } from './fixtures.ts';
 
 /**
- * Phase 5e – CSV import: order lines into the order form (checked before saving) and chairs into the
- * inventory (preview, duplicate checks with a confirmation, barcodes). Computers only.
+ * Phase 5e – CSV import of chairs, one of the ways of "הוספת כיסאות" (preview, duplicate checks with a
+ * confirmation, barcodes). One run is enough: the computer.
  */
 
-test.skip(({ isMobile }) => isMobile, 'the orders screen is for computers');
+test.skip(({ isMobile }) => isMobile, 'the same dialog on a phone');
 
 const csv = (text: string, name: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(String.fromCharCode(0xfeff) + text, 'utf8') });
-
-test('order lines from a file: matched to the catalog, a repeated model + size merged, a bad row listed; nothing saved', async ({ page }) => {
-  await loginViaApi(page, ADMIN);
-  await page.goto('/orders');
-  await page.getByRole('button', { name: 'הזמנה חדשה' }).click();
-  const dialog = page.getByRole('dialog', { name: 'הזמנה חדשה' });
-  await expect(dialog.locator('[data-csv-import] a', { hasText: 'קובץ לדוגמה' })).toHaveAttribute('href', '/samples/order-lines-sample.csv');
-  await expect(dialog.getByRole('button', { name: 'ייבוא דגמים מקובץ' })).toBeEnabled();
-  await dialog.locator('[data-csv-input]').setInputFiles(
-    csv('דגם,מידה,כמות,מחיר\r\nכיסא ממונע,55X40,2,3000\r\nכיסא ממונע,55/40,1,\r\nדגם שלא קיים,45X40,1,\r\n', 'הזמנה.csv'),
-  );
-  const filled = dialog.locator('[data-csv-filled]');
-  await expect(filled).toContainText('דגם אחד מולאו מהקובץ הזמנה.csv');
-  await expect(filled).toContainText('שורה אחת חזרה על דגם ומידה ואוחדה');
-  await expect(filled.locator('[data-import-problems]')).toContainText('שורה 4: דגם לא מוכר: "דגם שלא קיים"');
-  const line0 = dialog.locator('[data-order-line="0"]');
-  await expect(line0.getByRole('combobox', { name: 'דגם', exact: true }).locator('option:checked')).toHaveText('כיסא ממונע');
-  await expect(line0.getByLabel('מידה').locator('option:checked')).toHaveText('55X40');
-  await expect(line0.getByLabel('כמות')).toHaveValue('3');
-  await expect(line0.getByLabel('מחיר לכיסא (₪)')).toHaveValue('3000');
-  await expect(line0.getByText('מהקובץ – אפשר לשנות')).toBeVisible();
-  await dialog.getByRole('button', { name: 'ביטול' }).click();
-});
 
 test('chairs from a file: preview, rows with a problem left out, the same file again and existing serial numbers need a confirmation, barcodes', async ({ page }) => {
   const stamp = `${Date.now() % 1000000}`;
@@ -45,8 +22,8 @@ test('chairs from a file: preview, rows with a problem left out, the same file a
     `כיסאות-${stamp}.csv`,
   );
   await loginViaApi(page, ADMIN);
-  await page.goto('/orders?tab=receiving');
-  await page.getByRole('button', { name: 'ייבוא כיסאות מקובץ' }).click();
+  await page.goto('/wheelchairs/add');
+  await page.getByRole('button', { name: /^ייבוא מקובץ אקסל/ }).click();
   const dialog = page.getByRole('dialog', { name: 'ייבוא כיסאות מקובץ' });
   await expect(dialog.getByRole('button', { name: 'בחירת קובץ' })).toBeEnabled();
   await dialog.locator('[data-csv-input]').setInputFiles(file);
@@ -59,7 +36,7 @@ test('chairs from a file: preview, rows with a problem left out, the same file a
   await done.getByRole('button', { name: 'סגירה' }).click();
 
   // The same file again: two confirmations (the file, then its serial number), then it is imported.
-  await page.getByRole('button', { name: 'ייבוא כיסאות מקובץ' }).click();
+  await page.getByRole('button', { name: /^ייבוא מקובץ אקסל/ }).click();
   const again = page.getByRole('dialog', { name: 'ייבוא כיסאות מקובץ' });
   await again.locator('[data-csv-input]').setInputFiles(file);
   await again.getByRole('button', { name: 'ייבוא 2 כיסאות' }).click();

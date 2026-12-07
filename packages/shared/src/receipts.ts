@@ -4,54 +4,32 @@ import { receiptFileField } from './receipt-scan.ts';
 import { formatAssetCode } from './rules.ts';
 
 /**
- * Receiving chairs ("קליטה", Phase 5b, plan approved 2026-12-03): chairs that arrived – from an
- * order (one or more of its lines) or without an order ("תרומה" / "אחר") – go into one storage room.
- * Every chair gets its own code and barcode token; acquisition date = the receiving date; no
- * manufacturer (since 2026-12-06 – added in the chair's edit form). A double click or a resent request never creates
- * chairs twice (`idempotencyKey`). Receiving more than ordered and an existing serial number need a
- * confirmation (409 with a code; resend with `allowOverReceive` / `allowDuplicateSerials`).
- * A request linked to the order stays "הוזמן"; its requester gets "הכיסא שהוזמן הגיע".
+ * "הוספת כיסאות" (2026-12-07 – replaces receiving from an order; the institution orders in its own
+ * system): one or more models, each with a size, a quantity and optional serial numbers, into one
+ * storage room, on a date (today by default – earlier or later allowed), with an optional note.
+ * Filled by hand or from a scanned order document ("סריקת קובץ ההזמנה", which is then kept with it);
+ * a CSV list is the third way (csv-import.ts). Every chair gets its own code and barcode token;
+ * acquisition date = the date chosen. A double click / resend never creates chairs twice
+ * (`idempotencyKey`); an existing serial number needs a confirmation. Patients waiting for that
+ * model + size get "כיסא מתאים התפנה" (one notice per line).
  */
 
-export const RECEIPT_SOURCES = ['order', 'donation', 'other'] as const;
-export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
-export const RECEIPT_SOURCE_LABELS: Record<ReceiptSource, string> = { order: 'מהזמנה', donation: 'תרומה', other: 'אחר' };
+/** At most this many chairs in one addition (a larger list: add in two parts, or import a CSV). */
+export const MAX_CHAIRS_PER_ADDITION = 200;
 
-/** At most this many chairs in one receiving (larger deliveries: receive in two parts). */
-export const MAX_CHAIRS_PER_RECEIPT = 200;
-
-export const OVER_RECEIVE_CODE = 'over_received';
 export const DUPLICATE_SERIAL_CODE = 'duplicate_serial';
 
-export const RECEIPT_MESSAGES = {
-  notFound: 'הקליטה לא נמצאה.',
+export const ADDITION_MESSAGES = {
+  notFound: 'ההוספה לא נמצאה.',
   storageMissing: 'יש לבחור מחסן',
-  date: 'יש להזין תאריך קליטה',
-  nothing: 'יש להזין כמה כיסאות הגיעו (לפחות שורה אחת)',
-  tooMany: `אפשר לקלוט עד ${MAX_CHAIRS_PER_RECEIPT} כיסאות בפעם אחת. אפשר לקלוט את השאר בקליטה נוספת.`,
-  quantity: `כמות בין 0 ל-${MAX_CHAIRS_PER_RECEIPT}`,
-  quantityRequired: `כמות בין 1 ל-${MAX_CHAIRS_PER_RECEIPT}`,
-  noteForOther: 'במקור "אחר" יש לכתוב מאיפה הגיעו הכיסאות',
-  lineNotInOrder: 'שורה שלא שייכת להזמנה הזו.',
-  orderCancelled: 'אי אפשר לקלוט כיסאות להזמנה שבוטלה.',
+  date: 'יש להזין תאריך',
+  nothing: 'יש להוסיף לפחות דגם אחד',
+  tooMany: `אפשר להוסיף עד ${MAX_CHAIRS_PER_ADDITION} כיסאות בפעם אחת.`,
+  quantity: `כמות בין 1 ל-${MAX_CHAIRS_PER_ADDITION}`,
   serialsTooMany: 'יותר מספרים סידוריים מכיסאות בשורה.',
   modelMissing: 'יש לבחור דגם מהרשימה',
   sizeMissing: 'יש לבחור מידה מהרשימה',
 } as const;
-
-const quantity = (min: 0 | 1) =>
-  z.coerce
-    .number({ error: min ? RECEIPT_MESSAGES.quantityRequired : RECEIPT_MESSAGES.quantity })
-    .int({ error: min ? RECEIPT_MESSAGES.quantityRequired : RECEIPT_MESSAGES.quantity })
-    .min(min, { error: min ? RECEIPT_MESSAGES.quantityRequired : RECEIPT_MESSAGES.quantity })
-    .max(MAX_CHAIRS_PER_RECEIPT, { error: RECEIPT_MESSAGES.tooMany });
-
-/** Optional serial numbers, one per chair in order; empty ones are dropped later (a chair without a number). */
-const serialNumbers = z
-  .array(z.string().trim().max(60, { error: 'מספר סידורי יכול להכיל עד 60 תווים' }))
-  .max(MAX_CHAIRS_PER_RECEIPT)
-  .optional()
-  .transform((v) => (v ?? []).map((s) => (s === '' ? null : s)));
 
 const isRealDate = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -59,101 +37,70 @@ const isRealDate = (v: string) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
 };
 
-const common = {
-  /** A new random key every time the dialog opens; the same key = the same receiving. */
-  idempotencyKey: z.string().min(8).max(100),
-  storageLocationId: z.string({ error: RECEIPT_MESSAGES.storageMissing }).min(1, { error: RECEIPT_MESSAGES.storageMissing }),
-  receivedOn: z.string({ error: RECEIPT_MESSAGES.date }).refine(isRealDate, { error: RECEIPT_MESSAGES.date }),
-  note: noteField,
-  allowDuplicateSerials: z.boolean().optional().default(false),
-  /** "צילום קבלה" (5c): the delivery note / receipt read for this receiving, kept with it. */
-  receiptFile: receiptFileField,
-};
+/** Optional serial numbers, one per chair in order; empty ones become null (a chair without a number). */
+const serialNumbers = z
+  .array(z.string().trim().max(60, { error: 'מספר סידורי יכול להכיל עד 60 תווים' }))
+  .max(MAX_CHAIRS_PER_ADDITION)
+  .optional()
+  .transform((v) => (v ?? []).map((s) => (s === '' ? null : s)));
 
-export const receiveFromOrderSchema = z
+export const additionLineSchema = z.object({
+  modelId: z.string({ error: ADDITION_MESSAGES.modelMissing }).min(1, { error: ADDITION_MESSAGES.modelMissing }),
+  seatSizeId: z.string({ error: ADDITION_MESSAGES.sizeMissing }).min(1, { error: ADDITION_MESSAGES.sizeMissing }),
+  quantity: z.coerce
+    .number({ error: ADDITION_MESSAGES.quantity })
+    .int({ error: ADDITION_MESSAGES.quantity })
+    .min(1, { error: ADDITION_MESSAGES.quantity })
+    .max(MAX_CHAIRS_PER_ADDITION, { error: ADDITION_MESSAGES.tooMany }),
+  serialNumbers,
+});
+
+/** POST /wheelchair-additions */
+export const addChairsSchema = z
   .object({
-    ...common,
-    source: z.literal('order'),
-    orderId: z.string().min(1),
-    lines: z
-      .array(z.object({ orderLineId: z.string().min(1), quantity: quantity(0), serialNumbers }))
-      .min(1, { error: RECEIPT_MESSAGES.nothing })
-      .max(50),
-    allowOverReceive: z.boolean().optional().default(false),
+    /** A new random key every time the screen opens; the same key = the same addition. */
+    idempotencyKey: z.string().min(8).max(100),
+    storageLocationId: z.string({ error: ADDITION_MESSAGES.storageMissing }).min(1, { error: ADDITION_MESSAGES.storageMissing }),
+    /** The acquisition date of the chairs ("YYYY-MM-DD"; today by default, any real date allowed). */
+    receivedOn: z.string({ error: ADDITION_MESSAGES.date }).refine(isRealDate, { error: ADDITION_MESSAGES.date }),
+    note: noteField,
+    lines: z.array(additionLineSchema).min(1, { error: ADDITION_MESSAGES.nothing }).max(50),
+    allowDuplicateSerials: z.boolean().optional().default(false),
+    /** "סריקת קובץ ההזמנה": the scanned order document, kept with the addition. */
+    receiptFile: receiptFileField,
   })
   .superRefine((v, ctx) => {
     const total = v.lines.reduce((s, l) => s + l.quantity, 0);
-    if (total === 0) ctx.addIssue({ code: 'custom', path: ['lines'], message: RECEIPT_MESSAGES.nothing });
-    if (total > MAX_CHAIRS_PER_RECEIPT) ctx.addIssue({ code: 'custom', path: ['lines'], message: RECEIPT_MESSAGES.tooMany });
+    if (total > MAX_CHAIRS_PER_ADDITION) ctx.addIssue({ code: 'custom', path: ['lines'], message: ADDITION_MESSAGES.tooMany });
     v.lines.forEach((l, i) => {
-      if (l.serialNumbers.length > l.quantity) ctx.addIssue({ code: 'custom', path: ['lines', i, 'serialNumbers'], message: RECEIPT_MESSAGES.serialsTooMany });
+      if (l.serialNumbers.length > l.quantity) ctx.addIssue({ code: 'custom', path: ['lines', i, 'serialNumbers'], message: ADDITION_MESSAGES.serialsTooMany });
     });
   });
+export type AddChairsInput = z.input<typeof addChairsSchema>;
 
-export const receiveWithoutOrderSchema = z
-  .object({
-    ...common,
-    source: z.enum(['donation', 'other']),
-    modelId: z.string({ error: RECEIPT_MESSAGES.modelMissing }).min(1, { error: RECEIPT_MESSAGES.modelMissing }),
-    seatSizeId: z.string({ error: RECEIPT_MESSAGES.sizeMissing }).min(1, { error: RECEIPT_MESSAGES.sizeMissing }),
-    quantity: quantity(1),
-    serialNumbers,
-  })
-  .superRefine((v, ctx) => {
-    // (No "יצרן" here since 2026-12-06 – it is added in the chair's edit form if needed.)
-    if (v.source === 'other' && !v.note) ctx.addIssue({ code: 'custom', path: ['note'], message: RECEIPT_MESSAGES.noteForOther });
-    if (v.serialNumbers.length > v.quantity) ctx.addIssue({ code: 'custom', path: ['serialNumbers'], message: RECEIPT_MESSAGES.serialsTooMany });
-  });
-
-/** POST /receipts */
-export const receiveSchema = z.union([receiveFromOrderSchema, receiveWithoutOrderSchema]);
-export type ReceiveFromOrderInput = z.input<typeof receiveFromOrderSchema>;
-export type ReceiveWithoutOrderInput = z.input<typeof receiveWithoutOrderSchema>;
-export type ReceiveInput = z.input<typeof receiveSchema>;
-
-export interface ReceiptChair {
+export interface AdditionChair {
   id: string;
   assetNumber: number;
   assetCode: string;
   serialNumber: string | null;
 }
 
-export interface ReceiptView {
+export interface ChairAdditionView {
   id: string;
-  /** "קליטה 7" */
-  receiptNumber: number;
-  source: ReceiptSource;
-  order: { id: string; orderNumber: number; supplierName: string } | null;
+  /** "הוספה 7" */
+  additionNumber: number;
   storageLocationName: string;
   /** "YYYY-MM-DD" */
   receivedOn: string;
   note: string | null;
   createdBy: string;
   createdAt: string;
-  lines: Array<{
-    id: string;
-    orderLineId: string | null;
-    modelName: string;
-    seatSizeLabel: string;
-    quantity: number;
-    chairs: ReceiptChair[];
-  }>;
+  lines: Array<{ id: string; modelName: string; seatSizeLabel: string; quantity: number; chairs: AdditionChair[] }>;
   totalChairs: number;
-  /** Every chair of the receiving, in code order (for "הדפסת ברקודים"). */
+  /** Every chair of the addition, in code order (for "הדפסת ברקודים"). */
   chairIds: string[];
-  /** Requesters told "הכיסא שהוזמן הגיע". */
-  requestsNotified: number;
-  /** Receipt files kept with this receiving (5c). */
+  /** The scanned order document kept with it, if any. */
   documentIds: string[];
-}
-
-/** A summary of a receiving on the order page. */
-export interface OrderReceiptSummary {
-  id: string;
-  receiptNumber: number;
-  receivedOn: string;
-  totalChairs: number;
-  storageLocationName: string;
 }
 
 /**
@@ -169,22 +116,4 @@ export function assetCodeRanges(numbers: readonly number[]): string {
     i = j + 1;
   }
   return parts.join(', ');
-}
-
-/** How many chairs of each order line are still missing (never negative). */
-export function remainingOnLine(line: { quantity: number; received: number }): number {
-  return Math.max(0, line.quantity - line.received);
-}
-
-/** The lines that would receive more than ordered (for the warning before saving). */
-export function overReceivedLines<T extends { orderLineId: string; quantity: number }>(
-  lines: readonly T[],
-  orderLines: ReadonlyArray<{ id: string; quantity: number; received: number }>,
-): Array<T & { remaining: number }> {
-  return lines.flatMap((l) => {
-    const o = orderLines.find((x) => x.id === l.orderLineId);
-    if (!o || l.quantity === 0) return [];
-    const remaining = remainingOnLine(o);
-    return l.quantity > remaining ? [{ ...l, remaining }] : [];
-  });
 }

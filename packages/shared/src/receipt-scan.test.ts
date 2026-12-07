@@ -2,30 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { cleanSuggestion, receiptFileSchema } from './receipt-scan.ts';
 
 describe('cleanSuggestion', () => {
-  const known = { modelIds: new Set(['m']), seatSizeIds: new Set(['s']), supplierIds: new Set(['sup']) };
-  it('keeps known ids only, sane quantities / prices / dates; drops empty lines', () => {
+  const known = { modelIds: new Set(['m']), seatSizeIds: new Set(['s']) };
+  it('keeps known ids only, sane quantities and dates; drops empty lines', () => {
     const cleaned = cleanSuggestion(
       {
-        supplierId: 'other',
-        supplierName: '  ספק  ',
         documentDate: '2026-02-30',
         documentNumber: '',
         lines: [
-          { description: ' TIS ', modelId: 'm', seatSizeId: 'x', quantity: 2, unitPrice: 950.555 },
-          { description: 'מיוחד', modelId: null, seatSizeId: null, quantity: 0, unitPrice: -5 },
-          { description: '  ', modelId: 'zzz', seatSizeId: null, quantity: 1, unitPrice: null },
+          { description: ' TIS ', modelId: 'm', seatSizeId: 'x', quantity: 2 },
+          { description: 'מיוחד', modelId: null, seatSizeId: null, quantity: 0 },
+          { description: '  ', modelId: 'zzz', seatSizeId: null, quantity: 1 },
         ],
       },
       known,
     );
     expect(cleaned).toEqual({
-      supplierId: null,
-      supplierName: 'ספק',
       documentDate: null,
       documentNumber: null,
       lines: [
-        { description: 'TIS', modelId: 'm', seatSizeId: null, quantity: 2, unitPrice: 950.56 },
-        { description: 'מיוחד', modelId: null, seatSizeId: null, quantity: null, unitPrice: null },
+        { description: 'TIS', modelId: 'm', seatSizeId: null, quantity: 2 },
+        { description: 'מיוחד', modelId: null, seatSizeId: null, quantity: null },
       ],
     });
   });

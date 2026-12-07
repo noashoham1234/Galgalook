@@ -75,14 +75,14 @@ describe('AppShell', () => {
     expect(button).toHaveFocus();
   });
 
-  it('menu groups (computer, 2026-12-02): ראשי / כלים / ניהול; items by role; empty groups and future phases not shown; ספירת מלאי והזמנות for manager + management (5a)', () => {
+  it('menu groups (computer, 2026-12-02): ראשי / כלים / ניהול; items by role; empty groups and future phases not shown; ספירת מלאי for everyone who counts (2026-12-07)', () => {
     const names = (nav: HTMLElement) => within(nav).getAllByRole('link').map((a) => a.textContent);
     const groups = (nav: HTMLElement) => within(nav).getAllByRole('list').map((l) => l.getAttribute('aria-label'));
     setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physiotherapist' } });
     const { unmount } = renderShell();
     let nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
     // A physiotherapist: no requests screen, no settings, no user management. No "סריקת ברקוד" on a computer.
-    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'כיסאות גלגלים', 'הדפסת מדבקות', 'ציוד נלווה', 'תחזוקה']);
+    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'כיסאות גלגלים', 'הדפסת מדבקות', 'ציוד נלווה', 'תחזוקה', 'ספירת מלאי']);
     expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
     unmount();
 
@@ -98,7 +98,7 @@ describe('AppShell', () => {
         'בקשות לכיסאות',
         'ציוד נלווה',
         'תחזוקה',
-        'ספירת מלאי והזמנות',
+        'ספירת מלאי',
         'הגדרות מוסד',
         'ניהול משתמשים',
       ]);

@@ -1,5 +1,5 @@
 import { Menu } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigation } from 'react-router';
 import { DemoBadge } from '../components/DemoBadge.tsx';
 import { Modal } from '../components/Modal.tsx';
@@ -127,6 +127,10 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const location = useLocation();
+  // Every move to another page starts at its top (2026-12-07). Filters that change only the query string keep the place.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   const navigation = useNavigation();
   const phone = useIsPhone();
 

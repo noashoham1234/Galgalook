@@ -12,8 +12,8 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { ASSIGNMENT_MESSAGES, formatSeatSize, type PatientListItem, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, CircleSlash, Clock, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
+import { ASSIGNMENT_MESSAGES, formatSeatSize, sortPatients, type PatientListItem, type PatientSort, type WheelchairStatus } from '@galgalook/shared';
+import { Accessibility, ArrowLeftRight, ChevronLeft, CircleSlash, Clock, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
@@ -28,6 +28,7 @@ import { SearchField } from '../../components/SearchField.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 import { useIsPhone } from '../../lib/device.ts';
+import { PatientSortSelect } from '../../components/PatientFacts.tsx';
 import { useSwipeRight } from '../../lib/useSwipeRight.ts';
 import { PatientDialog } from '../patients/PatientDialog.tsx';
 import { useClearWaiting } from '../../api/assignments.ts';
@@ -69,9 +70,23 @@ const announcements: Announcements = {
   onDragCancel: () => 'הגרירה בוטלה. לא נעשה דבר.',
 };
 
-/** A chair card. Draggable on a computer for users who may assign. */
-function ChairChip({ chair, draggable }: { chair: BoardChair; draggable: boolean }) {
+/**
+ * A chair card. Draggable on a computer for users who may assign; otherwise a patient's chair is a
+ * link to the chair page (`href`, 2026-12-07 – tapping it on a phone opens the chair).
+ */
+function ChairChip({ chair, draggable, href }: { chair: BoardChair; draggable: boolean; href?: string }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `chair:${chair.id}`, data: chair, disabled: !draggable });
+  if (!draggable && href)
+    return (
+      <Link
+        to={href}
+        data-chair-chip={chair.assetCode}
+        className="flex min-h-12 items-center gap-2 rounded-lg border border-navy-200 bg-white px-2 py-1.5 hover:border-teal-600 focus-visible:outline-2 focus-visible:outline-teal-600"
+      >
+        <ChairText chair={chair} />
+        <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />
+      </Link>
+    );
   return (
     <div
       ref={setNodeRef}
@@ -123,7 +138,7 @@ function PatientCard({
   actions: ReactNode;
   /** "שיוך בכל זאת" from the request tag (users who may assign). */
   onAssign?: () => void;
-  /** Swipe right = "שיוך כיסא" (or "החלפת כיסא" when the patient has one); undefined = no swipe. */
+  /** Swipe right = print the patient's name label (2026-12-07); undefined = no swipe. */
   onSwipe?: () => void;
 }) {
   const swipe = useSwipeRight(() => onSwipe?.(), Boolean(onSwipe));
@@ -159,8 +174,8 @@ function PatientCard({
           className="absolute inset-y-0 end-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-e-xl bg-teal-700 text-sm font-semibold text-white"
           style={{ opacity: swipe.swiping ? 0.4 + swipe.progress * 0.6 : 0 }}
         >
-          <Accessibility className="size-5" />
-          {patient.currentChair && patient.currentChair.ownership !== 'private' ? 'החלפה' : 'שיוך'}
+          <Printer className="size-5" />
+          מדבקה
         </div>
       ) : null}
       <div
@@ -193,7 +208,7 @@ function PatientCard({
       </div>
       {chair ? (
         <>
-          <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} />
+          <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} href={`/wheelchairs/${chair.id}`} />
           {/* A temporary chair while the private one is in repair (never dragged). */}
           {patient.temporaryChair ? (
             <div className="space-y-1">
@@ -201,12 +216,28 @@ function PatientCard({
               <ChairChip
                 chair={{ ...patient.temporaryChair, locationName: null, from: { id: patient.id, displayName: patient.displayName, departmentName: patient.departmentName, active: patient.active } }}
                 draggable={false}
+                href={`/wheelchairs/${patient.temporaryChair.id}`}
               />
             </div>
           ) : null}
         </>
       ) : request && !request.answered && !target ? (
         <RequestSentTag request={request} patientName={patient.displayName} onAssignAnyway={onAssign} />
+      ) : onAssign && !target ? (
+        // Tapping "ללא כיסא" assigns a chair (the chain dialog, 2026-12-07).
+        <button
+          type="button"
+          onClick={onAssign}
+          data-no-chair
+          aria-label={`ללא כיסא – שיוך כיסא ל${patient.displayName}`}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-teal-300 px-3 py-2 text-sm text-navy-600 hover:border-teal-600 hover:bg-teal-50"
+        >
+          <span>ללא כיסא</span>
+          <span className="flex items-center gap-1 font-semibold text-teal-800">
+            <Accessibility aria-hidden="true" className="size-4" />
+            שיוך כיסא
+          </span>
+        </button>
       ) : (
         <p className={`rounded-lg border border-dashed px-3 py-2 text-center text-sm ${target ? 'border-teal-400 text-teal-800' : 'border-navy-200 text-navy-500'}`}>
           {target ? 'שחררו כאן כדי לשייך' : 'ללא כיסא'}
@@ -273,7 +304,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
 
   // The department's patients in the institution, plus those who left while they still have a chair (to bring it back).
   const patients = usePatients({ q: patientQ, departmentId, status: 'all' });
-  const shownPatients = (patients.data ?? []).filter((p) => p.active || p.currentChair);
+  const [sort, setSort] = useState<PatientSort>('name');
+  const shownPatients = sortPatients((patients.data ?? []).filter((p) => p.active || p.currentChair), sort);
   const chairs = useWheelchairList({
     statuses: ['available'],
     q: chairQ,
@@ -314,18 +346,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
     setOpen(<AssignDialog chair={picked} patient={toPicked(to)} onClose={close} />);
   };
 
-  /** Swipe right on a patient: assign, or replace when the patient has a chair (not for those who left). */
-  const swipeFor = (p: PatientListItem) => {
-    if (!canManage || !p.active) return undefined;
-    const chair = p.currentChair;
-    // A private chair stays with its owner (4R-e); while it is in repair: a temporary chair.
-    if (chair?.ownership === 'private') {
-      return chair.status === 'in_repair' && !p.temporaryChair ? () => setOpen(<TemporaryChairDialog patient={toPicked(p)} onClose={close} />) : undefined;
-    }
-    return chair
-      ? () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />)
-      : () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />);
-  };
+  /** Swipe right on a patient = print their name label (2026-12-07; the ⋮ menu and the checkbox are the alternatives). */
+  const swipeFor = (p: PatientListItem) => (canPick && p.active ? () => navigate(`/labels?patients=${p.id}`) : undefined);
 
   const clearWaitingMutation = useClearWaiting();
   const clearWaiting = async (p: PatientListItem) => {
@@ -396,7 +418,10 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
       <h2 id="board-patients" className="text-xl font-bold text-navy-950">
         מטופלי המחלקה
       </h2>
-      <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex flex-col gap-1.5 sm:max-w-sm" />
+      <div className="flex flex-wrap items-end gap-3">
+        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
+        <PatientSortSelect value={sort} onChange={setSort} />
+      </div>
       {patients.isPending ? (
         <LoadingState label="טוען מטופלים…" />
       ) : patients.isError ? (

@@ -9,6 +9,7 @@ import {
 } from '@galgalook/shared';
 import { Check, ClipboardPlus, ScanLine } from 'lucide-react';
 import { useCallback, useId, useState, type ReactNode } from 'react';
+import { PatientFacts } from '../../components/PatientFacts.tsx';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import type { WheelchairDetail } from '../../api/index.ts';
 import { usePatients } from '../../api/patients.ts';
@@ -439,13 +440,8 @@ export function PatientPicker({
               <span className="flex items-center gap-1.5 text-sm text-navy-600">
                 {color(p.departmentId) ? <PlaceDot color={color(p.departmentId)!} /> : null}
                 מחלקת {p.departmentName}
-                {mode === 'any' && p.currentChair ? (
-                  <>
-                    {' · יש כיסא: '}
-                    <span className="ltr-nums">{p.currentChair.assetCode}</span>
-                  </>
-                ) : null}
               </span>
+              <PatientFacts patient={p} />
             </Option>
           ))}
         </ul>

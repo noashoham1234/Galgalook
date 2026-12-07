@@ -119,7 +119,7 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
   await page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` }).getByRole('button', { name: 'אישור', exact: true }).click();
   // Saving may take a few seconds while both browsers run the suite.
-  await expect(toasts(page)).toContainText(`הכיסא ${chair.assetCode} שויך ל${patient.displayName}`, { timeout: 10_000 });
+  await expect(toasts(page)).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 20_000 });
   await expect(card(page, patient.displayName).locator('[data-chair-chip]')).toHaveAttribute('data-chair-chip', chair.assetCode);
 });
 
@@ -147,8 +147,8 @@ test('drag a chair from one patient to another: the first is left without a chai
   await move.getByRole('button', { name: `לעצור כאן – ${a.displayName} יישאר/תישאר בלי כיסא` }).click();
   await expect(move.locator('[data-waiting-warning]')).toContainText(`${a.displayName} נשאר/ה בלי כיסא`);
   await move.getByRole('button', { name: 'אישור', exact: true }).click();
-  await expect(toasts(page)).toContainText(`הכיסא ${chairA.assetCode} עבר מ${a.displayName} ל${b.displayName}`, { timeout: 10_000 });
-  await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`, { timeout: 10_000 });
+  await expect(toasts(page)).toContainText(`הכיסא עבר: ${a.displayName} ← ${chairA.assetCode} – `, { timeout: 20_000 });
+  await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
   await expect(card(page, a.displayName)).toContainText('ללא כיסא');
   await expect(card(page, a.displayName).locator('[data-waiting]')).toHaveText('ממתין/ה לכיסא');
   await expect(card(page, b.displayName)).toContainText(chairA.assetCode);
@@ -164,7 +164,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await replace.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
   await replace.getByRole('button', { name: 'אישור', exact: true }).click();
-  await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`, { timeout: 10_000 });
+  await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
   await expect(card(page, c.displayName)).toContainText(chairA.assetCode);
 
   // C's chair onto "מחסנים": the normal return dialog.
@@ -203,11 +203,13 @@ test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one 
   // The whole chain, then one save.
   const chain = dialog.locator('[data-chain] li');
   await expect(chain).toHaveCount(2);
-  await expect(chain.first()).toContainText(chair.assetCode);
+  // "[הקודם/ת ←] WC-3 – דגם מידה ← [המקבל/ת]" (2026-12-07).
+  await expect(chain.first()).toContainText(`${a.displayName} ← ${chair.assetCode} – `);
+  await expect(chain.first()).toContainText(`← ${b.displayName}`);
   await expect(chain.nth(1)).toContainText(free.assetCode);
   await expect(card(page, b.displayName)).toContainText('ללא כיסא');
   await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
-  await expect(toasts(page)).toContainText('בוצעו 2 העברות', { timeout: 10_000 });
+  await expect(toasts(page)).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await expect(card(page, b.displayName)).toContainText(chair.assetCode);
   await expect(card(page, a.displayName)).toContainText(free.assetCode);
   await expect(card(page, a.displayName).locator('[data-waiting]')).toHaveCount(0);

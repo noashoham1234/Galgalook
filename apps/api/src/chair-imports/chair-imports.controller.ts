@@ -5,8 +5,8 @@ import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decora
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { ChairImportsService } from './chair-imports.service.ts';
 
-/** "ייבוא כיסאות מקובץ" (5e): like receiving – physio manager and management (orders.manage). */
-@RequirePermission('orders.manage')
+/** "ייבוא כיסאות מקובץ" (5e; one of the ways of "הוספת כיסאות" since 2026-12-07): chairs.edit. */
+@RequirePermission('chairs.edit')
 @Controller('wheelchair-imports')
 export class ChairImportsController {
   constructor(private readonly imports: ChairImportsService) {}

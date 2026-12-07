@@ -130,6 +130,10 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
     at: e.at,
     actor: e.actor,
     reason: e.reason,
+    modelName: byId(db.models, byId(db.wheelchairs, e.wheelchairId)?.modelId)?.name ?? null,
+    seatSizeLabel: null,
+    fromPatientName: null,
+    toPatientName: null,
   });
 
   const toAssignmentView = (a: Assignment): AssignmentView => {
@@ -199,6 +203,7 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
       if (query.seatSizeIds?.length) chairs = chairs.filter((w) => query.seatSizeIds!.includes(w.seatSizeId));
       // Department -> chairs of its patients; storage -> unassigned chairs kept there.
       if (query.locationId) chairs = chairs.filter((w) => locationIdOf(w) === query.locationId);
+      if (query.privateOnly) chairs = chairs.filter((w) => w.ownership === 'private');
       if (query.patientLeft) {
         chairs = chairs.filter((w) => {
           const assignment = activeAssignmentFor(w.id);
@@ -353,6 +358,19 @@ export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
         openRequests: 0,
         urgentRequests: 0,
         privateChairs: 0,
+        // The demo has no repair records, waiting patients or private chairs.
+        repairs: { averageDays: null, overdue: 0, oldest: null },
+        waitingByDepartment: [],
+        seatSizes: [...db.seatSizes].sort(compareSeatSizes).map((z) => ({ id: z.id, label: formatSeatSize(z) })),
+        freeStock: [...db.wheelchairs
+          .filter((w) => statusOf(w) === 'available')
+          .reduce((m, w) => {
+            const key = `${w.modelId}:${w.seatSizeId}`;
+            const cell = m.get(key) ?? { modelId: w.modelId, seatSizeId: w.seatSizeId, count: 0 };
+            cell.count++;
+            return m.set(key, cell);
+          }, new Map<string, { modelId: string; seatSizeId: string; count: number }>())
+          .values()],
       });
     },
 

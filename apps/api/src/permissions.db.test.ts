@@ -190,71 +190,34 @@ const cases: Case[] = [
     },
   },
   { name: 'see the active request of a patient (chair picker)', allowed: EDITORS, run: (a) => a.get(`/patients/${ids.patient}/active-request`) },
-  { name: 'view suppliers', allowed: ADMINS, run: (a) => a.get('/suppliers') },
-  { name: 'add a supplier', allowed: ADMINS, run: (a) => a.post('/suppliers', { name: `ספק הרשאות ${unique()}` }) },
   {
-    name: 'edit a supplier',
-    allowed: ADMINS,
-    run: async (a) => {
-      const supplier = await prisma.supplier.create({ data: { name: `ספק עריכה ${unique()}` } });
-      return a.patch(`/suppliers/${supplier.id}`, { phone: '03-1234567' });
-    },
-  },
-  { name: 'view orders', allowed: ADMINS, run: (a) => a.get('/orders') },
-  {
-    name: 'add, edit and cancel an order',
-    allowed: ADMINS,
-    run: async (a) => {
-      const supplier = await prisma.supplier.create({ data: { name: `ספק הזמנה ${unique()}` } });
-      const body = { supplierId: supplier.id, orderedOn: '2026-12-01', lines: [{ modelId: ids.model, seatSizeId: ids.size, quantity: 2, unitPrice: 100 }] };
-      const created = await a.post('/orders', body);
-      if (created.status >= 400) return created;
-      const edited = await a.put(`/orders/${created.body.id}`, { ...body, note: 'עריכה' });
-      if (edited.status >= 400) return edited;
-      return a.post(`/orders/${created.body.id}/cancel`, {});
-    },
-  },
-  {
-    name: 'view one order',
-    allowed: ADMINS,
-    run: async (a) => {
-      const supplier = await prisma.supplier.create({ data: { name: `ספק צפייה ${unique()}` } });
-      const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
-      const order = await prisma.order.create({ data: { supplierId: supplier.id, orderedOn: new Date('2026-12-01'), createdById: user.id } });
-      return a.get(`/orders/${order.id}`);
-    },
-  },
-  { name: 'view receivings', allowed: ADMINS, run: (a) => a.get('/receipts') },
-  {
-    name: 'receive chairs (without an order)',
-    allowed: ADMINS,
+    name: 'add chairs ("הוספת כיסאות")',
+    allowed: EDITORS,
     run: (a) =>
-      a.post('/receipts', {
-        source: 'donation',
+      a.post('/wheelchair-additions', {
         idempotencyKey: `permissions-${unique()}-${Date.now()}`,
-        modelId: ids.model,
-        seatSizeId: ids.size,
-        quantity: 1,
         storageLocationId: ids.storage,
-        receivedOn: '2026-12-03',
+        receivedOn: '2026-12-07',
+        lines: [{ modelId: ids.model, seatSizeId: ids.size, quantity: 1 }],
       }),
   },
   {
-    name: 'read a receipt photo (5c)',
-    allowed: ADMINS,
+    name: 'read a scanned order document',
+    allowed: EDITORS,
     run: (a) =>
       a.post('/receipt-scans', { file: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }),
   },
   {
-    name: 'open a kept receipt file (5c)',
-    allowed: ADMINS,
+    name: 'open a kept order document',
+    allowed: EDITORS,
     run: async (a) => {
-      const supplier = await prisma.supplier.create({ data: { name: `ספק קובץ ${unique()}` } });
       const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
-      const order = await prisma.order.create({ data: { supplierId: supplier.id, orderedOn: new Date('2026-12-01'), createdById: user.id } });
+      const addition = await prisma.receipt.create({
+        data: { storageLocationId: ids.storage, receivedOn: new Date('2026-12-07'), idempotencyKey: `doc-${unique()}-${Date.now()}`, createdById: user.id },
+      });
       const bytes = Buffer.from('%PDF-1.4 test');
       const doc = await prisma.purchaseDocument.create({
-        data: { orderId: order.id, mimeType: 'application/pdf', data: new Uint8Array(bytes), byteSize: bytes.length, createdById: user.id },
+        data: { receiptId: addition.id, mimeType: 'application/pdf', data: new Uint8Array(bytes), byteSize: bytes.length, createdById: user.id },
       });
       return a.get(`/purchase-documents/${doc.id}`);
     },
@@ -292,7 +255,7 @@ const cases: Case[] = [
   },
   {
     name: 'import chairs from a CSV file (5e)',
-    allowed: ADMINS,
+    allowed: EDITORS,
     run: (a) =>
       a.post('/wheelchair-imports', {
         fileName: 'הרשאות.csv',
@@ -330,7 +293,7 @@ describe('permissions matrix (server-enforced)', () => {
 
   it('without a login every data endpoint answers 401', async () => {
     const anonymous = request(app.getHttpServer());
-    for (const path of ['/chair-requests', '/orders', '/suppliers', '/receipts', '/stocktakes', '/purchase-documents/00000000-0000-0000-0000-000000000000', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
+    for (const path of ['/chair-requests', '/stocktakes', '/purchase-documents/00000000-0000-0000-0000-000000000000', '/repairs', `/patients/${ids.patient}`, '/notifications', '/settings/institution', '/accessories', '/wheelchairs', `/wheelchairs/by-qr/${ids.qrToken}`, '/catalogs', '/dashboard', '/patients', '/places', '/users']) {
       expect((await anonymous.get(`/api/v1${path}`)).status, path).toBe(401);
     }
   });
@@ -338,7 +301,7 @@ describe('permissions matrix (server-enforced)', () => {
   it('every change above was written to the audit log with its actor', async () => {
     const actions = await prisma.auditLog.findMany({ where: { actorId: { not: null } }, select: { action: true } });
     const kinds = new Set(actions.map((a) => a.action));
-    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'supplier.created', 'supplier.updated', 'order.created', 'order.updated', 'order.cancelled', 'receipt.created', 'stocktake.opened', 'stocktake.closed', 'wheelchairs.imported']) {
+    for (const action of ['wheelchair.created', 'wheelchair.updated', 'wheelchair.retired', 'wheelchair.qr_rotated', 'settings.updated', 'accessory.created', 'patient.created', 'place.created', 'user.created', 'assignment.created', 'assignment.ended', 'assignment.chain', 'repair.opened', 'repair.closed', 'chair_request.created', 'chair_request.status_changed', 'wheelchairs.added', 'stocktake.opened', 'stocktake.closed', 'wheelchairs.imported']) {
       expect(kinds.has(action), action).toBe(true);
     }
   });

@@ -202,7 +202,8 @@ export function createDemoData(): DemoData {
       id,
       assetCode: formatAssetCode(i + 1),
       modelId: rnd.pick(models).id,
-      seatSizeId: rnd.pick(seatSizes).id,
+      // The first five sizes only: demo chairs keep the sizes they had before 60X45 was added.
+      seatSizeId: rnd.pick(seatSizes.slice(0, 5)).id,
       manufacturer: i % 5 === 3 ? null : rnd.pick(manufacturers),
       footrestType: i % 6 === 5 ? null : rnd.pick(footrests),
       armrestType: i % 6 === 5 ? null : rnd.pick(armrests),

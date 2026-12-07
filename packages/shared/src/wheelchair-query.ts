@@ -39,6 +39,7 @@ export function parseWheelchairQuery(params: URLSearchParams): WheelchairQuery {
   const location = params.get('location');
   if (location) query.locationId = location;
   if (params.get('left') === '1') query.patientLeft = true;
+  if (params.get('own') === 'private') query.privateOnly = true;
   if (params.get('active') === '1') query.hideRetired = true;
   const mine = params.getAll('dept').filter(Boolean);
   if (mine.length) query.myDepartmentIds = mine;
@@ -65,6 +66,7 @@ export function toWheelchairSearchParams(query: WheelchairQuery): URLSearchParam
   for (const s of query.seatSizeIds ?? []) params.append('size', s);
   if (query.locationId) params.set('location', query.locationId);
   if (query.patientLeft) params.set('left', '1');
+  if (query.privateOnly) params.set('own', 'private');
   if (query.hideRetired) params.set('active', '1');
   for (const d of query.myDepartmentIds ?? []) params.append('dept', d);
   if (query.sortBy && query.sortBy !== 'assetCode') params.set('sort', query.sortBy);

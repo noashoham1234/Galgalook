@@ -10,14 +10,11 @@ const PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n1 0 obj<<>>end
 const catalog: ReaderCatalog = {
   models: [{ id: 'm-tis', name: 'TIS' }],
   seatSizes: [{ id: 's-4545', label: '45X45' }],
-  suppliers: [{ id: 'sup-1', name: 'ספק הדגמה' }],
 };
 const answer = {
-  supplierId: 'sup-1',
-  supplierName: 'ספק הדגמה בע"מ',
   documentDate: '2026-12-01',
   documentNumber: '77',
-  lines: [{ description: 'TIS 45/45', modelId: 'm-tis', seatSizeId: 's-4545', quantity: 2, unitPrice: 950 }],
+  lines: [{ description: 'TIS 45/45', modelId: 'm-tis', seatSizeId: 's-4545', quantity: 2 }],
 };
 
 /** The parts of the request the tests look at. */
@@ -71,7 +68,7 @@ describe('ClaudeReceiptReader', () => {
       new ClaudeReceiptReader('sk-test', fakeClient(response).client).read(decodeReceiptFile(PNG), catalog);
     await expect(read({ stop_reason: 'refusal', content: [] })).rejects.toMatchObject({ reason: 'refused' });
     await expect(read(textAnswer('not json'))).rejects.toMatchObject({ reason: 'shape' });
-    await expect(read(textAnswer({ supplierId: null }))).rejects.toMatchObject({ reason: 'shape' });
+    await expect(read(textAnswer({ documentDate: null }))).rejects.toMatchObject({ reason: 'shape' });
     await expect(read({ ...textAnswer(answer), stop_reason: 'max_tokens' })).rejects.toMatchObject({ reason: 'shape' });
     const apiError = new Anthropic.APIError(529, undefined, 'overloaded', undefined);
     await expect(read(apiError)).rejects.toBeInstanceOf(ReceiptReadError);

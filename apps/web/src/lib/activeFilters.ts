@@ -45,6 +45,9 @@ export function buildFilterChips(query: WheelchairQuery, catalogs: Catalogs | un
       remove: { seatSizeIds: without(query.seatSizeIds!, sizeId) },
     });
   }
+  if (query.privateOnly) {
+    chips.push({ key: 'private', label: 'כיסאות פרטיים', remove: { privateOnly: undefined } });
+  }
   if (query.patientLeft) {
     chips.push({ key: 'left', label: 'כיסאות של מטופלים שעזבו', remove: { patientLeft: undefined } });
   }

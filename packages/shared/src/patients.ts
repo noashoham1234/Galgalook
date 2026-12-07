@@ -192,6 +192,28 @@ export interface PatientListItem {
   waitingSince: string | null;
   /** "ציוד נלווה" of the patient (4R-e), sorted by name; deactivated ones are marked. */
   accessories: Array<{ id: string; name: string; active: boolean }>;
+  /** When the patient was added ("נוסף/ה ב-…" tells two patients with the same name apart; "האחרון שנוסף קודם"). */
+  createdAt: string;
+}
+
+/** Patient lists (2026-12-07): by name (last name, then first name) – the default – or the newest first. */
+export const PATIENT_SORTS = ['name', 'newest'] as const;
+export type PatientSort = (typeof PATIENT_SORTS)[number];
+export const PATIENT_SORT_LABELS: Record<PatientSort, string> = { name: 'לפי א"ב', newest: 'האחרון שנוסף קודם' };
+
+type Sortable = { lastName: string | null; firstName: string | null; lastNameEn: string | null; firstNameEn: string | null; createdAt: string };
+const byText = (a: string | null, b: string | null) => (a ?? '').localeCompare(b ?? '', 'he');
+
+/** A sorted copy. Names fall back to English (a patient may have only English names); same names: the older first. */
+export function sortPatients<T extends Sortable>(list: readonly T[], sort: PatientSort = 'name'): T[] {
+  const copy = [...list];
+  if (sort === 'newest') return copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return copy.sort(
+    (a, b) =>
+      byText(a.lastName ?? a.lastNameEn, b.lastName ?? b.lastNameEn) ||
+      byText(a.firstName ?? a.firstNameEn, b.firstName ?? b.firstNameEn) ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 /** One chair a patient had (or has), newest first. */

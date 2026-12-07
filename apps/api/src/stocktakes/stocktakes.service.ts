@@ -17,7 +17,7 @@ import type { closeStocktakeSchema, countStocktakeSchema, openStocktakeSchema } 
 import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
-import { isUuid } from '../orders/order-records.ts';
+import { isUuid } from '../common/uuid.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { chairInclude, chairLocation } from '../wheelchairs/wheelchair-views.ts';
 

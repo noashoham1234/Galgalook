@@ -30,7 +30,7 @@ export async function notifyRequestStatus(
  * manager: one notification per person per chair (their most urgent / oldest request). Nothing is assigned automatically. Call it after
  * the chair's new state was written, in the same transaction.
  */
-export async function notifyMatchingChair(tx: Tx, wheelchairId: string, options: { exceptRequestIds?: ReadonlySet<string> } = {}) {
+export async function notifyMatchingChair(tx: Tx, wheelchairId: string) {
   const chair = await tx.wheelchair.findUnique({
     where: { id: wheelchairId },
     select: { id: true, lifecycle: true, condition: true, modelId: true, seatSizeId: true, assignments: { where: { endedAt: null }, select: { id: true } } },
@@ -42,8 +42,6 @@ export async function notifyMatchingChair(tx: Tx, wheelchairId: string, options:
       modelId: chair.modelId,
       seatSizeId: chair.seatSizeId,
       patient: { active: true },
-      // Requests already told "הכיסא שהוזמן הגיע" for this receiving (Phase 5b).
-      ...(options.exceptRequestIds?.size ? { id: { notIn: [...options.exceptRequestIds] } } : {}),
     },
     select: { id: true, requestedById: true, requestedBy: { select: { active: true } } },
     orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
@@ -66,33 +64,4 @@ export async function notifyMatchingChair(tx: Tx, wheelchairId: string, options:
     for (const m of managers) tell(m.id, r.id);
   }
   await tx.notification.createMany({ data });
-}
-
-/**
- * "ordered_chair_arrived" (Phase 5b, user decision 2026-12-03): chairs were received for an order;
- * every request linked to that order, still "הוזמן", for exactly the received model + size (patient
- * in the institution) – its requester is told, with one of the new chairs (request i → chair i,
- * most urgent / oldest first). The request stays "הוזמן". Returns the ids of the requests told,
- * so the "כיסא מתאים התפנה" notice of the same chairs can skip them.
- */
-export async function notifyOrderedChairArrived(
-  tx: Tx,
-  input: { orderId: string; modelId: string; seatSizeId: string; chairIds: readonly string[] },
-): Promise<Set<string>> {
-  const told = new Set<string>();
-  if (input.chairIds.length === 0) return told;
-  const requests = await tx.chairRequest.findMany({
-    where: { orderId: input.orderId, status: 'ordered', modelId: input.modelId, seatSizeId: input.seatSizeId, patient: { active: true } },
-    select: { id: true, requestedById: true, requestedBy: { select: { active: true } } },
-    orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
-  });
-  const data: Prisma.NotificationCreateManyInput[] = [];
-  requests.forEach((r, i) => {
-    told.add(r.id);
-    if (r.requestedBy.active) {
-      data.push({ userId: r.requestedById, kind: 'ordered_chair_arrived', chairRequestId: r.id, wheelchairId: input.chairIds[i % input.chairIds.length]! });
-    }
-  });
-  if (data.length) await tx.notification.createMany({ data });
-  return told;
 }

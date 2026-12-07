@@ -137,11 +137,40 @@ export const eventInclude = {
   fromLocation: { select: { name: true } },
   toLocation: { select: { name: true } },
   actor: { select: { fullName: true } },
-  wheelchair: { select: { assetNumber: true } },
+  wheelchair: { select: { assetNumber: true, model: { select: { name: true } }, seatSize: { select: { widthCm: true, depthCm: true } } } },
 } satisfies Prisma.LocationEventInclude;
 
-export function toEventView(e: Prisma.LocationEventGetPayload<{ include: typeof eventInclude }>): LocationEventView {
+type EventRow = Prisma.LocationEventGetPayload<{ include: typeof eventInclude }>;
+type PatientNames = { from: string | null; to: string | null };
+
+/**
+ * The patients of each move: an assignment that started at the same moment (same chair) is the
+ * receiver, one that ended then is the one the chair left (every flow writes both with one time).
+ */
+export async function eventPatients(db: Pick<Prisma.TransactionClient, 'assignment'>, events: EventRow[]): Promise<Map<string, PatientNames>> {
+  const result = new Map<string, PatientNames>();
+  if (events.length === 0) return result;
+  const ats = [...new Set(events.map((e) => e.at.getTime()))].map((t) => new Date(t));
+  const rows = await db.assignment.findMany({
+    where: { wheelchairId: { in: [...new Set(events.map((e) => e.wheelchairId))] }, OR: [{ startedAt: { in: ats } }, { endedAt: { in: ats } }] },
+    select: { wheelchairId: true, startedAt: true, endedAt: true, patient: { select: { firstName: true, lastName: true, firstNameEn: true, lastNameEn: true } } },
+  });
+  for (const e of events) {
+    const t = e.at.getTime();
+    const to = rows.find((r) => r.wheelchairId === e.wheelchairId && r.startedAt.getTime() === t);
+    const from = rows.find((r) => r.wheelchairId === e.wheelchairId && r.endedAt?.getTime() === t);
+    result.set(e.id, { from: from ? formatPatientName(from.patient) : null, to: to ? formatPatientName(to.patient) : null });
+  }
+  return result;
+}
+
+export function toEventView(e: EventRow, patients?: Map<string, PatientNames>): LocationEventView {
+  const names = patients?.get(e.id);
   return {
+    modelName: e.wheelchair.model?.name ?? null,
+    seatSizeLabel: e.wheelchair.seatSize ? formatSeatSize(e.wheelchair.seatSize) : null,
+    fromPatientName: names?.from ?? null,
+    toPatientName: names?.to ?? null,
     id: e.id,
     wheelchairId: e.wheelchairId,
     assetCode: formatAssetCode(e.wheelchair.assetNumber),
