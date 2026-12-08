@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
 
 /**
  * 4d – chair requests (waiting list) and the bell for every user.
@@ -275,4 +275,76 @@ test('management handles requests (2026-12-02) but creates none', async ({ page 
   await expect(page.getByRole('button', { name: 'בקשה חדשה' })).toHaveCount(0);
   // Everyone has the bell now.
   await expect(page.getByRole('button', { name: /^התראות/ })).toBeVisible();
+});
+
+test('phone (2026-12-08): the physio manager handles requests from the menu – "הוזמן", "התקבל", cancel, history – on a narrow screen', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the phone menu and a narrow screen');
+  const setup = await api(page, testInfo);
+  const received = await setup.patient(unique(testInfo, 'מתקבל'));
+  const cancelled = await setup.patient(unique(testInfo, 'מבוטל'));
+  const login = await page.request.post('/api/v1/auth/login', {
+    headers: { 'x-galgalook-client': 'web' },
+    data: { fullName: PHYSIO.fullName, password: PHYSIO.password },
+  });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  for (const p of [received, cancelled]) {
+    const res = await page.request.post('/api/v1/chair-requests', {
+      headers,
+      data: { patientId: p.id, modelId: setup.model.id, seatSizeId: setup.size.id, urgency: 5, note: '' },
+    });
+    expect(res.status(), await res.text()).toBeLessThan(400);
+  }
+
+  // A physiotherapist: no "בקשות לכיסאות" in the phone menu.
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/locations');
+  await phoneMenuButton(page).click();
+  await expect(page.getByRole('dialog', { name: 'תפריט' }).getByRole('link', { name: 'בקשות לכיסאות' })).toHaveCount(0);
+
+  // The physio manager: from the menu (group "כלים").
+  await loginViaApi(page, ADMIN);
+  await page.goto('/locations');
+  await phoneMenuButton(page).click();
+  await page.getByRole('dialog', { name: 'תפריט' }).getByRole('link', { name: 'בקשות לכיסאות' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'בקשות לכיסאות' })).toBeVisible();
+
+  const row = (p: { displayName: string }) => page.locator(`[data-request-row="${p.displayName}"]`);
+  const act = async (p: { displayName: string }, item: string) => {
+    await closeToasts(page);
+    await row(p).getByRole('button', { name: `פעולות לבקשה של ${p.displayName}` }).click();
+    await page.locator('[data-action-menu]').getByRole('button', { name: item }).click();
+  };
+  await act(received, 'סימון "הוזמן"');
+  await expect(row(received)).toContainText('הוזמן');
+  await act(received, 'סימון "התקבל"');
+  await expect(row(received)).toHaveCount(0);
+  await act(cancelled, 'ביטול הבקשה');
+  await page.getByRole('alertdialog', { name: 'ביטול הבקשה' }).getByRole('button', { name: 'ביטול הבקשה', exact: true }).click();
+  await expect(row(cancelled)).toHaveCount(0);
+
+  // History: both rows and the summary, nothing wider than the screen.
+  await page.getByRole('tab', { name: 'היסטוריה' }).click();
+  const history = page.locator('[data-history-rows]');
+  await expect(history).toContainText(received.displayName);
+  await expect(history).toContainText(cancelled.displayName);
+  await expect(page.locator('[data-history-summary]')).toContainText(sizeOf(testInfo).label);
+  const fits = await page.evaluate(() => {
+    const table = document.querySelector('[data-history-summary]')!;
+    // A one-word heading ("הוזמנו", "בוטלו") stays on one line – never broken inside the word.
+    const brokenWords = [...table.querySelectorAll('th')]
+      .filter((th) => !th.textContent!.trim().includes(' '))
+      .filter((th) => {
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      })
+      .map((th) => th.textContent);
+    return {
+      page: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      table: table.scrollWidth <= table.parentElement!.clientWidth,
+      brokenWords,
+    };
+  });
+  expect(fits).toEqual({ page: true, table: true, brokenWords: [] });
+  if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/requests-phone-history-data.png`, fullPage: true });
 });

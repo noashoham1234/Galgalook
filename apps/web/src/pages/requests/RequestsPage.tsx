@@ -26,7 +26,8 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
       </section>
     );
   }
-  const cell = 'px-3 py-2 text-start';
+  // Phones (2026-12-08): break only between words – `main` lets long words break anywhere ("הוז/מנו").
+  const cell = 'px-2 py-2 text-start [overflow-wrap:normal] sm:px-3';
   return (
     <div className="space-y-6">
       <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="history-summary">
@@ -47,7 +48,7 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
               {summary.map((row) => (
                 <tr key={`${row.modelId}|${row.seatSizeId}`}>
                   <th scope="row" className={`${cell} font-semibold`}>
-                    {row.modelName} · <span className="ltr-nums">{row.seatSizeLabel}</span>
+                    {row.modelName} <span className="whitespace-nowrap">· <span className="ltr-nums">{row.seatSizeLabel}</span></span>
                   </th>
                   <td className={`${cell} ltr-nums`}>{row.ordered}</td>
                   <td className={`${cell} ltr-nums`}>{row.received}</td>

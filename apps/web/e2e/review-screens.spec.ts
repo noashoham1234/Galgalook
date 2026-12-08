@@ -242,9 +242,8 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
       manufacturer: '', serialNumber: '', acquisitionDate: '', footrestType: '', armrestType: '', accessoryIds: [], notes: '',
     },
   });
-  await page.goto('/requests');
-  await expect(page.locator('[data-request-row]').first()).toBeVisible();
-  await shot('requests-physio', true);
+  // A physiotherapist has no requests screen (4R-a); the bell has the notice.
+  await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: /^התראות/ }).click();
   await expect(page.getByRole('region', { name: 'התראות' }).getByRole('listitem').first()).toBeVisible();
   await shot('bell');
@@ -265,9 +264,12 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
   await page.getByRole('button', { name: /^פעולות לבקשה של/ }).first().click();
   await shot('request-actions');
   await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'היסטוריה' }).click();
+  await page.waitForLoadState('networkidle');
+  await shot('requests-history', true);
   if (project === 'desktop') {
     await page.goto('/');
-    await expect(page.getByRole('region', { name: 'הזמנות ובקשות' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /בקשות פתוחות/ }).first()).toBeVisible();
     await shot('dashboard', true);
   }
 });
