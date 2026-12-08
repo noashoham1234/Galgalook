@@ -129,13 +129,20 @@ test('the chair page header buttons share one height; "הוצאה משימוש" 
   expect(box.x + box.width).toBeLessThanOrEqual(width);
 });
 
-test('the edit form shows the condition but does not change it', async ({ page, isMobile }) => {
+test('the edit form has no condition (2026-12-08) and saving never changes it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'editing is on the computer chair page');
   const chair = await newChair(page);
   await loginViaApi(page, PHYSIO);
+  // Send it to repair, then edit and save: it stays "בתיקון".
+  await page.goto(`/wheelchairs/${chair.id}`);
+  await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
+  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
   await page.goto(`/wheelchairs/${chair.id}/edit`);
-  await expect(page.getByText('משתנה רק דרך "שליחה לתיקון" / "חזר מתיקון" בדף הכיסא.')).toBeVisible();
-  await expect(page.getByLabel('מצב תקינות')).toHaveCount(0);
+  await expect(page.getByText('מצב תקינות')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'יצרן (רשות)', exact: true }).fill('יצרן עריכה');
+  await page.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(chair.assetCode);
+  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
 });
 
 test('management sees the maintenance screen without repair buttons', async ({ page }) => {

@@ -5,17 +5,15 @@ import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
 test.skip(({ isMobile }) => isMobile, 'the dashboard is for computers');
 
-test('cards, status bar, chart with patients, "מה דורש טיפול היום", storage rooms, free stock table', async ({ page }) => {
+test('cards, chart with patients, "מה דורש טיפול היום", storage rooms, free stock table', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/');
   const cards = page.getByRole('region', { name: 'סיכום מצב המלאי' });
   await expect(cards.getByRole('link')).toHaveCount(7);
   await expect(cards.getByRole('link', { name: /משויכים/ })).toContainText(/ניצולת \d+%/);
 
-  // The status bar: 4 legend entries, each a link to the filtered list.
-  const bar = page.locator('[data-status-bar]');
-  await expect(bar.locator('[data-status-legend]')).toHaveCount(4);
-  await expect(bar.locator('[data-status-legend="available"]')).toHaveAttribute('href', '/wheelchairs?status=available');
+  // No "כל הכיסאות לפי מצב" bar (removed 2026-12-08).
+  await expect(page.locator('[data-status-bar]')).toHaveCount(0);
 
   // The department table (for screen readers in chart view) has the patients column.
   await expect(page.locator('[data-patients-cell]')).toHaveCount(10);

@@ -8,7 +8,11 @@ import { usePatients } from '../../api/patients.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { buttonClass, cardClass } from '../../components/ui.ts';
+import { ManualLabelDialog } from './ManualLabelDialog.tsx';
+import type { ManualLabel } from '../../labels/manualLabels.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
+
+type ManualAdd = (label: Omit<ManualLabel, 'key'>, patientIds: string[]) => void;
 
 const checkbox = 'size-5 shrink-0 accent-teal-700';
 
@@ -25,7 +29,10 @@ function toggle(set: ReadonlySet<string>, id: string, on: boolean): Set<string> 
  * (no browser drop-down, which went off the screen), "כל המחלקות" first; a search by name.
  * The print bar appears at the bottom once someone is chosen.
  */
-function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
+function PickPatients({ onDone, onManual }: { onDone: (ids: string[]) => void; onManual: ManualAdd }) {
+  // "מדבקה ידנית" opens right here (2026-12-08): "ביטול" stays on this list with the choice kept; adding
+  // a label goes to printing together with the patients chosen so far.
+  const [manualOpen, setManualOpen] = useState(false);
   const catalogs = useCatalogs();
   const [departmentId, setDepartmentId] = useState('');
   const [q, setQ] = useState<string | undefined>(undefined);
@@ -48,6 +55,11 @@ function PickPatients({ onDone }: { onDone: (ids: string[]) => void }) {
   );
   return (
     <>
+      <button type="button" className={buttonClass('secondary')} onClick={() => setManualOpen(true)} data-manual-start>
+        <PenLine aria-hidden="true" className="size-5" />
+        מדבקה ידנית
+      </button>
+      {manualOpen ? <ManualLabelDialog onAdd={(label) => onManual(label, [...selected])} onClose={() => setManualOpen(false)} /> : null}
       <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-label="בחירת מטופלים">
         <div role="group" aria-label="מחלקה" className="flex flex-wrap gap-2">
           {chip('', 'כל המחלקות')}
@@ -189,15 +201,9 @@ export function LabelsStart({
 }: {
   onPatients: (ids: string[]) => void;
   onChairs: (ids: string[]) => void;
-  /** "מדבקה ידנית" (2026-12-06): a name label typed by hand, printed with (or without) patients. */
-  onManual: () => void;
+  /** "מדבקה ידנית": a label typed by hand, printed with the patients chosen so far. */
+  onManual: ManualAdd;
 }) {
-  const manualButton = (
-    <button type="button" className={buttonClass('secondary')} onClick={onManual} data-manual-start>
-      <PenLine aria-hidden="true" className="size-5" />
-      מדבקה ידנית
-    </button>
-  );
   const phone = useIsPhone();
   const [mode, setMode] = useState<'names' | 'chairs' | null>(null);
   const buttons = (
@@ -224,10 +230,7 @@ export function LabelsStart({
         {buttons}
         {/* key: switching resets the other list's choice. */}
         {mode === 'names' ? (
-          <>
-            {manualButton}
-            <PickPatients key="names" onDone={onPatients} />
-          </>
+          <PickPatients key="names" onDone={onPatients} onManual={onManual} />
         ) : mode === 'chairs' ? (
           <PickChairs key="chairs" onDone={onChairs} />
         ) : null}
@@ -246,10 +249,7 @@ export function LabelsStart({
         {mode === 'names' ? 'מדבקות שם' : 'ברקודים לכיסאות'}
       </h2>
       {mode === 'names' ? (
-        <>
-          {manualButton}
-          <PickPatients onDone={onPatients} />
-        </>
+        <PickPatients onDone={onPatients} onManual={onManual} />
       ) : (
         <PickChairs onDone={onChairs} />
       )}

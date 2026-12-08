@@ -1,36 +1,33 @@
-import { formatEnglishName, formatPatientName, type NameLabelPatient } from '@galgalook/shared';
+import type { NameLabelPatient } from '@galgalook/shared';
 
 /**
- * A manual name label (2026-12-06): typed on the print screen for someone not in the system (or with
- * other details) and printed with the chosen patients, in the same design and background. It is
- * never sent to the server, never saved and never audited – it lives only on this screen.
+ * A manual name label (2026-12-06; two free lines since 2026-12-08): typed on the print screen and
+ * printed with the chosen patients, in the same design and background. "שורה ראשונה" takes the place
+ * and size of the Hebrew name, "שורה שנייה" (optional, also Hebrew) those of the English name; the
+ * department strip stays; no accessories, no transliteration. Never sent to the server, never saved,
+ * never audited – it lives only on this screen.
  */
 export interface ManualLabel {
   key: number;
-  lastName: string;
-  firstName: string;
-  lastNameEn: string;
-  firstNameEn: string;
+  firstLine: string;
+  secondLine: string;
   departmentName: string;
-  accessories: string[];
 }
 
 /** The label as the name-label layout expects it (an id that cannot clash with a patient's). */
 export function manualToLabelPatient(m: ManualLabel): NameLabelPatient {
-  const names = {
-    firstName: m.firstName.trim() || null,
-    lastName: m.lastName.trim() || null,
-    firstNameEn: m.firstNameEn.trim() || null,
-    lastNameEn: m.lastNameEn.trim() || null,
-  };
+  const second = m.secondLine.trim();
   return {
     id: `manual-${m.key}`,
-    ...names,
-    displayName: formatPatientName(names),
+    firstName: null,
+    lastName: null,
+    firstNameEn: null,
+    lastNameEn: null,
+    displayName: m.firstLine.trim(),
     departmentName: m.departmentName,
-    englishName: formatEnglishName(names),
+    englishName: second || null,
     firstNameEnAuto: false,
     lastNameEnAuto: false,
-    accessories: m.accessories,
+    accessories: [],
   };
 }

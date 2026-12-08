@@ -27,7 +27,7 @@ interface Confirm {
 }
 
 /**
- * "ייבוא כיסאות מקובץ" (Phase 5e): a CSV (from Excel) with דגם, מידה, מחסן (+ יצרן, מספר סידורי,
+ * "ייבוא כיסאות מקובץ" (Phase 5e): a CSV (from Excel) with דגם, מידה, מחסן (+ יצרן,
  * תאריך רכישה, הערות). A preview first – the rows ready and the rows with a problem (not imported);
  * then the duplicate checks (the same file again, serial numbers that exist / repeat) ask for a
  * confirmation; at the end the codes and "הדפסת ברקודים".
@@ -114,7 +114,7 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
         <CsvFileButton
           label={file ? 'בחירת קובץ אחר' : 'בחירת קובץ'}
           sampleHref={CSV_SAMPLES.chairs}
-          hint="קובץ CSV (אפשר לשמור מאקסל) עם העמודות: דגם, מידה, מחסן, ואם יש – יצרן, מספר סידורי, תאריך רכישה, הערות. כל שורה היא כיסא אחד."
+          hint="קובץ CSV (אפשר לשמור מאקסל) עם העמודות: דגם, מידה, מחסן, ואם יש – יצרן, תאריך רכישה, הערות. כל שורה היא כיסא אחד."
           onRows={read}
           disabled={!catalogs.data}
         />
@@ -142,7 +142,6 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
                       <th scope="col" className="px-2 py-1 text-start">שורה</th>
                       <th scope="col" className="px-2 py-1 text-start">דגם · מידה</th>
                       <th scope="col" className="px-2 py-1 text-start">מחסן</th>
-                      <th scope="col" className="px-2 py-1 text-start">מספר סידורי</th>
                       <th scope="col" className="px-2 py-1 text-start">תאריך רכישה</th>
                     </tr>
                   </thead>
@@ -154,7 +153,6 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
                           {models.get(c.modelId)} · <span className="ltr-nums">{sizes.get(c.seatSizeId)}</span>
                         </td>
                         <td className="px-2 py-1">{rooms.get(c.storageLocationId)}</td>
-                        <td className="ltr-nums px-2 py-1">{c.serialNumber ?? '—'}</td>
                         <td className="ltr-nums px-2 py-1">{c.acquisitionDate ? formatDate(c.acquisitionDate) : '—'}</td>
                       </tr>
                     ))}

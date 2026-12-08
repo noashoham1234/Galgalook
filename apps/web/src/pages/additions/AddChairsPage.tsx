@@ -1,7 +1,6 @@
 import {
   addChairsSchema,
   assetCodeRanges,
-  DUPLICATE_SERIAL_CODE,
   formatSeatSize,
   MAX_CHAIRS_PER_ADDITION,
   requestsReceivedText,
@@ -21,6 +20,7 @@ import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { todayIsoDate } from '../../lib/format.ts';
 import { StorageChoice } from '../assignments/AssignmentFields.tsx';
+import { NewPrivateChairForm } from '../wheelchairs/WheelchairFormPage.tsx';
 import { ChairImportDialog } from './ChairImportDialog.tsx';
 import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ScanParts.tsx';
 
@@ -36,7 +36,8 @@ interface Line {
   modelId: string;
   seatSizeId: string;
   quantity: string;
-  serials: string[];
+  /** "יצרן" (optional) for every chair of the line. */
+  manufacturer: string;
   /** The text of the order document line this was filled from. */
   fromDocument?: string;
 }
@@ -63,9 +64,10 @@ function WayCard({ icon, title, hint, chosen, onClick }: { icon: ReactNode; titl
 /**
  * "הוספת כיסאות" (2026-12-07; replaces "הוספת כיסא" in the chair list – the institution orders in its own
  * system): by hand, from a scanned order document (only when the server has a reader), or from a CSV
- * (Excel) file. Several models at once; one storage room; a date (today by default, any date allowed);
- * optional serial numbers and note. At the end: the codes and "הדפסת ברקודים". A single chair with every
- * detail (rests, a private chair…) is still added in the full form.
+ * (Excel) file. Several models at once (model, size, quantity, manufacturer); one storage room; the
+ * acquisition date (today by default, any date allowed); notes. At the end: the codes and "הדפסת ברקודים".
+ * 2026-12-08: no serial numbers; "של מי הכיסא" first – a private chair is one chair for its owner (the
+ * chair form's fields, NewPrivateChairForm).
  */
 export function AddChairsPage() {
   const catalogs = useCatalogs();
@@ -73,7 +75,7 @@ export function AddChairsPage() {
   const add = useAddChairs();
   const navigate = useNavigate();
   const nextKey = useRef(1);
-  const newLine = (): Line => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', serials: [] });
+  const newLine = (): Line => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', manufacturer: '' });
   const [way, setWay] = useState<'manual' | 'scan'>('manual');
   const [importing, setImporting] = useState(false);
   const [key, setKey] = useState(newIdempotencyKey);
@@ -83,7 +85,7 @@ export function AddChairsPage() {
   const [note, setNote] = useState('');
   const [scan, setScan] = useState<{ suggestion: ReceiptSuggestion; file: string | null } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [confirmSerial, setConfirmSerial] = useState<string | null>(null);
+  const [ownership, setOwnership] = useState<'institution' | 'private'>('institution');
   const [done, setDone] = useState<ChairAdditionView | null>(null);
 
   const clear = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
@@ -97,7 +99,7 @@ export function AddChairsPage() {
         modelId: l.modelId ?? '',
         seatSizeId: l.seatSizeId ?? '',
         quantity: String(l.quantity ?? 1),
-        serials: [],
+        manufacturer: '',
         fromDocument: l.description,
       }),
     );
@@ -105,14 +107,13 @@ export function AddChairsPage() {
     setErrors({});
   };
 
-  const submit = async (allowDuplicateSerials = false) => {
+  const submit = async () => {
     const input = {
       idempotencyKey: key,
       storageLocationId: storageLocationId ?? '',
       receivedOn,
       note,
-      lines: lines.map((l) => ({ modelId: l.modelId, seatSizeId: l.seatSizeId, quantity: l.quantity, serialNumbers: Array.from({ length: count(l.quantity) }, (_, k) => l.serials[k] ?? '') })),
-      allowDuplicateSerials,
+      lines: lines.map((l) => ({ modelId: l.modelId, seatSizeId: l.seatSizeId, quantity: l.quantity, manufacturer: l.manufacturer })),
       receiptFile: scan?.file ?? null,
     };
     const parsed = addChairsSchema.safeParse(input);
@@ -122,11 +123,8 @@ export function AddChairsPage() {
     }
     try {
       setDone(await add.mutateAsync(input));
-      setConfirmSerial(null);
       window.scrollTo(0, 0);
     } catch (e) {
-      if (e instanceof ApiError && e.code === DUPLICATE_SERIAL_CODE) return setConfirmSerial(e.message);
-      setConfirmSerial(null);
       if (e instanceof ApiError && e.fieldErrors.length) setErrors(toErrors(e.fieldErrors));
       else setErrors({ form: e instanceof ApiError ? e.message : 'ההוספה נכשלה. נסו שוב.' });
       focusFirstError();
@@ -223,6 +221,35 @@ export function AddChairsPage() {
         </Link>
       </section>
 
+      {way === 'manual' ? (
+        <fieldset className={`${cardClass} mb-4 p-4 sm:p-6`} data-addition-ownership>
+          <legend className="sr-only">של מי הכיסא</legend>
+          <p className="mb-2 font-medium text-navy-900">
+            של מי הכיסא <span className="text-red-700" aria-hidden="true">*</span>
+          </p>
+          <div className="flex flex-wrap gap-x-6">
+            {(
+              [
+                ['institution', 'של המוסד'],
+                ['private', 'פרטי (של מטופל/ת)'],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 text-navy-900">
+                <input type="radio" name="addition-ownership" className="size-5 accent-teal-700" checked={ownership === value} onChange={() => setOwnership(value)} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-sm text-navy-600">
+            {ownership === 'private' ? 'כיסא פרטי נוסף אחד-אחד ומשויך מיד לבעלים שלו/ה.' : 'קודי הכיסאות ניתנים אוטומטית ומוצגים בסיכום.'}
+          </p>
+        </fieldset>
+      ) : null}
+      {way === 'manual' && ownership === 'private' ? (
+        catalogs.data ? (
+          <NewPrivateChairForm catalogs={catalogs.data} />
+        ) : null
+      ) : (
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -247,7 +274,6 @@ export function AddChairsPage() {
           <legend className="mb-1 text-lg font-bold text-navy-950">מה מוסיפים</legend>
           {lines.map((line, i) => {
             const err = (k: string) => errors[`lines.${i}.${k}`] || undefined;
-            const n = count(line.quantity);
             return (
               <div key={line.key} data-addition-line={i} className="space-y-3 rounded-lg border border-navy-200 p-3">
                 <div className="flex items-center justify-between gap-2">
@@ -272,7 +298,7 @@ export function AddChairsPage() {
                     {line.modelId && line.seatSizeId ? '' : ' – יש לבחור דגם ומידה'}
                   </p>
                 ) : null}
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <Field label="דגם" required error={err('modelId')}>
                     {(p) => (
                       <select
@@ -331,26 +357,10 @@ export function AddChairsPage() {
                       />
                     )}
                   </Field>
+                  <Field label="יצרן (רשות)" error={err('manufacturer')}>
+                    {(p) => <input {...p} value={line.manufacturer} onChange={(e) => setLine(i, { manufacturer: e.target.value })} className={inputClass} autoComplete="off" />}
+                  </Field>
                 </div>
-                {n > 0 ? (
-                  <details data-serials>
-                    <summary className="cursor-pointer text-sm font-medium text-navy-800">מספרים סידוריים (רשות)</summary>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                      {Array.from({ length: n }, (_, k) => (
-                        <input
-                          key={k}
-                          aria-label={`מספר סידורי לכיסא ${k + 1} – דגם ${i + 1}`}
-                          value={line.serials[k] ?? ''}
-                          onChange={(e) => setLine(i, { serials: Object.assign([...line.serials], { [k]: e.target.value }) })}
-                          className={`${inputClass} ltr-nums`}
-                          dir="ltr"
-                          autoComplete="off"
-                          placeholder={`כיסא ${k + 1}`}
-                        />
-                      ))}
-                    </div>
-                  </details>
-                ) : null}
               </div>
             );
           })}
@@ -371,7 +381,7 @@ export function AddChairsPage() {
           error={errors.storageLocationId || null}
         />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="תאריך" required hint="תאריך הרכישה של הכיסאות – אפשר לבחור תאריך מוקדם או מאוחר יותר" error={errors.receivedOn || undefined}>
+          <Field label="תאריך רכישה" required hint="היום, או תאריך מוקדם או מאוחר יותר" error={errors.receivedOn || undefined}>
             {(p) => (
               <input
                 {...p}
@@ -385,35 +395,23 @@ export function AddChairsPage() {
               />
             )}
           </Field>
-          <Field label="הערה (רשות)" error={errors.note || undefined}>
+          <Field label="הערות (רשות)" hint="נשמרות בכל אחד מהכיסאות" error={errors.note || undefined}>
             {(p) => <input {...p} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} autoComplete="off" />}
           </Field>
         </div>
 
-        {confirmSerial ? (
-          <div role="alert" data-addition-confirm className="space-y-3 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300 ring-inset">
-            <p>{confirmSerial}</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={buttonClass('primary')} disabled={add.isPending} onClick={() => void submit(true)}>
-                להמשיך בכל זאת
-              </button>
-              <button type="button" className={buttonClass('secondary')} onClick={() => setConfirmSerial(null)}>
-                חזרה לתיקון
-              </button>
-            </div>
-          </div>
-        ) : null}
         {errors.form ? (
           <p role="alert" data-invalid="true" className="font-medium text-red-700">
             {errors.form}
           </p>
         ) : null}
         <div className="flex justify-end">
-          <button type="submit" className={buttonClass('primary')} disabled={add.isPending || Boolean(confirmSerial)}>
+          <button type="submit" className={buttonClass('primary')} disabled={add.isPending}>
             {add.isPending ? 'מוסיפים…' : total > 0 ? `הוספת ${total === 1 ? 'כיסא אחד' : `${total} כיסאות`}` : 'הוספה'}
           </button>
         </div>
       </form>
+      )}
       {importing ? <ChairImportDialog onClose={() => setImporting(false)} /> : null}
     </>
   );

@@ -262,7 +262,7 @@ test('stars: a physiotherapist marks own departments; they come first and "המ�
   await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
 });
 
-test('department page (2026-12-07): swipe right = the name label; "ללא כיסא" = assign; a chair = the chair page', async ({ page }) => {
+test('department page (2026-12-08): swipe right = assign, swipe left = the name label; "ללא כיסא" = assign; a chair = the chair page', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await openDepartment(page, 'לשם');
   const row = page.locator('[data-swipe-row]').filter({ has: page.locator('[data-no-chair]') }).first();
@@ -286,15 +286,30 @@ test('department page (2026-12-07): swipe right = the name label; "ללא כיס
   await page.mouse.up();
   await expect(page).not.toHaveURL(/\/labels/);
 
-  // Drag from the middle to the right, slowly, like a finger: the print screen with the patient chosen.
-  // (Measured again: closing the dialog may have scrolled the page.)
-  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const box2 = (await row.boundingBox())!;
-  const y2 = box2.y + 5;
-  await page.mouse.move(box2.x + box2.width * 0.4, y2);
-  await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(box2.x + box2.width * 0.4 + i * 15, y2);
-  await page.mouse.up();
+  await expect(dialog).toHaveCount(0);
+
+  // Drag slowly, like a finger (measured again: closing a dialog may have scrolled the page).
+  const swipe = async (direction: 1 | -1) => {
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const b = (await row.boundingBox())!;
+    const y = b.y + 5;
+    const x = b.x + b.width * (direction === 1 ? 0.3 : 0.7);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) {
+      await page.mouse.move(x + direction * i * 15, y);
+      // Each side its own sign while pulling: teal wheelchair (right) / violet printer (left).
+      if (i === 8) await expect(row.locator('..').locator(`[data-swipe-hint="${direction === 1 ? 'right' : 'left'}"]`)).not.toHaveCSS('opacity', '0');
+    }
+    await page.mouse.up();
+  };
+  // Right (2026-12-08): the assign (chain) dialog of that patient.
+  await swipe(1);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // Left: the print screen with the patient chosen.
+  await swipe(-1);
   await expect(page).toHaveURL(/\/labels\?patients=/);
   await expect(page.getByRole('button', { name: `הסרת ${name} מההדפסה` })).toBeVisible();
   // A new page starts at the top.

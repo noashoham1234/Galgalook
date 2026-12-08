@@ -1,58 +1,69 @@
-import { MapPin } from 'lucide-react';
 import { useState } from 'react';
-import { Field } from '../../components/Field.tsx';
-import { buttonClass, inputClass } from '../../components/ui.ts';
+import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
+import { buttonClass } from '../../components/ui.ts';
 
 /**
- * "סופרים עכשיו: ספיר" (2026-12-08): in a whole-institution stocktake the place being counted is shown
- * large, with "החלפת מקום" next to it – so nobody forgets to switch when moving to another department.
- * Without a place (or while switching) it is a select. Used on the stocktake page and in the scanner.
+ * Where a whole-institution stocktake is counted now (2026-12-08, revised): only the name of the
+ * department or storage room as a heading, and next to it "החלפת מחלקה", which opens the list of
+ * departments and storage rooms at once (one tap chooses). On the stocktake page and in the scanner.
  */
 export function CountPlace({
   places,
   value,
   onChange,
 }: {
-  places: ReadonlyArray<{ id: string; name: string }>;
+  places: ReadonlyArray<{ id: string; name: string; type?: 'department' | 'storage' }>;
   value: string;
   onChange: (id: string) => void;
 }) {
-  const [changing, setChanging] = useState(false);
+  const [open, setOpen] = useState(false);
   const current = places.find((p) => p.id === value);
-  if (current && !changing) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 ring-2 ring-teal-600 ring-inset" data-count-current>
-        <p className="flex items-center gap-2 text-2xl font-bold text-teal-950">
-          <MapPin aria-hidden="true" className="size-6 shrink-0" />
-          סופרים עכשיו: {current.name}
-        </p>
-        <button type="button" className={buttonClass('secondary')} onClick={() => setChanging(true)}>
-          החלפת מקום
-        </button>
-      </div>
-    );
-  }
+  const groups = [
+    { title: 'מחלקות', items: places.filter((p) => p.type !== 'storage') },
+    { title: 'מחסנים', items: places.filter((p) => p.type === 'storage') },
+  ].filter((g) => g.items.length);
   return (
-    <Field label="איפה סופרים עכשיו?" required>
-      {(p) => (
-        <select
-          {...p}
-          value={changing ? '' : value}
-          onChange={(e) => {
-            onChange(e.target.value);
-            if (e.target.value) setChanging(false);
-          }}
-          className={inputClass}
-          data-count-place
-        >
-          <option value="">בחירת מקום</option>
-          {places.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
+    <div className="flex flex-wrap items-center justify-between gap-3" data-count-current={current?.name ?? ''}>
+      <h2 className={`text-2xl font-bold ${current ? 'text-navy-950' : 'text-navy-500'}`}>{current ? current.name : 'לא נבחר מקום'}</h2>
+      <button type="button" className={buttonClass(current ? 'secondary' : 'primary')} onClick={() => setOpen(true)}>
+        {current ? 'החלפת מחלקה' : 'בחירת מחלקה'}
+      </button>
+      {open ? (
+        <Modal open onClose={() => setOpen(false)} title="איפה סופרים עכשיו?">
+          <ModalBody className="space-y-4 pt-2">
+            {groups.map((g) => (
+              <section key={g.title} aria-label={g.title}>
+                <h3 className="mb-2 font-semibold text-navy-700">{g.title}</h3>
+                <ul className="grid grid-cols-2 gap-2">
+                  {g.items.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        aria-pressed={p.id === value}
+                        className={`min-h-12 w-full rounded-lg border-2 px-3 text-start font-medium ${
+                          p.id === value ? 'border-teal-700 bg-teal-50 text-teal-950' : 'border-navy-200 bg-white text-navy-900 hover:bg-navy-50'
+                        }`}
+                        onClick={() => {
+                          onChange(p.id);
+                          setOpen(false);
+                        }}
+                        data-count-option={p.name}
+                      >
+                        {p.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(false)}>
+              ביטול
+            </button>
+          </ModalFooter>
+        </Modal>
+      ) : null}
+    </div>
   );
 }

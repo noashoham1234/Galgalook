@@ -14,7 +14,6 @@ import { formatRelative } from '../lib/format.ts';
 import { AttentionList } from './dashboard/AttentionList.tsx';
 import { DepartmentModelChart } from './dashboard/DepartmentModelChart.tsx';
 import { FreeStockTable } from './dashboard/FreeStockTable.tsx';
-import { StatusBar } from './dashboard/StatusBar.tsx';
 
 const statusCardStyle: Record<WheelchairStatus, string> = {
   available: 'border-s-teal-600',
@@ -148,7 +147,6 @@ export function DashboardPage() {
             <StatCard label="כיסאות פרטיים" value={data.privateChairs} hint="לא נספרים בשאר" accent="border-s-violet-500" to="/wheelchairs?own=private" />
           </section>
 
-          <StatusBar byStatus={data.byStatus} />
 
           <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
             <div className="min-w-0 xl:col-span-2">

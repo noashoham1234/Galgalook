@@ -11,13 +11,16 @@ import { ADMIN, loginViaApi } from './fixtures.ts';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const select = (line: Locator, name: string) => line.getByRole('combobox', { name, exact: true });
 
-test('by hand: two models, a serial number, an older date → the codes and "הדפסת ברקודים"', async ({ page }) => {
+test('by hand: two models, a manufacturer, an older date → the codes and "הדפסת ברקודים"', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs');
   await page.getByRole('link', { name: 'הוספת כיסאות' }).click();
   await expect(page).toHaveURL(/\/wheelchairs\/add$/);
   await expect(page.getByRole('heading', { name: 'הוספת כיסאות', level: 1 })).toBeVisible();
-  await expect(page.getByLabel('תאריך')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByLabel('תאריך רכישה')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  // 2026-12-08: "של מי הכיסא" first; no serial numbers.
+  await expect(page.getByRole('radio', { name: 'של המוסד' })).toBeChecked();
+  await expect(page.getByText('מספר סידורי')).toHaveCount(0);
 
   // Nothing chosen: the errors are shown, nothing is added.
   await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();
@@ -28,15 +31,13 @@ test('by hand: two models, a serial number, an older date → the codes and "ה�
   await select(first, 'דגם').selectOption({ label: 'TIS' });
   await select(first, 'מידה').selectOption({ label: '45X40' });
   await first.getByRole('spinbutton', { name: 'כמות', exact: true }).fill('2');
-  await first.locator('[data-serials] summary').click();
-  const serial = `E2E-ADD-${Date.now() % 1000000}`;
-  await first.getByLabel('מספר סידורי לכיסא 1 – דגם 1').fill(serial);
+  await first.getByRole('textbox', { name: 'יצרן (רשות)', exact: true }).fill('יצרן הוספה');
   await page.getByRole('button', { name: 'הוספת דגם' }).click();
   const second = page.locator('[data-addition-line="1"]');
   await select(second, 'דגם').selectOption({ label: 'ריקליינר' });
   await select(second, 'מידה').selectOption({ label: '40X40' });
   await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
-  await page.getByLabel('תאריך').fill('2024-05-20');
+  await page.getByLabel('תאריך רכישה').fill('2024-05-20');
   await page.getByRole('button', { name: 'הוספת 3 כיסאות' }).click();
 
   await expect(page.getByRole('heading', { name: 'נוספו 3 כיסאות', level: 1 })).toBeVisible();
@@ -79,4 +80,18 @@ test('the full single-chair form is still reachable from "הוספת כיסאו�
   // A new chair: the acquisition date is today by default, and a later date is allowed.
   await expect(page.getByLabel('תאריך רכישה')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByLabel('תאריך רכישה')).not.toHaveAttribute('max', /.+/);
+});
+
+test('a private chair from "הוספת כיסאות": the chair form for one chair, its owner chosen', async ({ page }) => {
+  await loginViaApi(page, ADMIN);
+  await page.goto('/wheelchairs/add');
+  await page.getByRole('radio', { name: 'פרטי (של מטופל/ת)' }).check();
+  await expect(page.getByText('הבעלים *')).toBeVisible();
+  // The fields of the chair form, in this order (2026-12-08).
+  const labels = await page.locator('form label').allTextContents();
+  const order = ['קוד כיסא', 'דגם', 'מידה', 'תאריך רכישה', 'יצרן', 'הערות'].map((l) => labels.findIndex((t) => t.startsWith(l)));
+  expect(order.every((i) => i >= 0)).toBe(true);
+  expect([...order].sort((x, y) => x - y)).toEqual(order);
+  await expect(page.getByText('מספר סידורי')).toHaveCount(0);
+  await expect(page.getByText('משענת')).toHaveCount(0);
 });

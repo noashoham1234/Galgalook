@@ -8,7 +8,7 @@ const catalog = {
     { id: 'tis', name: 'TIS', active: true },
     { id: 'rec', name: 'ריקליינר', active: true },
     { id: 'std', name: 'כס״ג רגיל', active: true },
-    { id: 'dia', name: 'כורסא דיאיזה', active: true },
+    { id: 'dia', name: 'כורסת דיאליזה', active: true },
     { id: 'old', name: 'דגם ישן', active: false },
   ],
   seatSizes: [
@@ -54,9 +54,9 @@ describe('readChairsCsv', () => {
     const fromSample = readChairsCsv(parseCsv(decodeCsvBytes(sample('chairs-sample.csv'))), catalog);
     expect(fromSample.problems).toEqual([]);
     expect(fromSample.chairs.map((c) => [c.line, c.modelId, c.seatSizeId, c.storageLocationId, c.serialNumber, c.acquisitionDate])).toEqual([
-      [2, 'tis', '4540', 'phys', 'SN-1001', '2024-12-31'],
+      [2, 'tis', '4540', 'phys', null, '2024-12-31'],
       [3, 'rec', '4040', 'lobby', null, null],
-      [4, 'std', '4545', 'entry', 'SN-1003', '2023-06-01'],
+      [4, 'std', '4545', 'entry', null, '2023-06-01'],
     ]);
     const r = readChairsCsv(parseCsv('דגם,מידה,מחסן,תאריך רכישה\nTIS,45X40,ספיר,\nTIS,45X40,מחסן מבואה,32/1/2024'), catalog);
     expect(r.chairs).toEqual([]);

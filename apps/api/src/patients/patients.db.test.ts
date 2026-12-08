@@ -158,7 +158,7 @@ describe('places ("מחלקות ומיקומים")', () => {
 
   it('dashboard: per-department counts per model match the chairs', async () => {
     const { body } = await board.get('/dashboard');
-    expect(body.models.map((m: { name: string }) => m.name)).toEqual(['ריקליינר', 'כס״ג רגיל', 'TIS', 'כורסא גריאטרית מרופדת', 'כורסא דיאיזה', 'כיסא ממונע']);
+    expect(body.models.map((m: { name: string }) => m.name)).toEqual(['ריקליינר', 'כס״ג רגיל', 'TIS', 'כורסא גריאטרית מרופדת', 'כורסת דיאליזה', 'כיסא ממונע', 'כיסא קל משקל']);
     for (const d of body.byDepartment) {
       expect(Object.values(d.byModel as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(d.chairs);
     }

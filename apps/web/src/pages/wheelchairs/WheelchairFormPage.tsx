@@ -1,9 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  ARMREST_TYPES,
   assignedWheelchairFormSchema,
-  CONDITIONS,
-  FOOTREST_TYPES,
   formatSeatSize,
   wheelchairFormSchema,
   type Wheelchair,
@@ -24,7 +21,6 @@ import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
-import { armrestLabels, conditionLabels, footrestLabels } from '../../i18n/he.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
 import { todayIsoDate } from '../../lib/format.ts';
 import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
@@ -80,6 +76,7 @@ function WheelchairForm({
   wheelchairId,
   assetCode,
   assignment,
+  hideOwnership = false,
 }: {
   catalogs: Catalogs;
   initial: WheelchairFormInput;
@@ -87,6 +84,8 @@ function WheelchairForm({
   assetCode?: string;
   /** The active assignment of an existing chair: its location is then the patient's department. */
   assignment: AssignmentView | null;
+  /** "הוספת כיסאות" → "פרטי" (2026-12-08): the choice "של מי הכיסא" was made outside the form. */
+  hideOwnership?: boolean;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -167,27 +166,7 @@ function WheelchairForm({
             </select>
           )}
         </Field>
-        {wheelchairId ? (
-          // Editing: the condition changes only through "שליחה לתיקון" / "חזר מתיקון" on the chair page.
-          <div className="flex flex-col gap-1.5">
-            <p className="font-medium text-navy-900">מצב תקינות</p>
-            <p className="flex min-h-11 items-center rounded-lg bg-navy-50 px-3 font-medium text-navy-950">{conditionLabels[watch('condition') ?? 'ready']}</p>
-            <p className="text-sm text-navy-600">משתנה רק דרך "שליחה לתיקון" / "חזר מתיקון" בדף הכיסא.</p>
-          </div>
-        ) : (
-          <Field label="מצב תקינות" required error={errors.condition?.message}>
-            {(p) => (
-              <select {...p} {...register('condition')} className={inputClass}>
-                {CONDITIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {conditionLabels[c]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
-        <fieldset className="sm:col-span-2" data-invalid={errors.ownership ? 'true' : undefined}>
+        <fieldset className={`sm:col-span-2 ${hideOwnership ? 'hidden' : ''}`} data-invalid={errors.ownership ? 'true' : undefined}>
           <legend className="mb-1 font-medium text-navy-900">של מי הכיסא</legend>
           <div className="flex flex-wrap gap-x-6">
             {(
@@ -256,44 +235,14 @@ function WheelchairForm({
             )}
           </Field>
         )}
-      </FormSection>
-
-      <FormSection title="פרטים נוספים (רשות)">
-        <Field label="יצרן" error={errors.manufacturer?.message}>
-          {(p) => <input {...p} {...register('manufacturer')} className={inputClass} autoComplete="off" />}
-        </Field>
-        <Field label="מספר סידורי" error={errors.serialNumber?.message}>
-          {(p) => <input {...p} {...register('serialNumber')} className={`${inputClass} ltr-nums`} autoComplete="off" />}
-        </Field>
         <Field label="תאריך רכישה" hint="גיל הכיסא מחושב מתאריך זה." error={errors.acquisitionDate?.message}>
           {(p) => <input {...p} {...register('acquisitionDate')} type="date" className={inputClass} />}
         </Field>
-        <Field label="משענת רגליים" error={errors.footrestType?.message}>
-          {(p) => (
-            <select {...p} {...register('footrestType')} className={inputClass}>
-              <option value="">לא הוזן</option>
-              {FOOTREST_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {footrestLabels[t]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="משענת ידיים" error={errors.armrestType?.message}>
-          {(p) => (
-            <select {...p} {...register('armrestType')} className={inputClass}>
-              <option value="">לא הוזן</option>
-              {ARMREST_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {armrestLabels[t]}
-                </option>
-              ))}
-            </select>
-          )}
+        <Field label="יצרן (רשות)" error={errors.manufacturer?.message}>
+          {(p) => <input {...p} {...register('manufacturer')} className={inputClass} autoComplete="off" />}
         </Field>
         <div className="sm:col-span-2">
-          <Field label="הערות" hint="אין לרשום כאן מידע רפואי או פרטים מזהים של מטופלים." error={errors.notes?.message}>
+          <Field label="הערות (רשות)" hint="אין לרשום כאן מידע רפואי או פרטים מזהים של מטופלים." error={errors.notes?.message}>
             {(p) => <textarea {...p} {...register('notes')} rows={3} className={`${inputClass} py-2`} />}
           </Field>
         </div>
@@ -327,6 +276,11 @@ function WheelchairForm({
       />
     </form>
   );
+}
+
+/** A new PRIVATE chair inside "הוספת כיסאות" (2026-12-08): the same fields as the chair form, one chair, its owner chosen. */
+export function NewPrivateChairForm({ catalogs }: { catalogs: Catalogs }) {
+  return <WheelchairForm catalogs={catalogs} initial={{ ...newChairDefaults(), ownership: 'private' }} assignment={null} hideOwnership />;
 }
 
 export function WheelchairFormPage() {

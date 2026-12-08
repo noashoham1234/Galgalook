@@ -20,7 +20,7 @@ async function api(page: Page, testInfo: TestInfo, user = PHYSIO) {
   });
   const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
   const catalogs = await (await page.request.get('/api/v1/catalogs', { headers })).json();
-  const model = catalogs.models.find((m: { name: string }) => m.name === 'כורסא דיאיזה');
+  const model = catalogs.models.find((m: { name: string }) => m.name === 'כורסת דיאליזה');
   const want = sizeOf(testInfo);
   const size = catalogs.seatSizes.find((s: { widthCm: number; depthCm: number }) => s.widthCm === want.w && s.depthCm === want.d);
   const post = async (path: string, data: object) => {
@@ -84,7 +84,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(dialog.getByText('יש לבחור דגם')).toBeVisible();
   // The first field with an error gets the cursor.
   await expect(dialog.getByLabel('דגם')).toBeFocused();
-  await dialog.getByLabel('דגם').selectOption({ label: 'כורסא דיאיזה' });
+  await dialog.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
   await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('צריך עם משענות רגליים');
@@ -107,7 +107,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(page.getByRole('button', { name: 'שיוך כיסא' })).toBeVisible();
   const bell = await openBell(page);
   const note = bell.getByRole('listitem').filter({ hasText: `כיסא מתאים התפנה: ${chair.assetCode}` });
-  await expect(note).toContainText(`לבקשה כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName} (דחיפות 9)`);
+  await expect(note).toContainText(`לבקשה כורסת דיאליזה · ${sizeOf(testInfo).label} עבור ${patient.displayName} (דחיפות 9)`);
   await expect(note.getByRole('button', { name: 'לדף הכיסא' })).toBeVisible();
 
   // 3. "שיוך ל…" opens the confirmation with this chair and this patient; the request is mentioned, never marked (2026-12-08).
@@ -137,7 +137,7 @@ test('"אין כיסא מתאים? בקשה לכיסא" in the assign dialog: th
   // "המשך" without a chair: the error is shown and scrolled to.
   await picker.getByRole('button', { name: 'המשך' }).click();
   await expect(picker.getByText('יש לבחור כיסא')).toBeVisible();
-  await picker.getByLabel('דגם').selectOption({ label: 'כורסא דיאיזה' });
+  await picker.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
   await picker.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
   await picker.getByLabel('חיפוש כיסא').fill('אין כיסא כזה בכלל');
   // Nothing found: the request is the main button.
@@ -151,7 +151,7 @@ test('"אין כיסא מתאים? בקשה לכיסא" in the assign dialog: th
 
   // The tag with model · size · urgency; opening it shows the request with "שיוך בכל זאת" / "ביטול הבקשה".
   const tag = page.locator('[data-request-sent]');
-  await expect(tag).toContainText(`כורסא דיאיזה · ${sizeOf(testInfo).label}`);
+  await expect(tag).toContainText(`כורסת דיאליזה · ${sizeOf(testInfo).label}`);
   await expect(tag).toContainText('דחיפות 5');
   await tag.click();
   const details = page.getByRole('dialog', { name: `הבקשה לכיסא עבור ${patient.displayName}` });
@@ -171,7 +171,7 @@ test('the chair picker shows chairs matching the request first, as a suggestion'
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('דגם').selectOption({ label: 'כורסא דיאיזה' });
+  await dialog.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
   await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
   await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
   await expect(dialog).toHaveCount(0);
@@ -186,7 +186,7 @@ test('the chair picker shows chairs matching the request first, as a suggestion'
   }
   const picker = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
   const matching = picker.locator('[data-matching]');
-  await expect(matching).toContainText(`תואמים לבקשה (דגם ומידה): כורסא דיאיזה · ${sizeOf(testInfo).label}`);
+  await expect(matching).toContainText(`תואמים לבקשה (דגם ומידה): כורסת דיאליזה · ${sizeOf(testInfo).label}`);
 });
 
 test('the full flow (2026-12-08): new request → the manager bell → "הוזמן" → a new chair → "התקבל" → the requester assigns from the bell', async ({
@@ -210,11 +210,11 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   // "בקשה חדשה לכיסא" in the manager's bell → "לבקשה" opens the requests screen at that request.
   await page.goto('/');
   const managerBell = await openBell(page);
-  const newNotice = managerBell.getByRole('listitem').filter({ hasText: `בקשה חדשה לכיסא: כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName}` });
+  const newNotice = managerBell.getByRole('listitem').filter({ hasText: `בקשה חדשה לכיסא: כורסת דיאליזה · ${sizeOf(testInfo).label} עבור ${patient.displayName}` });
   await expect(newNotice).toContainText('דחיפות 6');
   await newNotice.getByRole('button', { name: 'לבקשה' }).click();
   await expect(page).toHaveURL(/\/requests\?request=/);
-  const group = page.getByRole('region', { name: `כורסא דיאיזה ${sizeOf(testInfo).label}` });
+  const group = page.getByRole('region', { name: `כורסת דיאליזה ${sizeOf(testInfo).label}` });
   const row = group.locator(`[data-request-row="${patient.displayName}"]`);
   await expect(row).toHaveAttribute('data-highlight', 'true');
   await expect(row).toContainText('ביקש/ה פיזיותרפיסט בדיקות');
@@ -226,7 +226,7 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   // "היסטוריה": the handled request with its status and date; the summary counts it per model and size.
   await page.getByRole('tab', { name: 'היסטוריה' }).click();
   await expect(page.locator('[data-history-rows] li').filter({ hasText: patient.displayName })).toContainText('הוזמן');
-  const summaryRow = page.locator('[data-history-summary] tr').filter({ hasText: `כורסא דיאיזה · ${sizeOf(testInfo).label}` });
+  const summaryRow = page.locator('[data-history-summary] tr').filter({ hasText: `כורסת דיאליזה · ${sizeOf(testInfo).label}` });
   await expect(summaryRow).toBeVisible();
   await page.getByRole('tab', { name: 'בקשות פתוחות' }).click();
 
@@ -248,7 +248,7 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   // The ordered chair arrives: "הוספת כיסאות" marks the request "התקבל".
   await page.goto('/wheelchairs/add');
   const line = page.locator('[data-addition-line="0"]');
-  await line.getByRole('combobox', { name: 'דגם', exact: true }).selectOption({ label: 'כורסא דיאיזה' });
+  await line.getByRole('combobox', { name: 'דגם', exact: true }).selectOption({ label: 'כורסת דיאליזה' });
   await line.getByRole('combobox', { name: 'מידה', exact: true }).selectOption({ label: sizeOf(testInfo).label });
   await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();

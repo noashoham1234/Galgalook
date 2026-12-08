@@ -154,6 +154,9 @@ export class ReceiptsService {
             seatSizeId: line.seatSizeId,
             storageLocationId: storage.id,
             serialNumber: line.serialNumbers[i] ?? null,
+            manufacturer: line.manufacturer,
+            // "הערות" of the form is the note of every chair added (2026-12-08).
+            notes: input.note,
             acquisitionDate: receivedOn,
             receiptLineId: additionLine.id,
           })),
@@ -178,7 +181,7 @@ export class ReceiptsService {
           storage: storage.name,
           receivedOn: input.receivedOn,
           note: input.note,
-          lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}`),
+          lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}${l.manufacturer ? ` · יצרן: ${l.manufacturer}` : ''}`),
           assetCodes: codes.map(formatAssetCode),
           orderDocument: Boolean(file),
           requestsReceived,

@@ -23,15 +23,16 @@ describe('mock data – catalogs', () => {
     expect(catalogs.locations).toHaveLength(13);
   });
 
-  it('has the six models in order, and seat sizes from small to large', async () => {
+  it('has the seven models in order, and seat sizes from small to large', async () => {
     const catalogs = await makeApi().getCatalogs();
     expect(catalogs.models.map((m) => m.name)).toEqual([
       'ריקליינר',
       'כס״ג רגיל',
       'TIS',
       'כורסא גריאטרית מרופדת',
-      'כורסא דיאיזה',
+      'כורסת דיאליזה',
       'כיסא ממונע',
+      'כיסא קל משקל',
     ]);
     expect(catalogs.seatSizes.map((s) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40', '60X45']);
   });

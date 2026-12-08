@@ -14,7 +14,7 @@ import type { PrismaClient } from '../generated/prisma/client.ts';
  * Database seed. Two independent parts:
  *
  * 1. `seedCatalogs` – the institution's REAL starting catalogs (10 departments,
- *    each also a location; 3 storage rooms; 6 models; 5 seat sizes). Runs in
+ *    each also a location; 3 storage rooms; 7 models; 6 seat sizes). Runs in
  *    every environment. Only creates what is missing; never changes or deletes
  *    existing rows, so edits made later in the app are kept.
  * 2. `seedDemoData` – FICTIONAL patients, chairs, assignments and movement

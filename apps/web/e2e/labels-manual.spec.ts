@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test';
 import { ADMIN, loginViaApi } from './fixtures.ts';
 
 /**
- * Manual name labels (2026-12-06): typed on the print screen, the English filled automatically, printed
- * with the same design – and never sent to the server. Computer and phone.
+ * Manual name labels (2026-12-06; two free lines since 2026-12-08): typed on the print screen, printed in
+ * the same design – and never sent to the server. "ביטול" stays on "מדבקות שם" with the choice kept.
+ * Computer and phone.
  */
-test('"מדבקה ידנית": Hebrew name → English follows, department, accessory; two labels on one page; the name never leaves the browser', async ({ page }) => {
+test('"מדבקה ידנית": two free lines + department, printed with the chosen patient; "ביטול" keeps the choice; nothing leaves the browser', async ({
+  page,
+}) => {
   const sent: string[] = [];
   page.on('request', (r) => {
     const body = r.postData();
@@ -14,40 +17,41 @@ test('"מדבקה ידנית": Hebrew name → English follows, department, acce
   await loginViaApi(page, ADMIN);
   await page.goto('/labels');
   await page.getByRole('button', { name: /^מדבקות שם/ }).click();
+  // Choose one patient first.
+  const firstPatient = page.getByRole('list', { name: 'מטופלים' }).getByRole('checkbox').first();
+  await firstPatient.check();
+
+  // "ביטול" stays on this list, with the patient still chosen.
   await page.locator('[data-manual-start]').click();
   let dialog = page.getByRole('dialog', { name: 'מדבקה ידנית' });
+  await expect(dialog.getByRole('textbox')).toHaveCount(2);
+  await expect(dialog.getByText('ציוד נלווה')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ביטול' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(firstPatient).toBeChecked();
+  await expect(page.getByText('עדיין אין מדבקות להדפסה')).toHaveCount(0);
+
+  // Add a manual label: it is printed together with the chosen patient.
+  await page.locator('[data-manual-start]').click();
+  dialog = page.getByRole('dialog', { name: 'מדבקה ידנית' });
   await dialog.getByRole('button', { name: 'הוספה להדפסה' }).click();
-  await expect(dialog.getByText('יש להזין שם משפחה')).toBeVisible();
-  await dialog.getByRole('textbox', { name: 'שם משפחה', exact: true }).fill('לוי');
-  await dialog.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill('דנה');
-  await expect(dialog.getByLabel('שם משפחה באנגלית')).toHaveValue(/\S/);
-  await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue(/\S/);
-  // A correction by hand stays.
-  await dialog.getByLabel('שם פרטי באנגלית').fill('Danna');
-  await dialog.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill('דנה ');
-  await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Danna');
+  await expect(dialog.getByText('יש להזין את השורה הראשונה')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'שורה ראשונה', exact: true }).fill('ידנית ראשונה');
+  await dialog.getByRole('textbox', { name: 'שורה שנייה', exact: true }).fill('ידנית שנייה');
   await dialog.getByRole('combobox', { name: 'מחלקה' }).selectOption({ label: 'אודם' });
-  const accessory = dialog.locator('[data-manual-accessories] input[type="checkbox"]').first();
-  if (await accessory.count()) await accessory.check();
   await dialog.getByRole('button', { name: 'הוספה להדפסה' }).click();
   await expect(dialog).toBeHidden();
 
   const manual = page.locator('[data-manual-labels]');
-  await expect(manual).toContainText('לוי דנה');
-  await expect(page.getByText('1 מדבקה · 1 עמוד')).toBeVisible();
-  await expect(page.locator('svg text').filter({ hasText: 'DANNA' }).first()).toBeVisible();
+  await expect(manual).toContainText('ידנית ראשונה');
+  await expect(page.getByText('2 מדבקות · 1 עמוד')).toBeVisible();
+  // The two lines take the places of the Hebrew and the English name.
+  await expect(page.locator('svg text').filter({ hasText: 'ידנית ראשונה' }).first()).toBeVisible();
+  await expect(page.locator('svg text').filter({ hasText: 'ידנית שנייה' }).first()).toBeVisible();
   await expect(page.locator('svg text').filter({ hasText: 'מחלקת אודם' }).first()).toBeVisible();
 
-  // A second one: two labels, still one page.
-  await page.locator('[data-manual-add]').click();
-  dialog = page.getByRole('dialog', { name: 'מדבקה ידנית' });
-  await dialog.getByRole('textbox', { name: 'שם משפחה', exact: true }).fill('כהן');
-  await dialog.getByRole('textbox', { name: 'שם פרטי', exact: true }).fill('משה');
-  await dialog.getByRole('combobox', { name: 'מחלקה' }).selectOption({ label: 'ספיר' });
-  await dialog.getByRole('button', { name: 'הוספה להדפסה' }).click();
-  await expect(page.getByText('2 מדבקות · 1 עמוד')).toBeVisible();
-  await manual.getByRole('button', { name: 'הסרת המדבקה הידנית של כהן משה' }).click();
+  await manual.getByRole('button', { name: 'הסרת המדבקה הידנית של ידנית ראשונה' }).click();
   await expect(page.getByText('1 מדבקה · 1 עמוד')).toBeVisible();
 
-  expect(sent.some((b) => b.includes('לוי') || b.includes('Danna') || b.includes('משה'))).toBe(false);
+  expect(sent.some((b) => b.includes('ידנית ראשונה') || b.includes('ידנית שנייה'))).toBe(false);
 });

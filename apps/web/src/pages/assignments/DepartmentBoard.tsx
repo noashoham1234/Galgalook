@@ -29,7 +29,7 @@ import { cardClass, inputClass } from '../../components/ui.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { PatientSortSelect } from '../../components/PatientFacts.tsx';
-import { useSwipeRight } from '../../lib/useSwipeRight.ts';
+import { useSwipe } from '../../lib/useSwipe.ts';
 import { PatientDialog } from '../patients/PatientDialog.tsx';
 import { useClearWaiting } from '../../api/assignments.ts';
 import { AssignDialog, ReplaceDialog, ReturnDialog, TemporaryChairDialog } from './AssignmentDialogs.tsx';
@@ -127,7 +127,8 @@ function PatientCard({
   dragging,
   actions,
   onAssign,
-  onSwipe,
+  onSwipeRight,
+  onSwipeLeft,
   picked,
 }: {
   /** The name-label checkbox (users who may print; computer and phone). */
@@ -138,10 +139,13 @@ function PatientCard({
   actions: ReactNode;
   /** "שיוך בכל זאת" from the request tag (users who may assign). */
   onAssign?: () => void;
-  /** Swipe right = print the patient's name label (2026-12-07); undefined = no swipe. */
-  onSwipe?: () => void;
+  /** Swipe right (2026-12-08) = "שיוך כיסא" / "החלפת כיסא" (the chain dialog); undefined = not on this side. */
+  onSwipeRight?: { label: string; run: () => void };
+  /** Swipe left = print the patient's name label. */
+  onSwipeLeft?: () => void;
 }) {
-  const swipe = useSwipeRight(() => onSwipe?.(), Boolean(onSwipe));
+  const swipe = useSwipe({ right: onSwipeRight?.run, left: onSwipeLeft });
+  const swipeable = Boolean(onSwipeRight || onSwipeLeft);
   const label = `${patient.displayName}${patient.currentChair ? ` (יש כיסא ${patient.currentChair.assetCode})` : ''}`;
   // A patient who left cannot receive a chair: not a drop target.
   const { setNodeRef, isOver } = useDroppable({
@@ -166,13 +170,24 @@ function PatientCard({
       // Clipped only while swiping (the ⋮ menu opens outside the card).
       className={`${cardClass} relative ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
     >
-      {onSwipe ? (
-        // Revealed while the row is pulled to the right (on the left side in RTL).
+      {/* Each side its own color and sign (2026-12-08): pulled right → teal wheelchair on the left; pulled left → violet printer on the right. */}
+      {onSwipeRight ? (
         <div
           aria-hidden="true"
-          // A narrow strip (icon + a short word) – the row moves only a little (after the 4R review).
+          data-swipe-hint="right"
           className="absolute inset-y-0 end-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-e-xl bg-teal-700 text-sm font-semibold text-white"
-          style={{ opacity: swipe.swiping ? 0.4 + swipe.progress * 0.6 : 0 }}
+          style={{ opacity: swipe.direction === 'right' ? 0.4 + swipe.progress * 0.6 : 0 }}
+        >
+          <Accessibility className="size-5" />
+          {onSwipeRight.label}
+        </div>
+      ) : null}
+      {onSwipeLeft ? (
+        <div
+          aria-hidden="true"
+          data-swipe-hint="left"
+          className="absolute inset-y-0 start-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-s-xl bg-violet-700 text-sm font-semibold text-white"
+          style={{ opacity: swipe.direction === 'left' ? 0.4 + swipe.progress * 0.6 : 0 }}
         >
           <Printer className="size-5" />
           מדבקה
@@ -180,9 +195,9 @@ function PatientCard({
       ) : null}
       <div
         {...swipe.handlers}
-        data-swipe-row={onSwipe ? patient.displayName : undefined}
+        data-swipe-row={swipeable ? patient.displayName : undefined}
         style={swipe.style}
-        className={`relative flex flex-col gap-2 bg-inherit p-3 ${onSwipe ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
+        className={`relative flex flex-col gap-2 bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
       >
       <div className="flex items-start gap-2">
         {picked ? (
@@ -347,7 +362,22 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   };
 
   /** Swipe right on a patient = print their name label (2026-12-07; the ⋮ menu and the checkbox are the alternatives). */
-  const swipeFor = (p: PatientListItem) => (canPick && p.active ? () => navigate(`/labels?patients=${p.id}`) : undefined);
+  /** Swipe right (2026-12-08): assign a chair, or replace the patient's chair – the chain dialog (not for those who left). */
+  const swipeRightFor = (p: PatientListItem): { label: string; run: () => void } | undefined => {
+    if (!canManage || !p.active) return undefined;
+    const chair = p.currentChair;
+    // A private chair stays with its owner (4R-e); while it is in repair: a temporary chair.
+    if (chair?.ownership === 'private') {
+      return chair.status === 'in_repair' && !p.temporaryChair
+        ? { label: 'זמני', run: () => setOpen(<TemporaryChairDialog patient={toPicked(p)} onClose={close} />) }
+        : undefined;
+    }
+    return chair
+      ? { label: 'החלפה', run: () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />) }
+      : { label: 'שיוך', run: () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) };
+  };
+  /** Swipe left: print the patient's name label (the print screen with the patient chosen). */
+  const swipeLeftFor = (p: PatientListItem) => (canPick && p.active ? () => navigate(`/labels?patients=${p.id}`) : undefined);
 
   const clearWaitingMutation = useClearWaiting();
   const clearWaiting = async (p: PatientListItem) => {
@@ -438,7 +468,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
               dragging={Boolean(dragging)}
               actions={actionsFor(p)}
               onAssign={canManage && p.active ? () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) : undefined}
-              onSwipe={swipeFor(p)}
+              onSwipeRight={swipeRightFor(p)}
+              onSwipeLeft={swipeLeftFor(p)}
               picked={canPick && p.active ? { on: picked.has(p.id), toggle: () => togglePicked(p.id) } : undefined}
             />
           ))}

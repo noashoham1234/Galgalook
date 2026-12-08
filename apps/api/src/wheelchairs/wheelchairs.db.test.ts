@@ -138,7 +138,7 @@ describe('GET /wheelchairs/:id, /catalogs, /dashboard', () => {
 
   it('catalogs: models in order, sizes from small to large, 13 locations', async () => {
     const { body } = await physio.get('/catalogs');
-    expect(body.models.map((m: { name: string }) => m.name)).toEqual(['ריקליינר', 'כס״ג רגיל', 'TIS', 'כורסא גריאטרית מרופדת', 'כורסא דיאיזה', 'כיסא ממונע']);
+    expect(body.models.map((m: { name: string }) => m.name)).toEqual(['ריקליינר', 'כס״ג רגיל', 'TIS', 'כורסא גריאטרית מרופדת', 'כורסת דיאליזה', 'כיסא ממונע', 'כיסא קל משקל']);
     expect(body.seatSizes.map((s: { widthCm: number; depthCm: number }) => `${s.widthCm}X${s.depthCm}`)).toEqual(['40X40', '45X40', '45X45', '51X40', '55X40', '60X45']);
     expect(body.locations).toHaveLength(13);
   });

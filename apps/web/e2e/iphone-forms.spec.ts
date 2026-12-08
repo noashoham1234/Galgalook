@@ -14,8 +14,8 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 test('the date field is the size of the other fields and inside the form (chair form and "הוספת כיסאות")', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   for (const [path, dateName, otherName] of [
-    ['/wheelchairs/new', 'תאריך רכישה', 'מספר סידורי'],
-    ['/wheelchairs/add', 'תאריך', 'הערה (רשות)'],
+    ['/wheelchairs/new', 'תאריך רכישה', 'יצרן (רשות)'],
+    ['/wheelchairs/add', 'תאריך רכישה', 'הערות (רשות)'],
   ] as const) {
     await page.goto(path);
     const date = page.getByLabel(dateName, { exact: false }).and(page.locator('input[type="date"]'));
@@ -36,11 +36,27 @@ test('the date field is the size of the other fields and inside the form (chair 
 test('the last field of the chair form can be seen above the "ביטול / שמירה" bar', async ({ page }) => {
   await loginViaApi(page, ADMIN);
   await page.goto('/wheelchairs/new');
-  const notes = page.getByRole('textbox', { name: 'הערות', exact: true });
+  const notes = page.getByRole('textbox', { name: 'הערות (רשות)', exact: true });
   await notes.focus();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const bar = page.getByRole('button', { name: 'שמירה' }).locator('xpath=..');
   const n = await box(notes);
   const b = await box(bar);
   expect(n.y + n.height).toBeLessThanOrEqual(b.y);
+});
+
+test('every phone form can be scrolled to its end above the bottom bar (2026-12-08)', async ({ page }) => {
+  await loginViaApi(page, ADMIN);
+  const nav = page.getByRole('navigation', { name: 'ניווט מהיר' });
+  for (const [path, last] of [
+    ['/wheelchairs/add', page.getByRole('button', { name: /^הוספת כיסא/ })],
+    ['/wheelchairs/new', page.getByRole('textbox', { name: 'הערות (רשות)', exact: true })],
+  ] as const) {
+    await page.goto(path);
+    await expect(last).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const l = await box(last);
+    const n = await box(nav);
+    expect(l.y + l.height, path).toBeLessThanOrEqual(n.y);
+  }
 });

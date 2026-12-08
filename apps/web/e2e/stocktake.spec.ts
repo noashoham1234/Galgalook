@@ -101,13 +101,20 @@ test('phone: a physiotherapist scans barcodes with the camera in a whole-institu
     // Physiotherapists count but never close.
     await expect(page.getByRole('button', { name: 'סגירת הספירה' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'סריקת ברקודים' })).toBeDisabled();
-    await page.locator('[data-count-place]').selectOption({ label: 'מחסן מבואה' });
-    // The place counted now, large, with "החלפת מקום" (2026-12-08) – on the page and in the scanner.
-    await expect(page.locator('[data-count-current]')).toContainText('סופרים עכשיו: מחסן מבואה');
+    // The place is a heading with "בחירת מחלקה" / "החלפת מחלקה", which opens the list at once (2026-12-08).
+    await page.getByRole('button', { name: 'בחירת מחלקה' }).click();
+    await page.getByRole('dialog', { name: 'איפה סופרים עכשיו?' }).getByRole('button', { name: 'מחסן מבואה', exact: true }).click();
+    await expect(page.locator('[data-count-current]')).toHaveAttribute('data-count-current', 'מחסן מבואה');
+    await expect(page.getByRole('heading', { level: 2, name: 'מחסן מבואה' })).toBeVisible();
     await page.getByRole('button', { name: 'סריקת ברקודים' }).click();
     const scanner = page.getByRole('dialog', { name: /^סריקה – / });
-    await expect(scanner.locator('[data-count-current]')).toContainText('סופרים עכשיו: מחסן מבואה');
-    await expect(scanner.getByRole('button', { name: 'החלפת מקום' })).toBeVisible();
+    await expect(scanner.getByRole('heading', { level: 2, name: 'מחסן מבואה' })).toBeVisible();
+    // "החלפת מחלקה" inside the scanner opens the list straight away.
+    await scanner.getByRole('button', { name: 'החלפת מחלקה' }).click();
+    const choose = page.getByRole('dialog', { name: 'איפה סופרים עכשיו?' });
+    await expect(choose.getByRole('button', { name: 'ספיר', exact: true })).toBeVisible();
+    await choose.getByRole('button', { name: 'מחסן מבואה', exact: true }).click();
+    await expect(choose).toHaveCount(0);
     await expect(scanner.locator('[data-scan-results] li').first()).toContainText('WC-3', { timeout: 20_000 });
     await scanner.getByRole('button', { name: 'סיום סריקה' }).click();
     await expect(page.locator('[data-stocktake-item="WC-3"]')).toContainText('נמצא ב');

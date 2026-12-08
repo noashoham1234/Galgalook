@@ -31,8 +31,10 @@ export const INITIAL_MODELS = [
   { key: 'standard', name: 'כס״ג רגיל' },
   { key: 'tis', name: 'TIS' },
   { key: 'geriatric', name: 'כורסא גריאטרית מרופדת' },
-  { key: 'dayease', name: 'כורסא דיאיזה' },
+  { key: 'dayease', name: 'כורסת דיאליזה' }, // "כורסא דיאיזה" until 2026-12-08 (renamed by migration)
   { key: 'powered', name: 'כיסא ממונע' },
+  // Added 2026-12-08.
+  { key: 'lightweight', name: 'כיסא קל משקל' },
 ] as const;
 
 /** Seat sizes ("מידה"), width X depth in cm. */

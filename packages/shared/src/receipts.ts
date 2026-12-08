@@ -52,6 +52,15 @@ export const additionLineSchema = z.object({
     .int({ error: ADDITION_MESSAGES.quantity })
     .min(1, { error: ADDITION_MESSAGES.quantity })
     .max(MAX_CHAIRS_PER_ADDITION, { error: ADDITION_MESSAGES.tooMany }),
+  /** "יצרן" (optional, 2026-12-08) – given to every chair of the line; "" → none. */
+  manufacturer: z
+    .string()
+    .trim()
+    .max(100, { error: 'שם היצרן יכול להכיל עד 100 תווים' })
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  /** No longer in the screen (2026-12-08); still accepted from older clients. */
   serialNumbers,
 });
 

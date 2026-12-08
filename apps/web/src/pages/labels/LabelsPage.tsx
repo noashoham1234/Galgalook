@@ -44,7 +44,10 @@ export function LabelsPage() {
         <LabelsStart
           onPatients={(chosen) => update((p) => p.set('patients', chosen.join(',')))}
           onChairs={(chosen) => update((p) => p.set('chairs', chosen.join(',')))}
-          onManual={() => update((p) => p.set('manual', '1'))}
+          onManual={(label, chosen) => {
+            nameProps.onAddManual(label);
+            update((p) => (chosen.length ? p.set('patients', chosen.join(',')) : p.set('manual', '1')));
+          }}
         />
       </>
     );

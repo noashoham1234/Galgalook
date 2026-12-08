@@ -115,7 +115,7 @@ const HEADERS = {
   size: ['מידה', 'size', 'seat size'],
   storage: ['מחסן', 'storage'],
   manufacturer: ['יצרן', 'manufacturer'],
-  serial: ['מספר סידורי', 'מס סידורי', "מס' סידורי", 'serial', 'serial number'],
+  // No "מספר סידורי" since 2026-12-08 (the field left the chair form): such a column is ignored.
   date: ['תאריך רכישה', 'תאריך', 'acquisition date', 'date'],
   notes: ['הערות', 'הערה', 'notes', 'note'],
 } as const;
@@ -215,7 +215,7 @@ export function readChairsCsv(rows: string[][], catalog: Required<ImportCatalog>
       seatSizeId: seatSizeId!,
       storageLocationId: storageLocationId!,
       manufacturer: cell('manufacturer') || null,
-      serialNumber: cell('serial') || null,
+      serialNumber: null,
       acquisitionDate,
       notes: cell('notes') || null,
     });

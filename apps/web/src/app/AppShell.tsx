@@ -175,7 +175,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 pb-28 outline-none sm:px-6 lg:px-8 lg:pb-10">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 pb-[calc(10rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-8 lg:pb-10">
           {/* key resets scroll-sensitive state between pages */}
           <div key={location.pathname} className="mx-auto w-full max-w-7xl">
             <Outlet />

@@ -201,7 +201,8 @@ export function createDemoData(): DemoData {
     wheelchairs.push({
       id,
       assetCode: formatAssetCode(i + 1),
-      modelId: rnd.pick(models).id,
+      // The first six models only: the demo stays as it was before "כיסא קל משקל" (2026-12-08).
+      modelId: rnd.pick(models.slice(0, 6)).id,
       // The first five sizes only: demo chairs keep the sizes they had before 60X45 was added.
       seatSizeId: rnd.pick(seatSizes.slice(0, 5)).id,
       manufacturer: i % 5 === 3 ? null : rnd.pick(manufacturers),
