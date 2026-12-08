@@ -298,6 +298,8 @@ function WheelchairForm({
           </Field>
         </div>
       </FormSection>
+      {/* Phones: room after the last field, so it can be scrolled above the "ביטול / שמירה" bar (2026-12-08). */}
+      <div aria-hidden="true" className="h-24 lg:hidden" />
 
       <div className="sticky bottom-20 z-10 flex flex-wrap justify-end gap-2 rounded-xl border border-navy-100 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4">
         <button

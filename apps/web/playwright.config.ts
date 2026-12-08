@@ -29,6 +29,10 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // WebKit (the engine of Safari) as an iPhone (2026-12-08): the print layout and the phone forms only – the other specs use
+    // Chrome-only tools (fake camera, print checks). Needs `npx playwright install webkit` once.
+    // No camera here: WebKit does not know Chrome's fake-camera flags or the "camera" permission.
+    { name: 'iphone', use: { ...devices['iPhone 13'], permissions: [], launchOptions: { args: [] } }, testMatch: /(print-pages|iphone-forms)\.spec\.ts/ },
   ],
   webServer: [
     {

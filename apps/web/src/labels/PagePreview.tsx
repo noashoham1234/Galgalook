@@ -109,7 +109,8 @@ export function PagePreview({ page, print = false }: { page: LabelPage; print?: 
       viewBox={`0 0 ${page.widthMm} ${page.heightMm}`}
       // Printed: the exact paper size in millimetres (print at 100%).
       className={print ? 'print-page block bg-white' : 'h-auto w-full bg-white shadow-md ring-1 ring-navy-200'}
-      style={print ? { width: `${page.widthMm}mm`, height: `${page.heightMm}mm` } : undefined}
+      // 1px less than the paper (2026-12-08): a page exactly as tall as the sheet could round up and push an empty sheet.
+      style={print ? { width: `calc(${page.widthMm}mm - 1px)`, height: `calc(${page.heightMm}mm - 1px)` } : undefined}
       aria-hidden="true"
       data-testid={print ? 'print-page' : 'label-page-preview'}
     >

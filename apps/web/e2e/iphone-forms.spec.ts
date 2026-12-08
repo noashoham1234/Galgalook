@@ -1,0 +1,46 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { ADMIN, loginViaApi } from './fixtures.ts';
+
+/**
+ * Phone forms (2026-12-08, found on an iPhone): the date field is as wide and as tall as the other fields
+ * and stays inside its frame; in the long chair form the last field can be brought above the
+ * "ביטול / שמירה" bar. Runs on the Android phone (Chrome) and the iPhone (WebKit) projects.
+ */
+
+test.skip(({ isMobile }) => !isMobile, 'phones only');
+
+const box = async (l: Locator) => (await l.boundingBox())!;
+
+test('the date field is the size of the other fields and inside the form (chair form and "הוספת כיסאות")', async ({ page }) => {
+  await loginViaApi(page, ADMIN);
+  for (const [path, dateName, otherName] of [
+    ['/wheelchairs/new', 'תאריך רכישה', 'מספר סידורי'],
+    ['/wheelchairs/add', 'תאריך', 'הערה (רשות)'],
+  ] as const) {
+    await page.goto(path);
+    const date = page.getByLabel(dateName, { exact: false }).and(page.locator('input[type="date"]'));
+    const other = page.getByRole('textbox', { name: otherName, exact: true });
+    await expect(date).toBeVisible();
+    const d = await box(date);
+    const o = await box(other);
+    const viewport = page.viewportSize()!;
+    // Inside the screen, as wide as a field of the same column, the same height (±2px).
+    expect(d.x).toBeGreaterThanOrEqual(0);
+    expect(d.x + d.width).toBeLessThanOrEqual(viewport.width);
+    expect(Math.abs(d.width - o.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(d.height - o.height)).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
+test('the last field of the chair form can be seen above the "ביטול / שמירה" bar', async ({ page }) => {
+  await loginViaApi(page, ADMIN);
+  await page.goto('/wheelchairs/new');
+  const notes = page.getByRole('textbox', { name: 'הערות', exact: true });
+  await notes.focus();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const bar = page.getByRole('button', { name: 'שמירה' }).locator('xpath=..');
+  const n = await box(notes);
+  const b = await box(bar);
+  expect(n.y + n.height).toBeLessThanOrEqual(b.y);
+});

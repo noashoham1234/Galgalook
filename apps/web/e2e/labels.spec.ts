@@ -50,7 +50,7 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
   await expect(page.getByTestId('print-page')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeHidden();
   const size = await page.getByTestId('print-page').evaluate((el) => [getComputedStyle(el).width, getComputedStyle(el).height]);
-  expect(size.map((v) => Math.round(parseFloat(v)))).toEqual([794, 1123]); // 210 × 297 mm at 96 px per inch
+  expect(size.map((v) => Math.round(parseFloat(v)))).toEqual([793, 1122]); // 210 × 297 mm at 96 px per inch, minus 1px (so a page never spills onto a second sheet)
   await page.emulateMedia({ media: 'screen' });
 
   // 12 per page.

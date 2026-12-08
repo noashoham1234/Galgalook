@@ -85,23 +85,74 @@
   }
 }
 
+/*
+ * Date fields (2026-12-08, iPhone Safari): Safari gives a date input its own look and a minimum width,
+ * so it was wider than the other fields and left its frame. Plain look, never wider than its column,
+ * the same height as the other fields (min-h-11 from inputClass), the date aligned to the start.
+ */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.5;
+}
+input[type='date']::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  margin: 0;
+  text-align: start;
+}
+
+/*
+ * Phones (2026-12-08): a field that gets the focus (or is scrolled to) stays above the bottom bars – the
+ * navigation bar and a form's "ביטול / שמירה" bar (about 10rem together).
+ */
+@media (max-width: 63.99rem) {
+  html {
+    scroll-padding-bottom: 11rem;
+  }
+}
+
 /* Label printing (PrintPages): only the label pages are printed, at their exact size. */
 .print-root {
   display: none;
 }
 @media print {
+  /*
+   * Exactly as many sheets as label pages (2026-12-08): on an iPhone one label printed a second, empty
+   * sheet – a page exactly as tall as the paper rounded up by a fraction of a pixel. Nothing else takes
+   * room (no margins, padding, scroll space or minimum heights), and each page is 1px shorter than the
+   * paper (PagePreview) and never spills over.
+   */
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    scroll-padding: 0 !important;
+  }
   body > *:not(.print-root) {
     display: none !important;
   }
   .print-root {
     display: block;
+    margin: 0;
+    padding: 0;
   }
   .print-page {
+    display: block;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
     break-after: page;
+    page-break-after: always;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
   .print-page:last-child {
     break-after: auto;
+    page-break-after: auto;
   }
 }
