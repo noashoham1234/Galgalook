@@ -1,26 +1,16 @@
 import { urgencyLabel, type PatientActiveRequest } from '@galgalook/shared';
 
 /**
- * The patient has an active chair request (4d): ask to mark it "התקבל" with this
- * chair (checked by default), and warn mildly when the chair is not the requested
- * model + size. A suggestion only – the decision is the user's.
+ * The patient has an active chair request: shown in the confirmation, with a mild warning when the
+ * chair is not the requested model + size. A note only – since 2026-12-08 assigning never marks the
+ * request "התקבל" (a new chair added for it does, or the physio manager / management by hand).
  */
-export function RequestQuestion({
-  request,
-  chair,
-  receive,
-  onReceive,
-}: {
-  request: PatientActiveRequest;
-  chair: { modelName: string; seatSizeLabel: string };
-  receive: boolean;
-  onReceive: (v: boolean) => void;
-}) {
+export function RequestQuestion({ request, chair }: { request: PatientActiveRequest; chair: { modelName: string; seatSizeLabel: string } }) {
   const matches = chair.modelName === request.modelName && chair.seatSizeLabel === request.seatSizeLabel;
   return (
-    <div className="space-y-2 rounded-lg border border-navy-200 p-3">
+    <div className="space-y-2 rounded-lg border border-navy-200 p-3" data-request-note>
       <p className="text-navy-800">
-        למטופל/ת יש בקשה פתוחה לכיסא <strong>{request.modelName}</strong> · <span className="ltr-nums">{request.seatSizeLabel}</span> (
+        למטופל/ת יש בקשה לכיסא <strong>{request.modelName}</strong> · <span className="ltr-nums">{request.seatSizeLabel}</span> (
         {urgencyLabel(request.urgency)}).
       </p>
       {matches ? null : (
@@ -28,11 +18,6 @@ export function RequestQuestion({
           הדגם או המידה של הכיסא שנבחר שונים מהבקשה. אפשר להמשיך.
         </p>
       )}
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
-        <input type="checkbox" className="size-5 accent-teal-700" checked={receive} onChange={(e) => onReceive(e.target.checked)} />
-        לסמן את הבקשה כ"התקבל"
-      </label>
     </div>
   );
 }
-

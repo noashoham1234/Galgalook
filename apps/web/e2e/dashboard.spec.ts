@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginViaApi, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
 
 /** The new dashboard (2026-12-07). Computers only (a phone opens "מחלקות"). */
 
@@ -37,9 +37,16 @@ test('cards, status bar, chart with patients, "מה דורש טיפול היום
   await expect(page.getByText('כיסאות פרטיים', { exact: true })).toBeVisible();
 });
 
-test('a physiotherapist sees the dashboard without links to screens they cannot open', async ({ page }) => {
+test('"מה דורש טיפול היום" is for the physio manager only (2026-12-08); others get the storage rooms across', async ({ page }) => {
+  for (const user of [PHYSIO, BOARD]) {
+    await loginViaApi(page, user);
+    await page.goto('/');
+    await expect(page.locator('[data-storage-counts]')).toBeVisible();
+    await expect(page.locator('[data-attention]')).toHaveCount(0);
+  }
+  await expect(page.locator('a[href="/requests"]').first()).toBeAttached();
   await loginViaApi(page, PHYSIO);
   await page.goto('/');
-  await expect(page.locator('[data-attention]')).toBeVisible();
+  await expect(page.locator('[data-storage-counts]')).toBeVisible();
   await expect(page.locator('a[href="/requests"]')).toHaveCount(0);
 });

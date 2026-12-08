@@ -74,6 +74,7 @@ export class NotificationsService {
               seatSizeLabel: formatSeatSize(r.seatSize),
               urgency: r.urgency,
               active: r.status === 'open' || r.status === 'ordered',
+              status: r.status,
             }
           : null,
         requestStatus: n.requestStatus,
@@ -91,7 +92,14 @@ export class NotificationsService {
           : null,
       };
     });
-    const relevant = all.filter((n) => !CHAIR_OFFER_KINDS.includes(n.kind) || (n.chair?.stillAvailable && n.request?.active));
+    const relevant = all.filter((n) => {
+      // "הכיסא שביקשת הגיע": the request is already "התקבל" – shown while that chair is still free (2026-12-08).
+      if (n.kind === 'requested_chair_arrived') return Boolean(n.chair?.stillAvailable);
+      if (CHAIR_OFFER_KINDS.includes(n.kind)) return Boolean(n.chair?.stillAvailable && n.request?.active);
+      // "בקשה חדשה לכיסא": while it is still "פתוחה" (once handled, its record is in "היסטוריה").
+      if (n.kind === 'new_chair_request') return n.request?.status === 'open';
+      return true;
+    });
     return { items: relevant.slice(0, 30), unread: relevant.filter((n) => !n.readAt).length };
   }
 

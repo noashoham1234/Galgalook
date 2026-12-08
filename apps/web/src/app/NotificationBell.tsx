@@ -169,7 +169,8 @@ export function NotificationBell() {
                   </p>
                   {CHAIR_OFFER_KINDS.includes(n.kind) && n.chair ? (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      {n.chair.stillAvailable && n.request?.active && n.request.patientActive && canAssign ? (
+                      {/* "הכיסא שביקשת הגיע": the request is already "התקבל" (2026-12-08), the chair is offered all the same. */}
+                      {n.chair.stillAvailable && n.request && (n.kind === 'requested_chair_arrived' || n.request.active) && n.request.patientActive && canAssign ? (
                         <button type="button" className={buttonClass('primary', 'w-full sm:w-auto')} onClick={() => openAssign(n)}>
                           <Accessibility aria-hidden="true" className="size-5" />
                           שיוך ל{n.request.patientDisplayName}
@@ -193,6 +194,17 @@ export function NotificationBell() {
                     >
                       <PackageOpen aria-hidden="true" className="size-5" />
                       לדף הכיסא הזמני
+                    </button>
+                  ) : null}
+                  {/* "בקשה חדשה לכיסא" (2026-12-08): straight to that request. */}
+                  {n.kind === 'new_chair_request' && n.request && canManageRequests ? (
+                    <button
+                      type="button"
+                      className={buttonClass(n.readAt ? 'secondary' : 'primary', 'w-full sm:w-auto')}
+                      onClick={() => openTarget(n, `/requests?request=${n.request!.id}`)}
+                    >
+                      <ClipboardList aria-hidden="true" className="size-5" />
+                      לבקשה
                     </button>
                   ) : null}
                   {n.kind === 'chair_request_status' && canManageRequests ? (

@@ -124,7 +124,6 @@ export function ChainDialog({
   const [condition, setCondition] = useState<Condition | null>(null);
   const [missing, setMissing] = useState(false);
   const [note, setNote] = useState('');
-  const [receive, setReceive] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState<{ modelId: string; seatSizeId: string } | null>(null);
   const chainSave = useChainChairs();
@@ -181,7 +180,6 @@ export function ChainDialog({
         links: links.map((l) => ({ patientId: l.patient.id, wheelchairId: l.chair.id })),
         oldChair: needsOldChairFields ? { storageLocationId: storageId!, condition: condition! } : null,
         note,
-        receiveRequestId: activeRequest.data && receive ? activeRequest.data.id : null,
       });
       doneToast(done);
       onClose();
@@ -277,7 +275,7 @@ export function ChainDialog({
               </p>
             ) : null}
             {activeRequest.data && links[0] ? (
-              <RequestQuestion request={activeRequest.data} chair={links[0].chair} receive={receive} onReceive={setReceive} />
+              <RequestQuestion request={activeRequest.data} chair={links[0].chair} />
             ) : null}
             {needsOldChairFields ? (
               <>

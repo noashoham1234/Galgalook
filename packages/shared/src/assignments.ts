@@ -29,8 +29,8 @@ export const assignChairSchema = z.object({
   wheelchairId: z.string().min(1, { error: 'יש לבחור כיסא' }),
   patientId: z.string().min(1, { error: 'יש לבחור מטופל/ת' }),
   note: noteField,
-  /** The patient's active request to mark 'התקבל' in the same step (the dialog asks; checked by default). */
-  receiveRequestId: z.string().nullable().optional().transform((v) => v ?? null),
+  // No "receiveRequestId" since 2026-12-08: assigning never marks a request "התקבל" (only a NEW chair
+  // added for an ordered request, or the physio manager / management by hand).
 });
 export type AssignChairInput = z.input<typeof assignChairSchema>;
 
@@ -62,8 +62,6 @@ export const chainChairSchema = z.object({
     .optional()
     .transform((v) => v ?? null),
   note: noteField,
-  /** The first patient's active request, to mark "התקבל" (the dialog asks, checked by default). */
-  receiveRequestId: z.string().nullable().optional().transform((v) => v ?? null),
 });
 export type ChainChairInput = z.input<typeof chainChairSchema>;
 

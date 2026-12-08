@@ -4,7 +4,7 @@ import {
   stocktakeTitle,
   type StocktakeItemView,
   type StocktakeResult,
-} from '@galgalook/shared';
+ whereaboutsText, type StocktakeChairWhereabouts,} from '@galgalook/shared';
 import { ArrowRight, Lock, ScanLine } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -20,6 +20,7 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { formatDate } from '../../lib/format.ts';
+import { CountPlace } from './CountPlace.tsx';
 import { StocktakeScanner } from './StocktakeScanner.tsx';
 import { SummaryLine } from './StocktakeList.tsx';
 
@@ -146,20 +147,7 @@ export function StocktakeDetailPage() {
 
       {open ? (
         <section className={`${cardClass} mb-6 space-y-4 p-4`} aria-label="ספירה" data-stocktake-count>
-          {whole ? (
-            <Field label="איפה סופרים עכשיו?" required>
-              {(p) => (
-                <select {...p} value={place} onChange={(e) => setPlace(e.target.value)} className={inputClass} data-count-place>
-                  <option value="">בחירת מקום</option>
-                  {places.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          ) : null}
+          {whole ? <CountPlace places={places} value={place} onChange={setPlace} /> : null}
           {phone ? (
             <button type="button" className={buttonClass('primary', 'w-full')} disabled={placeNeeded} onClick={() => setScanning(true)}>
               <ScanLine aria-hidden="true" className="size-5" />
@@ -233,10 +221,13 @@ export function StocktakeDetailPage() {
                         <span className={`rounded-full px-2 py-0.5 text-sm font-medium ring-1 ring-inset ${RESULT_STYLES[item.result]}`}>{STOCKTAKE_RESULT_LABELS[item.result]}</span>
                       </p>
                       <p className="text-sm text-navy-600">
-                        {item.expectedPlace ? `לפי המערכת: ${item.expectedPlace}` : item.chair ? 'לא ברשימה של הספירה' : null}
+                        {item.expectedPlace ? `בפתיחת הספירה: ${item.expectedPlace}` : item.chair ? 'לא ברשימה של הספירה' : null}
                         {item.foundPlace ? ` · נמצא ב${item.foundPlace}` : null}
                         {item.countedBy ? ` · ${item.countedBy}` : null}
                       </p>
+                      {item.system && (item.result === 'not_counted' || item.result === 'elsewhere') ? (
+                        <Whereabouts system={item.system} withLastMove={item.result === 'not_counted'} />
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -252,15 +243,59 @@ export function StocktakeDetailPage() {
       </div>
 
       {scanning ? (
-        <StocktakeScanner title={`סריקה – ${stocktakeTitle(s)}`} onText={(text) => send({ scannedText: text })} onClose={() => setScanning(false)} />
+        <StocktakeScanner
+          title={`סריקה – ${stocktakeTitle(s)}`}
+          header={whole ? <CountPlace places={places} value={place} onChange={setPlace} /> : null}
+          onText={(text) => send({ scannedText: text })}
+          onClose={() => setScanning(false)}
+        />
       ) : null}
-      {closing ? <CloseDialog id={s.id} summary={<SummaryLine summary={s.summary} />} notCounted={s.summary.notCounted} onClose={() => setClosing(false)} /> : null}
+      {closing ? (
+        <CloseDialog
+          id={s.id}
+          summary={<SummaryLine summary={s.summary} />}
+          notCounted={s.summary.notCounted}
+          toCheck={s.items.filter((i) => i.chair && (i.result === 'not_counted' || i.result === 'elsewhere'))}
+          onClose={() => setClosing(false)}
+        />
+      ) : null}
     </>
   );
 }
 
 /** "סגירת הספירה": the summary once more, an optional note; chairs not counted stay "לא נסרק – לבדיקה". */
-function CloseDialog({ id, summary, notCounted, onClose }: { id: string; summary: ReactNode; notCounted: number; onClose: () => void }) {
+/**
+ * Where the system says the chair is now (2026-12-08): "של [patient] · מחלקת X" or "פנוי ב…", and for a
+ * chair not scanned also its last move – to know where to look.
+ */
+function Whereabouts({ system, withLastMove }: { system: StocktakeChairWhereabouts; withLastMove: boolean }) {
+  return (
+    <p className="text-sm font-medium text-navy-900" data-whereabouts>
+      לפי המערכת עכשיו: {whereaboutsText(system)}
+      {withLastMove && system.lastMove ? (
+        <span className="block font-normal text-navy-700" data-last-move>
+          תנועה אחרונה: <span className="ltr-nums">{formatDate(system.lastMove.at)}</span> ← {system.lastMove.toName}
+          {system.lastMove.reason ? ` (${system.lastMove.reason})` : ''}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+function CloseDialog({
+  id,
+  summary,
+  notCounted,
+  toCheck,
+  onClose,
+}: {
+  id: string;
+  summary: ReactNode;
+  notCounted: number;
+  /** Chairs not scanned / found elsewhere, with where the system says they are (2026-12-08). */
+  toCheck: StocktakeItemView[];
+  onClose: () => void;
+}) {
   const close = useCloseStocktake(id);
   const toast = useToast();
   const [note, setNote] = useState('');
@@ -281,6 +316,22 @@ function CloseDialog({ id, summary, notCounted, onClose }: { id: string; summary
           <p className="rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300 ring-inset">
             {notCounted === 1 ? 'כיסא אחד לא נסרק' : `${notCounted} כיסאות לא נסרקו`} – הם יישארו "לא נסרק – לבדיקה". שום כיסא לא מסומן כחסר.
           </p>
+        ) : null}
+        {toCheck.length ? (
+          <ul className="space-y-2" aria-label="כיסאות לבדיקה" data-close-details>
+            {toCheck.map((i) => (
+              <li key={i.id} className="rounded-lg border border-navy-100 px-3 py-2">
+                <p className="font-semibold text-navy-950">
+                  <Link to={`/wheelchairs/${i.chair!.id}`} className="ltr-nums underline-offset-2 hover:underline">
+                    {i.chair!.assetCode}
+                  </Link>{' '}
+                  <span className="font-normal text-navy-700">· {STOCKTAKE_RESULT_LABELS[i.result]}</span>
+                  {i.foundPlace ? <span className="font-normal text-navy-700"> · נמצא ב{i.foundPlace}</span> : null}
+                </p>
+                {i.system ? <Whereabouts system={i.system} withLastMove={i.result === 'not_counted'} /> : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
         <Field label="הערה (רשות)">
           {(p) => <input {...p} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} autoComplete="off" />}

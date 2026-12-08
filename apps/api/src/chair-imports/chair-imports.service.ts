@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
-import { notifyMatchingChair } from '../notifications/notify.ts';
+import { receiveRequestsForNewChairs } from '../notifications/notify.ts';
 import { isUuid } from '../common/uuid.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { MOVE_REASONS } from '../wheelchairs/wheelchairs.service.ts';
@@ -96,19 +96,19 @@ export class ChairImportsService {
         await tx.locationEvent.createMany({
           data: chairs.map((c) => ({ wheelchairId: c.id, toLocationId: c.storageLocationId!, at, reason: MOVE_REASONS.received, actorId: auth.userId })),
         });
-        // Patients waiting for a model + size: one "כיסא מתאים התפנה" per model + size of the file.
-        const firstOfKind = new Map<string, string>();
-        for (const c of chairs) if (!firstOfKind.has(`${c.modelId}|${c.seatSizeId}`)) firstOfKind.set(`${c.modelId}|${c.seatSizeId}`, c.id);
-        for (const id of firstOfKind.values()) await notifyMatchingChair(tx, id);
+        // "הוזמן" requests of the same model + size become "התקבל" (one per chair); the other chairs tell the
+        // waiting requests "כיסא מתאים התפנה" – one notice per model + size of the file (2026-12-08).
+        const requestsReceived = await receiveRequestsForNewChairs(tx, chairs, auth.userId, at);
         await writeAudit(tx, {
           actorId: auth.userId,
           action: 'wheelchairs.imported',
           entityType: 'chair_import',
           entityId: record.id,
-          after: { importNumber: record.importNumber, fileName: input.fileName, count: chairs.length, assetCodes: chairs.map((c) => formatAssetCode(c.assetNumber)) },
+          after: { importNumber: record.importNumber, fileName: input.fileName, count: chairs.length, assetCodes: chairs.map((c) => formatAssetCode(c.assetNumber)), requestsReceived },
         });
         return {
           importNumber: record.importNumber,
+          requestsReceived,
           chairs: chairs.map((c, i) => ({ id: c.id, assetNumber: c.assetNumber, assetCode: formatAssetCode(c.assetNumber), line: input.rows[i]!.line })),
         };
       },

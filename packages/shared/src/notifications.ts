@@ -20,10 +20,23 @@ import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus 
  *   its owner still has a temporary institution chair – to every physio manager, until that
  *   chair is returned to storage (then it disappears from every bell).
  */
-export type NotificationKind = 'password_reset_request' | 'chair_request_status' | 'matching_chair' | 'temporary_chair_return';
+/**
+ * 2026-12-08 (the full request flow):
+ * - "new_chair_request": a physiotherapist sent a request – to everyone who handles requests (physio
+ *   manager, management) except the requester; shown while the request is still "פתוחה".
+ * - "requested_chair_arrived": a NEW chair ("הוספת כיסאות") was matched to an ordered request, which
+ *   became "התקבל" – to the requester, with "שיוך ל…"; shown while the chair is still available.
+ */
+export type NotificationKind =
+  | 'password_reset_request'
+  | 'chair_request_status'
+  | 'matching_chair'
+  | 'temporary_chair_return'
+  | 'new_chair_request'
+  | 'requested_chair_arrived';
 
 /** Kinds about a chair offered to a request ("שיוך ל…" in the bell). */
-export const CHAIR_OFFER_KINDS: readonly NotificationKind[] = ['matching_chair'];
+export const CHAIR_OFFER_KINDS: readonly NotificationKind[] = ['matching_chair', 'requested_chair_arrived'];
 
 export const NOTIFICATION_KEEP_DAYS = 30;
 
@@ -49,6 +62,7 @@ export interface AppNotification {
     urgency: number;
     /** The request is still waiting (open / ordered). */
     active: boolean;
+    status: ChairRequestStatus;
   } | null;
   /** The status the request moved to ("chair_request_status"). */
   requestStatus: ChairRequestStatus | null;
@@ -86,6 +100,14 @@ export function notificationText(n: AppNotification): string {
       return n.request && n.chair
         ? `כיסא מתאים התפנה: ${n.chair.assetCode}${n.chair.locationName ? ` ב${n.chair.locationName}` : ''} – לבקשה ${requestWords(n.request)}${n.chair.stillAvailable ? '' : '. הכיסא כבר לא זמין.'}`
         : 'כיסא מתאים התפנה';
+    case 'new_chair_request':
+      return n.request
+        ? `בקשה חדשה לכיסא: ${n.request.modelName} · ${n.request.seatSizeLabel} עבור ${n.request.patientDisplayName} · ${urgencyLabel(n.request.urgency)}${n.subject ? ` (${n.subject.fullName})` : ''}`
+        : 'בקשה חדשה לכיסא';
+    case 'requested_chair_arrived':
+      return n.request && n.chair
+        ? `הכיסא שביקשת הגיע: ${n.chair.assetCode} – ${n.chair.modelName} · ${n.chair.seatSizeLabel} עבור ${n.request.patientDisplayName}${n.chair.locationName ? ` (ב${n.chair.locationName})` : ''}`
+        : 'הכיסא שביקשת הגיע';
     case 'temporary_chair_return':
       return n.chair
         ? `הכיסא הפרטי של ${n.chair.holder?.displayName ?? 'המטופל/ת'} חזר מתיקון – יש להחזיר למחסן את הכיסא הזמני ${n.chair.assetCode}`

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   formatAssetCode,
+  formatPatientName,
+  type StocktakeChairWhereabouts,
   formatSeatSize,
   parseChairCodeQuery,
   parseChairQrText,
@@ -101,13 +103,39 @@ export class StocktakesService {
     return rows.map((r) => this.listItem(r)).sort((a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null));
   }
 
+  /** Where the system says each chair is now, and its last move (2026-12-08). */
+  private async whereabouts(ids: string[]): Promise<Map<string, StocktakeChairWhereabouts>> {
+    const result = new Map<string, StocktakeChairWhereabouts>();
+    if (ids.length === 0) return result;
+    const [chairs, moves] = await Promise.all([
+      this.prisma.wheelchair.findMany({ where: { id: { in: ids } }, include: chairInclude }),
+      this.prisma.locationEvent.findMany({
+        where: { wheelchairId: { in: ids } },
+        orderBy: [{ at: 'desc' }, { createdAt: 'desc' }],
+        distinct: ['wheelchairId'],
+        select: { wheelchairId: true, at: true, reason: true, toLocation: { select: { name: true } } },
+      }),
+    ]);
+    for (const c of chairs) {
+      const holder = c.assignments.find((a) => !a.temporary) ?? c.assignments[0];
+      const move = moves.find((m) => m.wheelchairId === c.id);
+      result.set(c.id, {
+        patient: holder ? { id: holder.patient.id, displayName: formatPatientName(holder.patient), departmentName: holder.patient.department.name } : null,
+        placeName: chairLocation(c)?.name ?? null,
+        lastMove: move ? { at: move.at.toISOString(), toName: move.toLocation.name, reason: move.reason } : null,
+      });
+    }
+    return result;
+  }
+
   async get(id: string): Promise<StocktakeDetail> {
     const row = isUuid(id) ? await this.prisma.stocktake.findUnique({ where: { id }, include: stocktakeInclude }) : null;
     if (!row) throw new NotFoundException(STOCKTAKE_MESSAGES.notFound);
     const items = await this.prisma.stocktakeItem.findMany({ where: { stocktakeId: id }, include: itemInclude });
     const order = { not_counted: 0, elsewhere: 1, unknown: 2, here: 3 } as const;
+    const whereabouts = await this.whereabouts(items.flatMap((i) => (i.wheelchairId ? [i.wheelchairId] : [])));
     const views = items
-      .map(itemView)
+      .map((i) => ({ ...itemView(i), system: i.wheelchairId ? (whereabouts.get(i.wheelchairId) ?? null) : null }))
       .sort((a, b) => order[a.result] - order[b.result] || (a.chair?.assetCode ?? '').localeCompare(b.chair?.assetCode ?? '', 'en', { numeric: true }));
     return { ...this.listItem(row), items: views };
   }

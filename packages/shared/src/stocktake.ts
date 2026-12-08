@@ -104,6 +104,26 @@ export interface StocktakeItemView {
   scannedText: string | null;
   countedAt: string | null;
   countedBy: string | null;
+  /**
+   * Where the system says the chair is NOW (2026-12-08 – to find chairs that were not scanned or were
+   * found elsewhere): its patient (name + department) or "פנוי" in a storage room, and its last move.
+   * Filled on the stocktake page (not in the answer of one count).
+   */
+  system?: StocktakeChairWhereabouts | null;
+}
+
+export interface StocktakeChairWhereabouts {
+  /** The patient the chair is assigned to now. */
+  patient: { id: string; displayName: string; departmentName: string } | null;
+  /** The derived place now: the patient's department or the storage room (null = retired). */
+  placeName: string | null;
+  lastMove: { at: string; toName: string; reason: string | null } | null;
+}
+
+/** "של כהן דנה · מחלקת ספיר" / "פנוי במחסן מבואה" / "הוצא משימוש". */
+export function whereaboutsText(w: StocktakeChairWhereabouts): string {
+  if (w.patient) return `של ${w.patient.displayName} · מחלקת ${w.patient.departmentName}`;
+  return w.placeName ? `פנוי ב${w.placeName}` : 'הוצא משימוש';
 }
 
 export interface StocktakeDetail extends StocktakeListItem {

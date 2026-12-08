@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { chairQrLink, STOCKTAKE_MESSAGES, type StocktakeCountResult, type StocktakeDetail, type StocktakeListItem } from '@galgalook/shared';
+import { chairQrLink, STOCKTAKE_MESSAGES, whereaboutsText, type StocktakeCountResult, type StocktakeDetail, type StocktakeListItem } from '@galgalook/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
@@ -127,5 +127,25 @@ describe('stocktakes', () => {
     await openFor((await storage('מחסן קומת כניסה')).id);
     const [chair] = await storedIn(room.id);
     await expect(prisma.stocktakeItem.create({ data: { stocktakeId: s.id, wheelchairId: chair!.id, expectedLocationId: room.id } })).rejects.toThrow();
+  });
+});
+
+describe('finding chairs (2026-12-08)', () => {
+  it('each chair not scanned / found elsewhere shows where the system says it is now and its last move', async () => {
+    // A department: its chairs are assigned to patients ("של [patient]").
+    const sapir = await prisma.location.findUniqueOrThrow({ where: { name: 'ספיר' } });
+    const s = await openFor(sapir.id);
+    const detail = (await manager.get(`/stocktakes/${s.id}`)).body as StocktakeDetail;
+    const item = detail.items.find((i) => i.result === 'not_counted')!;
+    expect(item.system).toMatchObject({ patient: { displayName: expect.any(String), departmentName: 'ספיר' }, placeName: 'ספיר' });
+    expect(item.system!.lastMove).toMatchObject({ at: expect.any(String), toName: expect.any(String) });
+    expect(whereaboutsText(item.system!)).toMatch(/^של .+ · מחלקת ספיר$/);
+
+    // A free chair from a storage room counted here = elsewhere, with "פנוי ב…".
+    const room = await storage();
+    const free = (await storedIn(room.id))[0]!;
+    expect((await manager.post(`/stocktakes/${s.id}/count`, { wheelchairId: free.id })).body.item.result).toBe('elsewhere');
+    const elsewhere = ((await manager.get(`/stocktakes/${s.id}`)).body as StocktakeDetail).items.find((i) => i.chair?.id === free.id)!;
+    expect(whereaboutsText(elsewhere.system!)).toBe('פנוי במחסן מבואה');
   });
 });

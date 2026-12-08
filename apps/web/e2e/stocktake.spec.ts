@@ -51,6 +51,12 @@ test('computer: open for a storage room, tick, add a chair found elsewhere by it
   await expect(page.getByRole('heading', { level: 1 })).toContainText('מחסן קומת כניסה');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('פתוחה');
 
+  // 2026-12-08: each chair not scanned says where the system has it now and its last move; the code opens the chair.
+  const first = page.locator('[data-result-section="not_counted"] li').first();
+  await expect(first.locator('[data-whereabouts]')).toContainText('לפי המערכת עכשיו: פנוי במחסן קומת כניסה');
+  await expect(first.locator('[data-last-move]')).toContainText('תנועה אחרונה:');
+  await expect(first.getByRole('link')).toHaveAttribute('href', /\/wheelchairs\//);
+
   // Tick the first chair that is not counted yet.
   const notCounted = page.locator('[data-result-section="not_counted"] li').first();
   const code = await notCounted.getAttribute('data-stocktake-item');
@@ -63,11 +69,15 @@ test('computer: open for a storage room, tick, add a chair found elsewhere by it
   await page.getByRole('button', { name: 'הוספה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText(`${chair.assetCode} – נמצא במקום אחר`);
   await expect(page.locator(`[data-result-section="elsewhere"] [data-stocktake-item="${chair.assetCode}"]`)).toContainText('לא ברשימה של הספירה');
+  await expect(page.locator(`[data-result-section="elsewhere"] [data-stocktake-item="${chair.assetCode}"] [data-whereabouts]`)).toContainText('פנוי במחסן מבואה');
 
   // Close: the chairs not counted stay "לא נסרק – לבדיקה".
   await page.getByRole('button', { name: 'סגירת הספירה' }).click();
   const close = page.getByRole('alertdialog', { name: 'סגירת הספירה' });
   await expect(close).toContainText('שום כיסא לא מסומן כחסר');
+  // The same details in the closing summary.
+  await expect(close.locator('[data-close-details]')).toContainText(chair.assetCode);
+  await expect(close.locator('[data-close-details]')).toContainText('פנוי במחסן מבואה');
   await close.getByLabel('הערה (רשות)').fill('בדיקה');
   await close.getByRole('button', { name: 'סגירת הספירה' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('נסגרה');
@@ -92,8 +102,12 @@ test('phone: a physiotherapist scans barcodes with the camera in a whole-institu
     await expect(page.getByRole('button', { name: 'סגירת הספירה' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'סריקת ברקודים' })).toBeDisabled();
     await page.locator('[data-count-place]').selectOption({ label: 'מחסן מבואה' });
+    // The place counted now, large, with "החלפת מקום" (2026-12-08) – on the page and in the scanner.
+    await expect(page.locator('[data-count-current]')).toContainText('סופרים עכשיו: מחסן מבואה');
     await page.getByRole('button', { name: 'סריקת ברקודים' }).click();
     const scanner = page.getByRole('dialog', { name: /^סריקה – / });
+    await expect(scanner.locator('[data-count-current]')).toContainText('סופרים עכשיו: מחסן מבואה');
+    await expect(scanner.getByRole('button', { name: 'החלפת מקום' })).toBeVisible();
     await expect(scanner.locator('[data-scan-results] li').first()).toContainText('WC-3', { timeout: 20_000 });
     await scanner.getByRole('button', { name: 'סיום סריקה' }).click();
     await expect(page.locator('[data-stocktake-item="WC-3"]')).toContainText('נמצא ב');

@@ -101,6 +101,8 @@ export interface ChairAdditionView {
   chairIds: string[];
   /** The scanned order document kept with it, if any. */
   documentIds: string[];
+  /** "סומנו 'התקבל': X בקשות" – ordered requests of the same model + size answered by these new chairs (2026-12-08). */
+  requestsReceived: number;
 }
 
 /**
@@ -116,4 +118,10 @@ export function assetCodeRanges(numbers: readonly number[]): string {
     i = j + 1;
   }
   return parts.join(', ');
+}
+
+/** The line in the summary of "הוספת כיסאות" (2026-12-08): 'סומנו "התקבל": 2 בקשות'. Null when none. */
+export function requestsReceivedText(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1 ? 'סומנה "התקבל": בקשה אחת' : `סומנו "התקבל": ${count} בקשות`;
 }

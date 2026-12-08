@@ -16,7 +16,6 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
-import { receiveRequestOnAssign } from '../chair-requests/chair-requests.service.ts';
 import { notifyMatchingChair } from '../notifications/notify.ts';
 import { syncRepairWithCondition } from '../repairs/repair-records.ts';
 import { CHAIR_MESSAGES } from '../wheelchairs/wheelchairs.service.ts';
@@ -50,7 +49,7 @@ const patientInclude = {
 } satisfies Prisma.PatientInclude;
 type PatientState = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
-type ChainInput = { links: Array<{ patientId: string; wheelchairId: string }>; oldChair: { storageLocationId: string; condition: Condition } | null; note: string | null; receiveRequestId: string | null };
+type ChainInput = { links: Array<{ patientId: string; wheelchairId: string }>; oldChair: { storageLocationId: string; condition: Condition } | null; note: string | null };
 // Keeps the hand-written type in step with the schema output.
 const _chainCheck: (v: z.output<typeof import('@galgalook/shared').chainChairSchema>) => ChainInput = (v) => v;
 void _chainCheck;
@@ -190,7 +189,7 @@ export class AssignmentsService {
   // ---------- Flows ----------
 
   /** "שיוך": an available chair to a patient in the institution who has no chair. */
-  async assign(actorId: string, input: { wheelchairId: string; patientId: string; note: string | null; receiveRequestId?: string | null }): Promise<AssignmentResult> {
+  async assign(actorId: string, input: { wheelchairId: string; patientId: string; note: string | null }): Promise<AssignmentResult> {
     return this.run(async (tx) => {
       // Validate the ids before locking (a failed query would abort the transaction).
       await AssignmentsService.chair(tx, input.wheelchairId);
@@ -227,7 +226,6 @@ export class AssignmentsService {
         temporary,
       );
       await tx.patient.update({ where: { id: patient.id }, data: { waitingSince: null } });
-      await receiveRequestOnAssign(tx, input.receiveRequestId ?? null, patient.id, actorId);
       await writeAudit(tx, {
         actorId,
         action: 'assignment.created',
@@ -415,7 +413,6 @@ export class AssignmentsService {
         });
       }
       if (waiting) await tx.patient.update({ where: { id: waiting.id }, data: { waitingSince: at } });
-      await receiveRequestOnAssign(tx, input.receiveRequestId, first.id, actorId);
       await writeAudit(tx, {
         actorId,
         action: 'assignment.chain',

@@ -15,11 +15,9 @@ import {
 import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
-import { notifyRequestStatus } from '../notifications/notify.ts';
+import { notifyNewRequest, notifyRequestStatus } from '../notifications/notify.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
-
-type Tx = Prisma.TransactionClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | undefined | null): v is string => !!v && UUID.test(v);
@@ -72,20 +70,6 @@ export function activeRequestView(r: ActiveRequestRow): PatientActiveRequest {
 
 /** Who sees which requests: a physiotherapist only their own; everyone else (manager, management) all. */
 const visibleTo = (auth: AuthContext): Prisma.ChairRequestWhereInput => (auth.role === 'physiotherapist' ? { requestedById: auth.userId } : {});
-
-/**
- * Marks the patient's active request "התקבל" while assigning a chair to them
- * (the dialog asks "לסמן את הבקשה כ'התקבל'?"). Used by the assignments service
- * inside its transaction; ignores a request that is not active or not this patient's.
- */
-export async function receiveRequestOnAssign(tx: Tx, requestId: string | null, patientId: string, actorId: string) {
-  if (!isUuid(requestId)) return;
-  const request = await tx.chairRequest.findUnique({ where: { id: requestId } });
-  if (!request || request.patientId !== patientId || !(ACTIVE_REQUEST_STATUSES as readonly string[]).includes(request.status)) return;
-  await tx.chairRequest.update({ where: { id: request.id }, data: { status: 'received', statusChangedAt: new Date(), statusChangedById: actorId } });
-  await notifyRequestStatus(tx, request, 'received', actorId);
-  await writeAudit(tx, { actorId, action: 'chair_request.status_changed', entityType: 'chair_request', entityId: request.id, before: { status: request.status }, after: { status: 'received', via: 'assignment' } });
-}
 
 @Injectable()
 export class ChairRequestsService {
@@ -168,6 +152,8 @@ export class ChairRequestsService {
         entityId: created.id,
         after: { patientId: patient.id, model: model.name, seatSize: formatSeatSize(size), urgency: input.urgency, note: input.note },
       });
+      // The physio manager and management hear about it in the bell (2026-12-08).
+      await notifyNewRequest(tx, created);
       return created.id;
     });
     const row = await this.prisma.chairRequest.findUniqueOrThrow({ where: { id }, include: requestInclude });

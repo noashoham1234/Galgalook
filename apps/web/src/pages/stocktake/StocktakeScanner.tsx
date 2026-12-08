@@ -1,5 +1,5 @@
 import { CameraOff, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { scanner, ScannerError, type ScannerErrorKind } from '../../adapters/scanner.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { buttonClass } from '../../components/ui.ts';
@@ -13,7 +13,18 @@ const REPEAT_MS = 3000;
  * every reading goes to `onText`, whose answer ("WC-5 – נמצא במקום") is listed under the picture.
  * Any barcode is passed on – one that is not a chair label is kept as "ברקוד לא מוכר".
  */
-export function StocktakeScanner({ title, onText, onClose }: { title: string; onText: (text: string) => Promise<string>; onClose: () => void }) {
+export function StocktakeScanner({
+  title,
+  onText,
+  onClose,
+  header,
+}: {
+  title: string;
+  onText: (text: string) => Promise<string>;
+  onClose: () => void;
+  /** Above the camera: "סופרים עכשיו: …" with "החלפת מקום" (whole-institution stocktake, 2026-12-08). */
+  header?: ReactNode;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onTextRef = useRef(onText);
   useEffect(() => {
@@ -60,6 +71,7 @@ export function StocktakeScanner({ title, onText, onClose }: { title: string; on
   return (
     <Modal open onClose={onClose} title={title}>
       <ModalBody className="space-y-3 pt-1">
+        {header}
         <div className={errorKind ? 'hidden' : 'relative mx-auto aspect-square w-full overflow-hidden rounded-xl bg-navy-950'}>
           <video
             ref={videoRef}

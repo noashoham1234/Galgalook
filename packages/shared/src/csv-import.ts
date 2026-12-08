@@ -226,6 +226,8 @@ export function readChairsCsv(rows: string[][], catalog: Required<ImportCatalog>
 /** The result of a chairs import. */
 export interface ChairImportResult {
   importNumber: number;
+  /** Ordered requests of the same model + size marked "התקבל" by these new chairs (2026-12-08). */
+  requestsReceived: number;
   chairs: Array<{ id: string; assetNumber: number; assetCode: string; line: number }>;
 }
 

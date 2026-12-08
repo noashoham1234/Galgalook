@@ -4,6 +4,7 @@ import {
   DUPLICATE_SERIAL_CODE,
   formatSeatSize,
   MAX_CHAIRS_PER_ADDITION,
+  requestsReceivedText,
   type ChairAdditionView,
   type ReceiptSuggestion,
 } from '@galgalook/shared';
@@ -169,6 +170,11 @@ export function AddChairsPage() {
               </li>
             ))}
           </ul>
+          {requestsReceivedText(done.requestsReceived) ? (
+            <p className="font-semibold text-teal-900" data-requests-received>
+              {requestsReceivedText(done.requestsReceived)} – המבקשים קיבלו הודעה בפעמון.
+            </p>
+          ) : null}
           <p className="text-navy-700">הכיסאות זמינים במחסן. כדאי להדביק על כל כיסא את הברקוד שלו.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass('primary')} onClick={() => navigate(`/labels?chairs=${done.chairIds.join(',')}`)}>

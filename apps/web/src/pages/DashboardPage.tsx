@@ -1,4 +1,5 @@
 import { REPAIR_OVERDUE_DAYS, transferText, type DashboardSummary } from '@galgalook/shared';
+import { useAuth } from '../auth/useAuth.ts';
 import { useCan } from '../auth/useCan.ts';
 import type { WheelchairStatus } from '@galgalook/shared';
 import { ArrowLeftRight, Warehouse } from 'lucide-react';
@@ -56,7 +57,7 @@ function StatCard({
 }
 
 /** "כיסאות במחסנים" (2026-12-07): the FREE chairs of each storage room ("זמין"; in repair not counted). */
-function StorageCounts({ data }: { data: LocationCount[] }) {
+function StorageCounts({ data, wide = false }: { data: LocationCount[]; wide?: boolean }) {
   if (data.length === 0) return null;
   return (
     <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="storage-title" data-storage-counts>
@@ -65,7 +66,7 @@ function StorageCounts({ data }: { data: LocationCount[] }) {
         כיסאות במחסנים
       </h2>
       <p className="mt-1 text-sm text-navy-600">כיסאות פנויים בכל מחסן</p>
-      <ul className="mt-3 space-y-2">
+      <ul className={wide ? 'mt-3 grid gap-3 sm:grid-cols-3' : 'mt-3 space-y-2'}>
         {data.map((d) => (
           <li key={d.locationId}>
             <Link
@@ -96,6 +97,8 @@ export function DashboardPage() {
   const { data, isPending, isError, refetch } = useDashboard();
   const canManageRequests = useCan('requests.manage');
   const canCreateRequests = useCan('requests.create');
+  const auth = useAuth();
+  const isPhysioManager = auth.status === 'authenticated' && auth.user.role === 'physio_manager';
 
   return (
     <>
@@ -182,12 +185,17 @@ export function DashboardPage() {
             </section>
           </div>
 
-          <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
-            <div className="min-w-0 xl:col-span-2">
-              <AttentionList data={data} />
+          {/* "מה דורש טיפול היום": the physio manager only (2026-12-08); for others the storage rooms take the row. */}
+          {isPhysioManager ? (
+            <div className="grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
+              <div className="min-w-0 xl:col-span-2">
+                <AttentionList data={data} />
+              </div>
+              <StorageCounts data={data.byStorage} />
             </div>
-            <StorageCounts data={data.byStorage} />
-          </div>
+          ) : (
+            <StorageCounts data={data.byStorage} wide />
+          )}
 
           <FreeStockTable data={data} />
         </div>

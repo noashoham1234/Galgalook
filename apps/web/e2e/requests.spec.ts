@@ -69,7 +69,7 @@ async function openBell(page: Page) {
   return page.getByRole('region', { name: 'התראות' });
 }
 
-test('request → "נשלחה בקשה לכיסא" → matching chair → bell → "שיוך ל…" with "התקבל"', async ({ page }, testInfo) => {
+test('request → "נשלחה בקשה לכיסא" → matching chair → bell → "שיוך ל…" (the request stays as it is)', async ({ page }, testInfo) => {
   const server = await api(page, testInfo);
   const patient = await server.patient(unique(testInfo, 'ממתין'));
   await loginViaApi(page, PHYSIO);
@@ -110,18 +110,19 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(note).toContainText(`לבקשה כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName} (דחיפות 9)`);
   await expect(note.getByRole('button', { name: 'לדף הכיסא' })).toBeVisible();
 
-  // 3. "שיוך ל…" opens the confirmation with this chair and this patient; "התקבל" is checked.
+  // 3. "שיוך ל…" opens the confirmation with this chair and this patient; the request is mentioned, never marked (2026-12-08).
   await note.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
   const assign = page.getByRole('dialog', { name: /^שיוך כיסא ל/ });
   await expect(assign.locator("[data-chain]")).toContainText(chair.assetCode);
   await expect(assign).toContainText(patient.displayName);
-  await expect(assign.getByLabel('לסמן את הבקשה כ"התקבל"')).toBeChecked();
+  await expect(assign.locator('[data-request-note]')).toContainText('למטופל/ת יש בקשה לכיסא');
+  await expect(assign.getByRole('checkbox')).toHaveCount(0);
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
   await assign.getByRole('button', { name: 'אישור', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);
-  await expect(page.locator('[data-request-row]').first()).toContainText('התקבל');
+  await expect(page.locator('[data-request-row]').first()).toContainText('פתוחה');
 });
 
 test('"אין כיסא מתאים? בקשה לכיסא" in the assign dialog: the request form opens with the filters; the tag can be opened and cancelled', async ({
@@ -188,7 +189,11 @@ test('the chair picker shows chairs matching the request first, as a suggestion'
   await expect(matching).toContainText(`תואמים לבקשה (דגם ומידה): כורסא דיאיזה · ${sizeOf(testInfo).label}`);
 });
 
-test('the physio manager sees all requests grouped and marks "הוזמן"; the requester is told in the bell', async ({ page, browser }, testInfo) => {
+test('the full flow (2026-12-08): new request → the manager bell → "הוזמן" → a new chair → "התקבל" → the requester assigns from the bell', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'one run is enough – "הוספת כיסאות" is the same screen');
   const server = await api(page, testInfo);
   const patient = await server.patient(unique(testInfo, 'הזמנה'));
   const physioApi = await api(page, testInfo);
@@ -202,9 +207,16 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   expect(created.status()).toBe(201);
 
   await loginViaApi(page, ADMIN);
-  await page.goto('/requests');
+  // "בקשה חדשה לכיסא" in the manager's bell → "לבקשה" opens the requests screen at that request.
+  await page.goto('/');
+  const managerBell = await openBell(page);
+  const newNotice = managerBell.getByRole('listitem').filter({ hasText: `בקשה חדשה לכיסא: כורסא דיאיזה · ${sizeOf(testInfo).label} עבור ${patient.displayName}` });
+  await expect(newNotice).toContainText('דחיפות 6');
+  await newNotice.getByRole('button', { name: 'לבקשה' }).click();
+  await expect(page).toHaveURL(/\/requests\?request=/);
   const group = page.getByRole('region', { name: `כורסא דיאיזה ${sizeOf(testInfo).label}` });
   const row = group.locator(`[data-request-row="${patient.displayName}"]`);
+  await expect(row).toHaveAttribute('data-highlight', 'true');
   await expect(row).toContainText('ביקש/ה פיזיותרפיסט בדיקות');
   await expect(row).toContainText('דחיפות 6');
   await row.getByRole('button', { name: `פעולות לבקשה של ${patient.displayName}` }).click();
@@ -232,6 +244,27 @@ test('the physio manager sees all requests grouped and marks "הוזמן"; the r
   // Read = handled: the notice is gone from the bell (after the 4R review).
   const bellAgain = await openBell(physioPage);
   await expect(bellAgain.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן"` })).toHaveCount(0);
+
+  // The ordered chair arrives: "הוספת כיסאות" marks the request "התקבל".
+  await page.goto('/wheelchairs/add');
+  const line = page.locator('[data-addition-line="0"]');
+  await line.getByRole('combobox', { name: 'דגם', exact: true }).selectOption({ label: 'כורסא דיאיזה' });
+  await line.getByRole('combobox', { name: 'מידה', exact: true }).selectOption({ label: sizeOf(testInfo).label });
+  await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
+  await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();
+  await expect(page.locator('[data-requests-received]')).toContainText('סומנה "התקבל": בקשה אחת');
+  const code = ((await page.locator('[data-addition-codes]').textContent()) ?? '').trim();
+
+  // The requester: "הכיסא שביקשת הגיע" with "שיוך ל…" – a confirmation, then saved.
+  await physioPage.reload();
+  const arrivedBell = await openBell(physioPage);
+  const arrived = arrivedBell.getByRole('listitem').filter({ hasText: `הכיסא שביקשת הגיע: ${code}` });
+  await expect(arrived).toContainText(patient.displayName);
+  await arrived.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
+  const assign = physioPage.getByRole('dialog', { name: /^שיוך כיסא ל/ });
+  await expect(assign.locator('[data-chain]')).toContainText(code);
+  await assign.getByRole('button', { name: 'אישור', exact: true }).click();
+  await expect(physioPage.getByTestId('toasts')).toContainText(`הכיסא שויך: ${code} – `, { timeout: 20_000 });
   await other.close();
 });
 

@@ -8,6 +8,7 @@ import {
   type ChairImportResult,
   type CsvProblem,
   type ImportChairRow,
+  requestsReceivedText,
 } from '@galgalook/shared';
 import { Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -85,6 +86,11 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
             <p className="ltr-nums font-semibold text-navy-950" dir="ltr" data-import-codes>
               {assetCodeRanges(done.chairs.map((c) => c.assetNumber))}
             </p>
+            {requestsReceivedText(done.requestsReceived) ? (
+              <p className="font-semibold text-teal-900" data-requests-received>
+                {requestsReceivedText(done.requestsReceived)} – המבקשים קיבלו הודעה בפעמון.
+              </p>
+            ) : null}
             <p className="text-navy-700">כדאי להדביק על כל כיסא את הברקוד שלו.</p>
           </div>
         </ModalBody>

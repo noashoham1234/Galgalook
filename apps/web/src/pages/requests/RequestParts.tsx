@@ -12,7 +12,7 @@ import {
   type PatientActiveRequest,
 } from '@galgalook/shared';
 import { Accessibility, ArrowRight, Ban, CheckCircle2, ClipboardList, Send, Truck } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useChangeRequestStatus, useCreateChairRequest } from '../../api/chairRequests.ts';
 import { useCatalogs } from '../../api/hooks.ts';
@@ -266,7 +266,11 @@ function CancelConfirm({ open, what, onConfirm, onCancel }: { open: boolean; wha
  * matching available chairs. Actions in ⋮ – only those the user may do: the physio
  * manager "הוזמן" / "התקבל" / ביטול, the requester only ביטול.
  */
-export function RequestRow({ request: r, showPatient = true }: { request: ChairRequestView; showPatient?: boolean }) {
+export function RequestRow({ request: r, showPatient = true, highlight = false }: { request: ChairRequestView; showPatient?: boolean; highlight?: boolean }) {
+  // Opened from the bell ("לבקשה", 2026-12-08): scrolled into view and marked.
+  const rowRef = useCallback((el: HTMLLIElement | null) => {
+    if (el && highlight) el.scrollIntoView({ block: 'center' });
+  }, [highlight]);
   const manager = useCan('requests.manage');
   const canCancel = useCanCancel(r.requestedBy.id);
   const run = useStatusChange(r.id);
@@ -280,7 +284,12 @@ export function RequestRow({ request: r, showPatient = true }: { request: ChairR
   const active = (ACTIVE_REQUEST_STATUSES as readonly string[]).includes(r.status);
 
   return (
-    <li data-request-row={r.patient.displayName} className="flex items-start gap-3 px-4 py-3">
+    <li
+      ref={rowRef}
+      data-request-row={r.patient.displayName}
+      data-highlight={highlight ? 'true' : undefined}
+      className={`flex items-start gap-3 px-4 py-3 ${highlight ? 'bg-teal-50 ring-2 ring-teal-600 ring-inset' : ''}`}
+    >
       <div className="min-w-0 flex-1 space-y-1">
         <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
           {showPatient ? (

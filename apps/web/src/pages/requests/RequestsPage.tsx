@@ -1,5 +1,5 @@
 import { groupRequestsByModelAndSize, isUrgent, requestHistory, type ChairRequestView } from '@galgalook/shared';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { formatDate } from '../../lib/format.ts';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -94,6 +94,8 @@ export function RequestsPage() {
   const canCreate = useCan('requests.create');
   const [tab, setTab] = useState<Tab>('active');
   const [creating, setCreating] = useState(false);
+  // "לבקשה" in the bell opens /requests?request=<id> (2026-12-08).
+  const focusId = useSearchParams()[0].get('request');
   const requests = useChairRequests({ status: tab === 'history' ? 'all' : 'active' });
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'active', label: 'בקשות פתוחות' },
@@ -167,7 +169,7 @@ export function RequestsPage() {
                 </h2>
                 <ul className="divide-y divide-navy-100">
                   {group.map((r) => (
-                    <RequestRow key={r.id} request={r} />
+                    <RequestRow key={r.id} request={r} highlight={r.id === focusId} />
                   ))}
                 </ul>
               </section>

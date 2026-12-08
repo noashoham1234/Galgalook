@@ -12,7 +12,7 @@ import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
 import { dateOnlyFromDb, dateOnlyToDb, isUuid } from '../common/uuid.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
-import { notifyMatchingChair } from '../notifications/notify.ts';
+import { receiveRequestsForNewChairs } from '../notifications/notify.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { decodeReceiptFile, storeReceiptFile } from '../receipt-scan/document-files.ts';
 import { MOVE_REASONS } from '../wheelchairs/wheelchairs.service.ts';
@@ -52,7 +52,7 @@ type AdditionRow = Prisma.ReceiptGetPayload<{ include: typeof additionInclude }>
 export class ReceiptsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private view(row: AdditionRow): ChairAdditionView {
+  private view(row: AdditionRow): Omit<ChairAdditionView, 'requestsReceived'> {
     const lines = row.lines.map((l) => ({
       id: l.id,
       modelName: l.model.name,
@@ -76,10 +76,17 @@ export class ReceiptsService {
     };
   }
 
+  /** How many requests this addition marked "התקבל" (from the audit log – also right for a repeated save). */
+  private async requestsReceived(additionId: string): Promise<number> {
+    const audit = await this.prisma.auditLog.findFirst({ where: { action: 'wheelchairs.added', entityId: additionId }, select: { after: true } });
+    const value = (audit?.after as { requestsReceived?: number } | null)?.requestsReceived;
+    return typeof value === 'number' ? value : 0;
+  }
+
   async get(id: string): Promise<ChairAdditionView> {
     const row = isUuid(id) ? await this.prisma.receipt.findUnique({ where: { id }, include: additionInclude }) : null;
     if (!row) throw new NotFoundException(ADDITION_MESSAGES.notFound);
-    return this.view(row);
+    return { ...this.view(row), requestsReceived: await this.requestsReceived(row.id) };
   }
 
   /** Serial numbers typed twice here, or already on another chair → a confirmation. */
@@ -136,6 +143,7 @@ export class ReceiptsService {
       if (file) await storeReceiptFile(tx, { receiptId: addition.id }, file, auth.userId);
       const at = new Date();
       const codes: number[] = [];
+      const added: Array<{ id: string; modelId: string; seatSizeId: string }> = [];
       for (const [index, line] of lines.entries()) {
         const additionLine = await tx.receiptLine.create({
           data: { receiptId: addition.id, modelId: line.modelId, seatSizeId: line.seatSizeId, quantity: line.quantity, sortOrder: index },
@@ -155,9 +163,11 @@ export class ReceiptsService {
         await tx.locationEvent.createMany({
           data: chairs.map((c) => ({ wheelchairId: c.id, toLocationId: storage.id, at, reason: MOVE_REASONS.received, actorId: auth.userId })),
         });
-        // Patients waiting for this model + size: ONE "כיסא מתאים התפנה" per line (not one per chair).
-        await notifyMatchingChair(tx, chairs[0]!.id);
+        added.push(...chairs.map((c) => ({ id: c.id, modelId: line.modelId, seatSizeId: line.seatSizeId })));
       }
+      // "הוזמן" requests of the same model + size become "התקבל" (one per chair, most urgent first); the
+      // rest of the chairs tell the others "כיסא מתאים התפנה" (2026-12-08).
+      const requestsReceived = await receiveRequestsForNewChairs(tx, added, auth.userId, at);
       await writeAudit(tx, {
         actorId: auth.userId,
         action: 'wheelchairs.added',
@@ -171,6 +181,7 @@ export class ReceiptsService {
           lines: lines.map((l) => `${l.modelName} · ${l.sizeLabel} × ${l.quantity}`),
           assetCodes: codes.map(formatAssetCode),
           orderDocument: Boolean(file),
+          requestsReceived,
         },
       });
       return addition.id;

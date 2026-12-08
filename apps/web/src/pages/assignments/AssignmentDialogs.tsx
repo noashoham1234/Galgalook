@@ -83,7 +83,6 @@ export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair;
 /** From a chair page: an available chair, pick the patient (without a chair), confirm. Nothing is saved before "שיוך". */
 function AssignToPatientDialog({ chair, onClose }: { chair: PickedChair; onClose: () => void }) {
   const assign = useAssignChair();
-  const [receive, setReceive] = useState(true);
   const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(null);
   const [step, setStep] = useState<'pick' | 'confirm'>('pick');
   const [pickTried, setPickTried] = useState(false);
@@ -100,7 +99,6 @@ function AssignToPatientDialog({ chair, onClose }: { chair: PickedChair; onClose
         wheelchairId: chair.id,
         patientId: pickedPatient.id,
         note,
-        receiveRequestId: activeRequest.data && receive ? activeRequest.data.id : null,
       });
       doneToast('assign', done);
       onClose();
@@ -142,7 +140,7 @@ function AssignToPatientDialog({ chair, onClose }: { chair: PickedChair; onClose
               <span className="ltr-nums">{chair.seatSizeLabel}</span>) ל<strong>{pickedPatient!.displayName}</strong> – מחלקת{' '}
               {pickedPatient!.departmentName}?
             </Summary>
-            {activeRequest.data ? <RequestQuestion request={activeRequest.data} chair={chair} receive={receive} onReceive={setReceive} /> : null}
+            {activeRequest.data ? <RequestQuestion request={activeRequest.data} chair={chair} /> : null}
             <NoteField label="הערה" value={note} onChange={setNote} />
             <DialogAlert message={error} />
           </ModalBody>
@@ -179,7 +177,7 @@ export function TemporaryChairDialog({ patient, onClose }: { patient: PickedPati
     if (!chair) return;
     setError(null);
     try {
-      await assign.mutateAsync({ wheelchairId: chair.id, patientId: patient.id, note, receiveRequestId: null });
+      await assign.mutateAsync({ wheelchairId: chair.id, patientId: patient.id, note });
       toast.show(`הכיסא ${chair.assetCode} שויך ל${patient.displayName} ככיסא זמני`, 'success', {
         details: 'כשהכיסא הפרטי יחזור מתיקון, יוצע להחזיר את הכיסא הזמני למחסן.',
       });

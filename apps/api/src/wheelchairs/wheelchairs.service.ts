@@ -36,7 +36,7 @@ import { patientSearchWhere } from '../patients/patients.service.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
-import { notifyMatchingChair } from '../notifications/notify.ts';
+import { receiveRequestsForNewChairs } from '../notifications/notify.ts';
 import { openRepairRecord } from '../repairs/repair-records.ts';
 import {
   assignmentInclude,
@@ -389,8 +389,12 @@ export class WheelchairsService {
       }
       // Received already in repair: in repair ⇔ an open repair (Phase 4b).
       if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at });
-      // A new chair that is ready: tell whoever waits for exactly this model + size (decided 2026-11-26).
-      if (!owner) await notifyMatchingChair(tx, created.id);
+      // A new chair that is ready (2026-12-08, like "הוספת כיסאות"): it answers the most urgent / oldest
+      // "הוזמן" request of exactly this model + size ("התקבל" + "הכיסא שביקשת הגיע"); with none, whoever
+      // waits for it hears "כיסא מתאים התפנה".
+      if (!owner && values.condition === 'ready') {
+        await receiveRequestsForNewChairs(tx, [{ id: created.id, modelId: created.modelId, seatSizeId: created.seatSizeId }], actorId, at);
+      }
       await writeAudit(tx, {
         actorId,
         action: 'wheelchair.created',
