@@ -223,6 +223,8 @@ const cases: Case[] = [
     },
   },
   { name: 'view stocktakes', allowed: ALL, run: (a) => a.get('/stocktakes') },
+  // Phase 6a: reports – all three roles (user decision 2026-12-08).
+  { name: 'view reports', allowed: ALL, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1') },
   {
     name: 'open a stocktake',
     allowed: ADMINS,

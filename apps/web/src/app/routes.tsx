@@ -42,6 +42,17 @@ const requests = () =>
       </RequirePermission>
     ),
   }));
+// "דוחות" (Phase 6a): computers only, all three roles.
+const reports = () =>
+  import('../pages/reports/ReportsPage.tsx').then((m) => ({
+    Component: () => (
+      <DesktopOnly fallback={PHONE_HOME}>
+        <RequirePermission permission="reports.view">
+          <m.ReportsPage />
+        </RequirePermission>
+      </DesktopOnly>
+    ),
+  }));
 const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
@@ -129,6 +140,7 @@ export const routes: RouteObject[] = [
       { path: 'assignments', element: <Navigate to="/locations" replace /> },
       { path: 'maintenance', lazy: maintenance },
       { path: 'requests', lazy: requests },
+      { path: 'reports', lazy: reports },
       // No separate patients screen (2026-12-02): patients are reached from "מחלקות".
       { path: 'patients', element: <Navigate to="/locations" replace /> },
       { path: 'patients/:id', lazy: patientDetail },

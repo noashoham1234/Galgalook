@@ -14,6 +14,7 @@ import { ReceiptScanModule } from './receipt-scan/receipt-scan.module.ts';
 import { StocktakesModule } from './stocktakes/stocktakes.module.ts';
 import { ChairImportsModule } from './chair-imports/chair-imports.module.ts';
 import { UsersModule } from './users/users.module.ts';
+import { ReportsModule } from './reports/reports.module.ts';
 import { WheelchairsModule } from './wheelchairs/wheelchairs.module.ts';
 
 @Global()
@@ -34,7 +35,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, ReceiptsModule, ReceiptScanModule, StocktakesModule, ChairImportsModule],
+      imports: [ConfigModule.forRoot(config), PrismaModule, AuthModule, UsersModule, WheelchairsModule, PatientsModule, SettingsModule, NotificationsModule, AssignmentsModule, RepairsModule, ChairRequestsModule, ReceiptsModule, ReceiptScanModule, StocktakesModule, ChairImportsModule, ReportsModule],
       controllers: [HealthController],
     };
   }

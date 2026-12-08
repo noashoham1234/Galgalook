@@ -130,7 +130,7 @@ test('physiotherapist: no user management, no requests screen, no institution se
   await expect(homeHeading(page)).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'ניווט ראשי' }).filter({ visible: true });
   await expect(nav.getByRole('link', { name: /כיסאות גלגלים/ })).toBeVisible();
-  for (const name of [/דוחות/, /ניהול משתמשים/, /בקשות לכיסאות/, /הגדרות מוסד/]) await expect(nav.getByRole('link', { name })).toHaveCount(0);
+  for (const name of [/ניהול משתמשים/, /בקשות לכיסאות/, /הגדרות מוסד/]) await expect(nav.getByRole('link', { name })).toHaveCount(0);
   for (const path of ['/requests', '/admin/institution']) {
     await page.goto(path);
     await expect(page.getByText('אין לך הרשאה לצפות בעמוד הזה.'), path).toBeVisible();

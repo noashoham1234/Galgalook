@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { can, createUserSchema, PERMISSIONS, updateUserSchema, formatMobilePhone, normalizeMobilePhone, smsLink, temporaryPasswordMessage, whatsAppLink } from './permissions.ts';
 
 describe('permissions (spec matrix)', () => {
-  it('physiotherapist: edits chairs, assignments, patients, labels; no retire, reports, users or request handling', () => {
+  it('physiotherapist: edits chairs, assignments, patients, labels; no retire, users or request handling; reports since 6a', () => {
     expect(can('physiotherapist', 'chairs.edit')).toBe(true);
     expect(can('physiotherapist', 'assignments.manage')).toBe(true);
     expect(can('physiotherapist', 'patients.edit')).toBe(true);
     expect(can('physiotherapist', 'labels.print')).toBe(true);
     expect(can('physiotherapist', 'requests.create')).toBe(true);
-    for (const p of ['chairs.retire', 'reports.view', 'users.manage', 'requests.manage', 'qr.rotate'] as const) {
+    expect(can('physiotherapist', 'reports.view')).toBe(true);
+    for (const p of ['chairs.retire', 'users.manage', 'requests.manage', 'qr.rotate'] as const) {
       expect(can('physiotherapist', p)).toBe(false);
     }
   });

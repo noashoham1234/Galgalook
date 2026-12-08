@@ -3,13 +3,13 @@ import { fullNameSchema, USER_ROLES, type UserRole } from './auth.ts';
 
 /**
  * What each role may do – the single source for the server (enforcement) and the
- * UI (hide / disable). Viewing screens is allowed to every logged-in user,
- * except reports. Matches the matrix in the spec ("Users and permissions").
+ * UI (hide / disable). Viewing screens is allowed to every logged-in user. Matches the matrix in the spec ("Users and permissions").
  */
 export const PERMISSIONS = {
   /** Add / edit users, roles, reset passwords, deactivate, log users out everywhere. */
   'users.manage': ['physio_manager', 'management'],
-  'reports.view': ['physio_manager', 'management'],
+  /** "דוחות" (Phase 6a, user decision 2026-12-08): all three roles; computers only (the menu item is desktopOnly). */
+  'reports.view': ['physiotherapist', 'physio_manager', 'management'],
   /** Add / edit chairs, move to repair and back, move between storage rooms. */
   'chairs.edit': ['physiotherapist', 'physio_manager'],
   'chairs.retire': ['physio_manager'],
