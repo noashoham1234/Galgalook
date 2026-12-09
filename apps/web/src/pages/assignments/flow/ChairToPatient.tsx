@@ -26,13 +26,8 @@ export function ChairToPatient({ chair, departmentId, onClose }: { chair: FlowCh
   if (go) return <AssignFlow patient={go} initialChair={chair} onClose={onClose} />;
 
   const ranked = rankPatientsForChair(chair, patients.data ?? [], departmentId);
-  const nextLabel = !chosen
-    ? 'הבא'
-    : chair.holder
-      ? `הבא: מה יהיה עם ${chair.holder.displayName}`
-      : chosen.currentChair
-        ? 'הבא: מה עם הכיסא הקודם'
-        : 'הבא: לבדוק ולשמור';
+  // After the review (2026-12-09): just "הבא".
+  const nextLabel = 'הבא';
 
   const option = (p: PatientListItem, fits: boolean) => {
     const selected = chosen?.id === p.id;
@@ -100,7 +95,7 @@ export function ChairToPatient({ chair, departmentId, onClose }: { chair: FlowCh
           <span className="ltr-nums font-bold">{chair.assetCode}</span> · {chair.modelName} <span className="ltr-nums">{chair.seatSizeLabel}</span>
           <span className="block text-sm text-navy-700">{chair.where}</span>
         </p>
-        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
+        <SearchField label="חיפוש מטופל/ת" placeholder="חיפוש לפי שם" value={q} onChange={setQ} />
         {tried && !chosen ? (
           <p role="alert" data-invalid="true" tabIndex={-1} className="font-medium text-red-700">
             יש לבחור מטופל/ת

@@ -79,7 +79,7 @@ export function StorageChoice({
       onChange={onChange}
       error={error}
       // Three side by side only in a wide window (the "lg" dialog on a computer).
-      columns="md:grid-cols-3"
+      columns=""
       options={rooms.map((r) => ({ value: r.id, label: r.name, icon: <PlaceDot color={r.color} /> }))}
     />
   );

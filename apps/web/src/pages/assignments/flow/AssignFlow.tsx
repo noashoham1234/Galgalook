@@ -33,6 +33,7 @@ import { DialogAlert, NoteField, StorageChoice } from '../AssignmentFields.tsx';
 import { RequestQuestion } from '../RequestQuestion.tsx';
 import { useChainToast } from './useChainToast.ts';
 import { ScanChairDialog } from '../ScanChairDialog.tsx';
+import { Progress } from './Progress.tsx';
 import {
   fitsTarget,
   rankFreeChairs,
@@ -53,8 +54,8 @@ import {
  *   1. "איזה כיסא לשייך ל[שם]?" – the chairs that suit first;
  *   2. a chair of another patient → "מה יהיה עם [שם]?" (another chair now / waiting / swap);
  *   3. a replacement → "מה לעשות עם [הכיסא הקודם]?" (storage / repair / another patient);
- *   4. "לבדוק לפני ששומרים" – before ← after, note, the name labels – and "כן, לשמור".
- * Nothing is saved before "כן, לשמור"; then everything is saved together (POST /assignments/chain).
+ *   4. "לבדוק לפני ששומרים" – before ← after, note, the name labels – and "שמירה".
+ * Nothing is saved before "שמירה"; then everything is saved together (POST /assignments/chain).
  * Computer: a panel on the left (the list stays in view); phone: a sheet from the bottom.
  */
 
@@ -115,9 +116,18 @@ export function AssignFlow({ patient: given, initialChair, onClose }: { patient:
   const total = asked + (oldPending ? 1 : 0);
   const progress = state.step === 'review' ? null : stepLabel(asked, total);
 
-  const title = oldChair ? `החלפת כיסא ל${patient.displayName}` : `שיוך כיסא ל${patient.displayName}`;
+  // ONE title (after the review, 2026-12-09): the question of the step.
+  const heldBy = state.step === 'holder' ? state.links.at(-1)!.chair : null;
+  const title =
+    state.step === 'pick'
+      ? `איזה כיסא לשייך ל${state.current.displayName}?`
+      : state.step === 'holder'
+        ? `${heldBy!.assetCode} נמצא אצל ${heldBy!.holder!.displayName}. מה יהיה עם ${heldBy!.holder!.displayName}?`
+        : state.step === 'old'
+          ? `מה לעשות עם ${oldChair!.assetCode}?`
+          : 'לבדוק לפני ששומרים';
   return (
-    <Modal open onClose={onClose} title={title} placement="panel" fixedHeight>
+    <Modal open onClose={onClose} title={title} titleAttributes={{ 'data-flow-question': '' }} placement="panel" fixedHeight>
       {progress ? <Progress label={progress} value={asked} total={total} /> : null}
       {state.step === 'pick' ? (
         <PickStep
@@ -128,13 +138,7 @@ export function AssignFlow({ patient: given, initialChair, onClose }: { patient:
           backLabel={history.length ? 'חזרה' : 'ביטול'}
           onBack={back}
           onRequest={() => setRequesting(true)}
-          nextLabel={(c) =>
-            c?.holder && !isOld(c)
-              ? `הבא: מה יהיה עם ${c.holder.displayName}`
-              : oldChair && !isOld(c ?? ({} as FlowChair)) && !state.links.some((l) => isOld(l.chair))
-                ? 'הבא: מה עם הכיסא הקודם'
-                : 'הבא: לבדוק ולשמור'
-          }
+          nextLabel={() => 'הבא'}
           onPick={(chair) => {
             const links = [...state.links, { patient: state.current, chair }];
             go({ ...state, links, step: afterPick(links) });
@@ -169,22 +173,13 @@ export function AssignFlow({ patient: given, initialChair, onClose }: { patient:
   );
 }
 
-function Progress({ label, value, total }: { label: string; value: number; total: number }) {
-  return (
-    <div className="mb-2 space-y-1" data-flow-progress>
-      <p className="text-sm font-medium text-navy-700">{label}</p>
-      <div role="progressbar" aria-label={label} aria-valuemin={1} aria-valuemax={total} aria-valuenow={value} className="h-2 overflow-hidden rounded-full bg-navy-100">
-        <div className="h-full rounded-full bg-teal-700" style={{ width: `${(value / total) * 100}%` }} />
-      </div>
-    </div>
-  );
+/** No exact match: the same size first, then the same model, then the rest. */
+function closestChairs(ranked: { sameSize: FlowChair[]; rest: FlowChair[] }, target: FlowTarget) {
+  const sameModel = ranked.rest.filter((c) => target.modelName && c.modelName === target.modelName);
+  return [...ranked.sameSize, ...sameModel, ...ranked.rest.filter((c) => !sameModel.includes(c))];
 }
 
-const Question = ({ children }: { children: ReactNode }) => (
-  <h3 className="text-xl font-bold text-navy-950" data-flow-question>
-    {children}
-  </h3>
-);
+
 
 function Footer({ backLabel = 'חזרה', onBack, children }: { backLabel?: string; onBack: () => void; children?: ReactNode }) {
   return (
@@ -363,15 +358,14 @@ function PickStep({
   return (
     <>
       <ModalBody className="space-y-4">
-        <Question>איזה כיסא לשייך ל{state.current.displayName}?</Question>
         {target ? (
-          <p className="text-sm text-navy-700" data-flow-target>
-            {target.source === 'request' ? 'לפי הבקשה' : 'מתאים ל'}: {[target.modelName, target.seatSizeLabel].filter(Boolean).join(' ')}
+          <p className="rounded-xl bg-navy-50 px-4 py-3 text-navy-950" data-flow-target>
+            <span className="font-semibold">{target.source === 'request' ? 'לפי הבקשה' : 'מתאים ל'}:</span> {[target.modelName, target.seatSizeLabel].filter(Boolean).join(' ')}
           </p>
         ) : null}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
-            <SearchField label="חיפוש כיסא" placeholder="קוד כיסא, דגם או שם מטופל/ת" value={q} onChange={setQ} />
+            <SearchField label="חיפוש כיסא" placeholder="חיפוש קוד או דגם" value={q} onChange={setQ} />
           </div>
           <button type="button" className={buttonClass('secondary', 'min-h-12 lg:hidden')} onClick={() => setScanning(true)}>
             <ScanLine aria-hidden="true" className="size-5" />
@@ -412,18 +406,23 @@ function PickStep({
             {target ? (
               <>
                 {ranked.exact.length ? (
-                  <ChairGroup title="מתאימים" chairs={ranked.exact} selected={picked} onSelect={setPicked} badges />
+                  <>
+                    <ChairGroup title="מתאימים" chairs={ranked.exact} selected={picked} onSelect={setPicked} badges />
+                    <ChairGroup title="אותה מידה, דגם אחר" chairs={ranked.sameSize} selected={picked} onSelect={setPicked} />
+                    {ranked.rest.length ? (
+                      <Folded label={`שאר הכיסאות הפנויים (${ranked.rest.length})`} testId="rest">
+                        <ChairGroup chairs={ranked.rest} selected={picked} onSelect={setPicked} />
+                      </Folded>
+                    ) : null}
+                  </>
                 ) : (
-                  <p className="rounded-lg bg-navy-50 p-3 text-navy-800" data-flow-no-match>
-                    אין כרגע כיסא פנוי שמתאים בדיוק.
-                  </p>
+                  <>
+                    <p className="font-semibold text-navy-900" data-flow-no-match>
+                      אין כיסא שמתאים בדיוק. אלה הכי קרובים:
+                    </p>
+                    <ChairGroup chairs={closestChairs(ranked, target)} selected={picked} onSelect={setPicked} />
+                  </>
                 )}
-                <ChairGroup title="אותה מידה, דגם אחר" chairs={ranked.sameSize} selected={picked} onSelect={setPicked} />
-                {ranked.rest.length ? (
-                  <Folded label={`שאר הכיסאות הפנויים (${ranked.rest.length})`} testId="rest">
-                    <ChairGroup chairs={ranked.rest} selected={picked} onSelect={setPicked} />
-                  </Folded>
-                ) : null}
               </>
             ) : (
               <ChairGroup title="כיסאות פנויים" chairs={ranked.rest} selected={picked} onSelect={setPicked} />
@@ -501,9 +500,6 @@ function HolderStep({
   return (
     <>
       <ModalBody className="space-y-4">
-        <Question>
-          <span className="ltr-nums">{chair.assetCode}</span> נמצא אצל {h.displayName}. מה יהיה עם {h.displayName}?
-        </Question>
         <div className="space-y-2">
           {h.active ? (
             <>
@@ -563,9 +559,6 @@ function OldChairStep({ p0, state, onBack, onDone }: { p0: FlowPatient; state: S
   return (
     <>
       <ModalBody className="space-y-4">
-        <Question>
-          מה לעשות עם <span className="ltr-nums">{old.assetCode}</span>?
-        </Question>
         <p className="text-navy-700">
           הכיסא הקודם של {p0.displayName}
           {old.modelName ? ` · ${old.modelName} ${old.seatSizeLabel ?? ''}` : ''}
@@ -599,7 +592,7 @@ function OldChairStep({ p0, state, onBack, onDone }: { p0: FlowPatient; state: S
       </ModalBody>
       <Footer onBack={onBack}>
         <button type="button" className={buttonClass('primary', 'min-h-12')} onClick={next} data-flow-next>
-          הבא: לבדוק ולשמור
+          הבא
         </button>
       </Footer>
     </>
@@ -622,7 +615,7 @@ function ReceiverChoice({ p0, state, value, onChange, error }: { p0: FlowPatient
   return (
     <fieldset className="space-y-2" data-flow-receivers data-invalid={error ? 'true' : undefined}>
       <legend className="mb-1 font-medium text-navy-900">למי לשייך את {old.assetCode}?</legend>
-      <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
+      <SearchField label="חיפוש מטופל/ת" placeholder="חיפוש לפי שם" value={q} onChange={setQ} />
       {error ? <p className="font-medium text-red-700">יש לבחור מטופל/ת</p> : null}
       {patients.isPending ? (
         <LoadingState label="טוען מטופלים…" />
@@ -694,7 +687,6 @@ function ReviewStep({ p0, state, onBack, onSaved }: { p0: FlowPatient; state: St
   return (
     <>
       <ModalBody className="space-y-4">
-        <Question>לבדוק לפני ששומרים</Question>
         <ul className="space-y-2" data-flow-review>
           {rows.map((r) => (
             <li key={r.key} className="rounded-xl border border-navy-100 bg-white p-3" data-flow-review-row={r.who}>
@@ -735,7 +727,7 @@ function ReviewStep({ p0, state, onBack, onSaved }: { p0: FlowPatient; state: St
       <Footer onBack={onBack}>
         <button type="button" className={buttonClass('primary', 'min-h-12')} disabled={save.isPending} onClick={() => void submit()} data-flow-save data-autofocus>
           <Check aria-hidden="true" className="size-5" />
-          {save.isPending ? 'שומרים…' : 'כן, לשמור'}
+          {save.isPending ? 'שומרים…' : 'שמירה'}
         </button>
       </Footer>
     </>

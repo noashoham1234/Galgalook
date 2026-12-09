@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { BOARD, loginViaApi, PHYSIO } from './fixtures.ts';
+import { BOARD, loginViaApi, PHYSIO, flowDialog } from './fixtures.ts';
 
 /**
  * 4c – the assignment board, since 2026-12-01 inside each department page (לשם here):
@@ -114,14 +114,14 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
   // "One door": a drop opens the flow with that chair chosen – straight at "לבדוק לפני ששומרים".
-  const confirm = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  const confirm = flowDialog(page);
   await expect(confirm.locator(`[data-flow-review-row="${patient.displayName}"]`)).toContainText(chair.assetCode);
   await confirm.getByRole('button', { name: 'חזרה' }).click();
   // Cancelled: nothing changed.
   await expect(card(page, patient.displayName)).toContainText('אין כיסא');
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
-  await page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` }).getByRole('button', { name: 'כן, לשמור' }).click();
+  await flowDialog(page).getByRole('button', { name: 'שמירה', exact: true }).click();
   // Saving may take a few seconds while both browsers run the suite.
   await expect(toasts(page)).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 20_000 });
   await expect(card(page, patient.displayName).locator('[data-chair-chip]')).toHaveAttribute('data-chair-chip', chair.assetCode);
@@ -146,11 +146,11 @@ test('drag a chair from one patient to another: the first is left without a chai
   // A → B (B has no chair): a plain move.
   await drag(page, chip(page, chairA.assetCode), card(page, b.displayName));
   // "One door": one question about A; here A waits.
-  const move = page.getByRole('dialog', { name: `שיוך כיסא ל${b.displayName}` });
+  const move = flowDialog(page);
   await expect(move.locator('[data-flow-question]')).toContainText(`${chairA.assetCode} נמצא אצל ${a.displayName}. מה יהיה עם ${a.displayName}?`);
   await move.locator('[data-flow-choice="wait"]').click();
   await expect(move.locator(`[data-flow-review-row="${a.displayName}"]`)).toContainText('בלי כיסא – מחכה לכיסא');
-  await move.getByRole('button', { name: 'כן, לשמור' }).click();
+  await move.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(toasts(page)).toContainText(`הכיסא עבר: ${a.displayName} ← ${chairA.assetCode} – `, { timeout: 20_000 });
   await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
   await expect(card(page, a.displayName)).toContainText('אין כיסא');
@@ -160,7 +160,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   // B → C (C has a chair): a replacement for C, with the choice for C's old chair.
   await closeToasts(page);
   await drag(page, chip(page, chairA.assetCode), card(page, c.displayName));
-  const replace = page.getByRole('dialog', { name: `החלפת כיסא ל${c.displayName}` });
+  const replace = flowDialog(page);
   await replace.locator('[data-flow-choice="wait"]').click();
   await expect(replace.locator('[data-flow-question]')).toContainText(`מה לעשות עם ${chairC.assetCode}?`);
   await replace.locator('[data-flow-choice="storage"]').click();
@@ -168,7 +168,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await expect(replace.getByText('יש לבחור מחסן')).toBeVisible();
   await replace.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await replace.locator('[data-flow-next]').click();
-  await replace.getByRole('button', { name: 'כן, לשמור' }).click();
+  await replace.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
   await expect(card(page, c.displayName)).toContainText(chairA.assetCode);
 
@@ -193,12 +193,12 @@ test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one 
   await openBoard(page, server.departmentId, last);
   // "One door": the card's one main button.
   await card(page, b.displayName).locator('[data-main-action="assign"]').click();
-  const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${b.displayName}` });
+  const dialog = flowDialog(page);
   // A chair of another patient: found by the search (or under "להראות גם כיסאות שנמצאים אצל מטופלים אחרים").
   await dialog.getByLabel('חיפוש כיסא').fill(chair.assetCode);
   await expect(dialog.locator(`[data-flow-chair="${chair.assetCode}"]`)).toContainText(`אצל ${a.displayName}`);
   await dialog.locator(`[data-flow-chair="${chair.assetCode}"]`).click();
-  await expect(dialog.locator('[data-flow-next]')).toHaveText(`הבא: מה יהיה עם ${a.displayName}`);
+  await expect(dialog.locator('[data-flow-next]')).toHaveText('הבא');
   await dialog.locator('[data-flow-next]').click();
   // A needs a chair now: another chair, the same way.
   await dialog.locator('[data-flow-choice="another"]').click();
@@ -211,7 +211,7 @@ test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one 
   await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-before]`)).toContainText(chair.assetCode);
   await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-after]`)).toContainText(free.assetCode);
   await expect(card(page, b.displayName)).toContainText('אין כיסא');
-  await dialog.getByRole('button', { name: 'כן, לשמור' }).click();
+  await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(toasts(page)).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await expect(card(page, b.displayName)).toContainText(chair.assetCode);
   await expect(card(page, a.displayName)).toContainText(free.assetCode);

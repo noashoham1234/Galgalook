@@ -244,7 +244,7 @@ export function LocationsPage() {
       <SearchField
         id="patient-search"
         label="חיפוש מטופל/ת"
-        placeholder="שם משפחה או שם פרטי, בכל המחלקות"
+        placeholder="חיפוש לפי שם"
         value={patientQ}
         onChange={setPatientQ}
         className="mb-6 flex flex-col gap-1.5 sm:max-w-md"

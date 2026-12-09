@@ -66,7 +66,7 @@ function PickPatients({ onDone, onManual }: { onDone: (ids: string[]) => void; o
           {departments.map((d) => chip(d.id, d.name))}
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
+          <SearchField label="חיפוש מטופל/ת" placeholder="חיפוש לפי שם" value={q} onChange={setQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
           <PatientSortSelect value={sort} onChange={setSort} />
         </div>
         {patients.isPending ? (
@@ -123,7 +123,7 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
   return (
     <>
     <section className={`${cardClass} space-y-4 p-4 sm:p-6`} aria-label="בחירת כיסאות">
-      <SearchField label="חיפוש כיסא" placeholder="קוד כיסא, שם מטופל/ת או דגם" value={q} onChange={setQ} />
+      <SearchField label="חיפוש כיסא" placeholder="חיפוש קוד או דגם" value={q} onChange={setQ} />
       {chairs.isPending ? (
         <LoadingState label="טוען כיסאות…" />
       ) : chairs.isError ? (

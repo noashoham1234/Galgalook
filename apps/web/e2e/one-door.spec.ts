@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginViaApi, openDepartment, patientMenu, PHYSIO } from './fixtures.ts';
+import { ADMIN, loginViaApi, openDepartment, patientMenu, PHYSIO, flowDialog } from './fixtures.ts';
 
 /** "One door" for chair assignment (2026-12-09). */
 
@@ -90,7 +90,7 @@ test('B: a replacement – the best match first, the old chair to a patient who 
   await loginViaApi(page, PHYSIO);
   await page.goto(`/patients/${p0.id}`);
   await page.getByRole('button', { name: 'החלפת כיסא' }).click();
-  const flow = page.getByRole('dialog', { name: `החלפת כיסא ל${p0.displayName}` });
+  const flow = flowDialog(page);
   await expect(flow.locator('[data-flow-progress]')).toContainText('שלב 1 מתוך 2');
   // P0's "מתאים ל…" came from the old chair: a TIS of that size is the best match.
   await expect(flow.locator('[data-flow-target]')).toContainText('מתאים ל: TIS');
@@ -113,7 +113,7 @@ test('B: a replacement – the best match first, the old chair to a patient who 
   await expect(flow.locator(`[data-flow-review-row="${x.displayName}"] [data-flow-after]`)).toContainText(old.assetCode);
   await expect(flow.locator('[data-flow-labels]')).toContainText(`ולתלות במקומה את המדבקה של ${x.displayName}`);
   await shot(page, testInfo, '3-review');
-  await flow.getByRole('button', { name: 'כן, לשמור' }).click();
+  await flow.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await page.goto(`/patients/${x.id}`);
   await expect(page.getByRole('link', { name: new RegExp(`\\(${old.assetCode}\\)`) })).toBeVisible();
@@ -129,7 +129,7 @@ test("B: someone else's chair → \"החלפה ביניהם\" in one choice", as
   await loginViaApi(page, PHYSIO);
   await page.goto(`/patients/${p0.id}`);
   await page.getByRole('button', { name: 'החלפת כיסא' }).click();
-  const flow = page.getByRole('dialog', { name: `החלפת כיסא ל${p0.displayName}` });
+  const flow = flowDialog(page);
   await flow.getByLabel('חיפוש כיסא').fill(theirs.assetCode);
   await flow.locator(`[data-flow-chair="${theirs.assetCode}"]`).click();
   await flow.locator('[data-flow-next]').click();
@@ -137,7 +137,7 @@ test("B: someone else's chair → \"החלפה ביניהם\" in one choice", as
   await shot(page, testInfo, '4-holder');
   await flow.locator('[data-flow-choice="swap"]').click();
   await expect(flow.locator(`[data-flow-review-row="${h.displayName}"] [data-flow-after]`)).toContainText(mine.assetCode);
-  await flow.getByRole('button', { name: 'כן, לשמור' }).click();
+  await flow.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await page.goto(`/patients/${h.id}`);
   await expect(page.getByRole('link', { name: new RegExp(`\\(${mine.assetCode}\\)`) })).toBeVisible();
@@ -169,4 +169,40 @@ test('D: "סריקה" on a department page (phones) → "למי לשייך את 
   await expect(dialog.locator('[data-flow-patient]').first()).toBeVisible();
   await dialog.getByRole('button', { name: 'ביטול' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('review 3: "בקשה חדשה" asks two questions with one title each; dialogs rise from the bottom on a phone and sit in the middle on a computer', async ({ page, isMobile }) => {
+  await loginViaApi(page, ADMIN);
+  await page.goto('/requests');
+  await page.getByRole('button', { name: 'בקשה חדשה' }).click();
+  const dialog = page.getByRole('dialog', { name: 'לאיזה מטופל/ת הבקשה?' });
+  await expect(dialog).toBeVisible();
+  // One title (the question) – no second heading, no explanation text.
+  await expect(dialog.getByRole('heading')).toHaveCount(1);
+  await expect(dialog.getByText(/מוצגים מטופלים/)).toHaveCount(0);
+  await expect(dialog.locator('[data-flow-progress]')).toContainText('שלב 1 מתוך 2');
+
+  // Where the window is: a sheet at the bottom (with the grab line) on a phone; in the middle on a computer.
+  const box = (await dialog.boundingBox())!;
+  const view = page.viewportSize()!;
+  if (isMobile) {
+    expect(Math.abs(box.y + box.height - view.height)).toBeLessThanOrEqual(2);
+    await expect(dialog.locator('[data-grab-line]')).toBeVisible();
+  } else {
+    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThanOrEqual(2);
+    await expect(dialog.locator('[data-grab-line]')).toBeHidden();
+  }
+
+  await dialog.locator('[data-request-next]').click();
+  await expect(dialog.getByText('יש לבחור מטופל/ת')).toBeVisible();
+  await dialog.locator('[data-patient-choice]').first().click();
+  await dialog.locator('[data-request-next]').click();
+  const details = page.getByRole('dialog', { name: 'איזה כיסא צריך?' });
+  await expect(details.locator('[data-flow-progress]')).toContainText('שלב 2 מתוך 2');
+  await expect(details.locator('[data-request-patient]')).toBeVisible();
+  await expect(details.getByRole('button', { name: 'שליחה', exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'חזרה' }).click();
+  await expect(page.getByRole('dialog', { name: 'לאיזה מטופל/ת הבקשה?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

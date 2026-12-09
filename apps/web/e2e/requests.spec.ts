@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO, flowDialog } from './fixtures.ts';
 
 /**
  * 4d – chair requests (waiting list) and the bell for every user.
@@ -77,10 +77,10 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   // 1. "בקשה לכיסא" from the patient page: the patient is known, so straight to model, size, urgency.
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
-  const dialog = page.getByRole('dialog', { name: `בקשה לכיסא עבור ${patient.displayName}` });
+  const dialog = page.getByRole('dialog', { name: 'איזה כיסא צריך?' });
   // Urgency 1–10, default 5.
   await expect(dialog.getByRole('radio', { name: '5', exact: true })).toBeChecked();
-  await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(dialog.getByText('יש לבחור דגם')).toBeVisible();
   // The first field with an error gets the cursor.
   await expect(dialog.getByLabel('דגם')).toBeFocused();
@@ -88,7 +88,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('צריך עם משענות רגליים');
-  await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText(`הבקשה לכיסא עבור ${patient.displayName} נשלחה`);
   const onPatient = page.locator('[data-request-row]').first();
   await expect(onPatient).toContainText('דחיפות 9');
@@ -112,13 +112,13 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
 
   // 3. "שיוך ל…" opens the confirmation with this chair and this patient; the request is mentioned, never marked (2026-12-08).
   await note.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
-  const assign = page.getByRole('dialog', { name: /^שיוך כיסא ל/ });
+  const assign = flowDialog(page);
   await expect(assign.locator('[data-flow-review]')).toContainText(chair.assetCode);
   await expect(assign).toContainText(patient.displayName);
   await expect(assign.locator('[data-request-note]')).toContainText('למטופל/ת יש בקשה לכיסא');
   await expect(assign.getByRole('checkbox')).toHaveCount(0);
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
-  await assign.getByRole('button', { name: 'כן, לשמור' }).click();
+  await assign.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);
@@ -133,15 +133,15 @@ test('"לא מצאת? לשלוח בקשה לכיסא" in the assignment flow ope
   await loginViaApi(page, PHYSIO);
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
-  const picker = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  const picker = flowDialog(page);
   // "הבא" without a chair: the error is shown and scrolled to.
   await picker.locator('[data-flow-next]').click();
   await expect(picker.getByText('יש לבחור כיסא')).toBeVisible();
   await picker.getByRole('button', { name: 'לא מצאת? לשלוח בקשה לכיסא' }).click();
-  const request = page.getByRole('dialog', { name: `בקשה לכיסא עבור ${patient.displayName}` });
+  const request = page.getByRole('dialog', { name: 'איזה כיסא צריך?' });
   await request.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
   await request.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
-  await request.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await request.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(request).toHaveCount(0);
 
   // The tag with model · size · urgency; opening it shows the request with "שיוך בכל זאת" / "ביטול הבקשה".
@@ -168,7 +168,7 @@ test('the assignment flow shows chairs matching the request first ("הכי מת�
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
   await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
-  await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
   // An older free chair of this size may already have answered the request; otherwise the tag leads to it.
@@ -179,7 +179,7 @@ test('the assignment flow shows chairs matching the request first ("הכי מת�
   } else {
     await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   }
-  const picker = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  const picker = flowDialog(page);
   // The open request wins over "מתאים ל…": its model + size are the target.
   await expect(picker.locator('[data-flow-target]')).toHaveText(`לפי הבקשה: כורסת דיאליזה ${sizeOf(testInfo).label}`);
   const first = picker.locator('[data-flow-chair]').first();
@@ -259,9 +259,9 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   const arrived = arrivedBell.getByRole('listitem').filter({ hasText: `הכיסא שביקשת הגיע: ${code}` });
   await expect(arrived).toContainText(patient.displayName);
   await arrived.getByRole('button', { name: `שיוך ל${patient.displayName}` }).click();
-  const assign = physioPage.getByRole('dialog', { name: /^שיוך כיסא ל/ });
+  const assign = flowDialog(physioPage);
   await expect(assign.locator('[data-flow-review]')).toContainText(code);
-  await assign.getByRole('button', { name: 'כן, לשמור' }).click();
+  await assign.getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(physioPage.getByTestId('toasts')).toContainText(`הכיסא שויך: ${code} – `, { timeout: 20_000 });
   await other.close();
 });

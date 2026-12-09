@@ -389,7 +389,7 @@ export function PatientPicker({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={q} onChange={setQ} />
+        <SearchField label="חיפוש מטופל/ת" placeholder="חיפוש לפי שם" value={q} onChange={setQ} />
         <div className="flex flex-col gap-1.5 sm:w-44">
           <label htmlFor={departmentSelectId} className="font-medium text-navy-900">
             מחלקה

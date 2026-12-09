@@ -9,9 +9,10 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /**
  * Accessible modal: traps Tab focus, closes on Escape, restores focus on close.
- * `placement="side"` renders a drawer from the start (right) edge for mobile menus.
- * `placement="panel"` ("one door", 2026-12-09): on a computer a panel on the LEFT (end) edge with a
- * light backdrop, so the list on the right stays in view; on a phone a sheet that rises from the bottom.
+ * Every dialog (after the "one door" review, 2026-12-09): on a phone a sheet that rises from the
+ * bottom (a grab line on top, ONE title, the buttons fixed at the bottom); on a computer a window in
+ * the middle of the screen. `placement="side"` = the phone's side menu. `placement="panel"` = the same
+ * as center, a little wider (the assignment flow).
  */
 export function Modal({
   open,
@@ -22,6 +23,7 @@ export function Modal({
   placement = 'center',
   size = 'md',
   fixedHeight = false,
+  titleAttributes,
 }: {
   open: boolean;
   onClose: () => void;
@@ -36,6 +38,8 @@ export function Modal({
    * dialog must not jump (after the 4R review). Never taller than the screen.
    */
   fixedHeight?: boolean;
+  /** Extra `data-*` attributes on the title (tests). */
+  titleAttributes?: Record<`data-${string}`, string>;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -87,19 +91,19 @@ export function Modal({
 
   if (!open) return null;
 
+  const width = placement === 'panel' ? 'lg:max-w-2xl' : size === 'lg' ? 'lg:max-w-3xl' : 'lg:max-w-md';
   const panelClass =
-    placement === 'panel'
-      ? 'fixed inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white shadow-2xl lg:inset-x-auto lg:inset-y-0 lg:end-0 lg:max-h-none lg:w-[32rem] lg:rounded-none'
-      : placement === 'side'
+    placement === 'side'
       ? // The side menu: from the right (RTL start), navy for its full height, scrolls inside.
         'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-navy-900 shadow-xl'
-      : // Never taller than the screen. The title and the ModalFooter buttons stay in view;
-        // only the ModalBody in between scrolls (one scroll bar).
-        `relative flex max-h-[calc(100dvh-2rem)] w-full ${fixedHeight ? 'h-[min(44rem,calc(100dvh-2rem))]' : ''} ${size === 'lg' ? 'max-w-3xl' : 'max-w-md'} flex-col rounded-xl bg-white shadow-xl`;
+      : // Phone: a sheet from the bottom. Computer: in the middle. Never taller than the screen; the title
+        // and the ModalFooter buttons stay in view, only the ModalBody in between scrolls.
+        `fixed inset-x-0 bottom-0 flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl ${fixedHeight ? 'h-[92dvh]' : ''} lg:relative lg:inset-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-xl lg:shadow-xl ${fixedHeight ? 'lg:h-[min(44rem,calc(100dvh-2rem))]' : ''} ${width}`;
+  const sheet = placement !== 'side';
 
   return createPortal(
-    <div className={`fixed inset-0 z-50 ${placement === 'center' ? 'flex items-center justify-center p-4' : ''}`}>
-      <div aria-hidden="true" className={`fixed inset-0 ${placement === 'panel' ? 'bg-navy-950/40 lg:bg-navy-950/15' : 'bg-navy-950/50'}`} onClick={onClose} />
+    <div className={`fixed inset-0 z-50 ${sheet ? 'lg:flex lg:items-center lg:justify-center lg:p-4' : ''}`}>
+      <div aria-hidden="true" className="fixed inset-0 bg-navy-950/50" onClick={onClose} />
       <div
         ref={panelRef}
         role={role}
@@ -107,7 +111,8 @@ export function Modal({
         aria-labelledby={titleId}
         className={panelClass}
       >
-        <h2 id={titleId} className={placement === 'side' ? 'sr-only' : 'shrink-0 px-6 pt-6 pb-2 text-xl font-bold text-navy-950'}>
+        {sheet ? <div aria-hidden="true" data-grab-line className="mx-auto mt-2.5 h-1.5 w-12 shrink-0 rounded-full bg-navy-200 lg:hidden" /> : null}
+        <h2 id={titleId} {...titleAttributes} className={placement === 'side' ? 'sr-only' : 'shrink-0 px-6 pt-3 pb-2 text-xl font-bold text-navy-950 lg:pt-6'}>
           {title}
         </h2>
         {placement === 'side' ? (
@@ -151,7 +156,9 @@ export function ModalBody({ children, className = '' }: { children: ReactNode; c
 
 /** The dialog buttons: always visible at the bottom of the window. */
 export function ModalFooter({ children }: { children: ReactNode }) {
-  return <div className="-mx-6 mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t border-navy-100 px-6 pt-4">{children}</div>;
+  return (
+    <div className="-mx-6 mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t border-navy-100 px-6 pt-4 pb-[env(safe-area-inset-bottom)]">{children}</div>
+  );
 }
 
 /** A form that holds a ModalBody and a ModalFooter (so the footer stays at the bottom). */

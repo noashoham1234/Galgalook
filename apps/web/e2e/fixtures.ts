@@ -70,3 +70,8 @@ export async function patientMenu(page: Page, item: string) {
 export async function openChairMenu(page: Page) {
   await page.getByRole('button', { name: /^פעולות נוספות עבור WC-/ }).click();
 }
+
+/** The assignment flow's window ("one door"): its title is the question of the step, so it is found by that title, not a fixed name. */
+export function flowDialog(page: Page) {
+  return page.getByRole('dialog').filter({ has: page.locator('[data-flow-question]') });
+}

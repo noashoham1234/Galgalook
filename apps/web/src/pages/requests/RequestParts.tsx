@@ -26,7 +26,10 @@ import { buttonClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { formatDate } from '../../lib/format.ts';
 import { DialogAlert, NoteField } from '../assignments/AssignmentFields.tsx';
-import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
+import { type PickedPatient } from '../assignments/Pickers.tsx';
+import { PatientChoiceList } from '../assignments/flow/PatientChoiceList.tsx';
+import { Progress } from '../assignments/flow/Progress.tsx';
+import { stepLabel } from '../assignments/flow/flowLogic.ts';
 
 const statusStyle: Record<ChairRequestStatus, string> = {
   open: 'bg-sky-50 text-sky-900 ring-sky-200',
@@ -158,34 +161,49 @@ export function RequestDialog({
     </div>
   );
 
-  const title = picked ? `בקשה לכיסא עבור ${picked.displayName}` : 'בקשה לכיסא';
+  // After the "one door" review (2026-12-09): ONE title – the question; "שלב 1 מתוך 2" only when the
+  // patient is chosen here too; patient cards as in the assignment window; "הבא" / "שליחה".
+  const twoSteps = !patient;
+  const title = step === 'patient' ? 'לאיזה מטופל/ת הבקשה?' : 'איזה כיסא צריך?';
   return (
-    <Modal open onClose={onClose} title={step === 'patient' ? 'בקשה לכיסא – בחירת מטופל/ת' : title} size="lg" fixedHeight={step === 'patient'}>
+    <Modal open onClose={onClose} title={title} size="lg" fixedHeight={step === 'patient'}>
+      {twoSteps ? <Progress label={stepLabel(step === 'patient' ? 1 : 2, 2)!} value={step === 'patient' ? 1 : 2} total={2} /> : null}
       {step === 'patient' ? (
         <>
           <ModalBody>
-            <PatientPicker selected={picked} onSelect={setPicked} mode="any" error={pickTried && !picked ? 'יש לבחור מטופל/ת' : null} />
+            <PatientChoiceList
+              selected={null}
+              onSelect={(p) => setPicked({ id: p.id, displayName: p.displayName, departmentName: p.departmentName })}
+              error={pickTried && !picked ? 'יש לבחור מטופל/ת' : null}
+              selectedId={picked?.id}
+            />
           </ModalBody>
           <ModalFooter>
-            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+            <button type="button" className={buttonClass('secondary', 'min-h-12')} onClick={onClose}>
               ביטול
             </button>
             <button
               type="button"
-              className={buttonClass('primary')}
+              className={buttonClass('primary', 'min-h-12')}
+              data-request-next
               onClick={() => {
                 if (picked) return setStep('details');
                 setPickTried(true);
                 focusFirstError();
               }}
             >
-              המשך
+              הבא
             </button>
           </ModalFooter>
         </>
       ) : (
         <>
           <ModalBody className="space-y-4">
+            {picked ? (
+              <p className="rounded-xl bg-navy-50 px-4 py-3 text-navy-950" data-request-patient>
+                <span className="font-semibold">עבור:</span> {picked.displayName} · מחלקת {picked.departmentName}
+              </p>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
               {select(ids.model, 'דגם', modelId, setModelId, (catalogs.data?.models ?? []).map((m) => [m.id, m.name]), 'בחרו דגם')}
               {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'בחרו מידה')}
@@ -196,17 +214,17 @@ export function RequestDialog({
           </ModalBody>
           <ModalFooter>
             {patient ? (
-              <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+              <button type="button" className={buttonClass('secondary', 'min-h-12')} onClick={onClose}>
                 ביטול
               </button>
             ) : (
-              <button type="button" className={buttonClass('secondary')} onClick={() => setStep('patient')}>
+              <button type="button" className={buttonClass('secondary', 'min-h-12')} onClick={() => setStep('patient')}>
                 <ArrowRight aria-hidden="true" className="size-5" />
                 חזרה
               </button>
             )}
-            <button type="button" className={buttonClass('primary')} disabled={create.isPending} onClick={() => void submit()}>
-              {create.isPending ? 'שולחים…' : 'שליחת הבקשה'}
+            <button type="button" className={buttonClass('primary', 'min-h-12')} disabled={create.isPending} onClick={() => void submit()}>
+              {create.isPending ? 'שולחים…' : 'שליחה'}
             </button>
           </ModalFooter>
         </>

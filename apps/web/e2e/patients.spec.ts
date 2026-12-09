@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu } from './fixtures.ts';
+import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu, flowDialog } from './fixtures.ts';
 
 test('a patient is added on the department page (department fixed, may be expected); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
@@ -272,7 +272,7 @@ test('department page (2026-12-08): swipe right = assign, swipe left = the name 
   await expect(row).toBeInViewport();
   // The card's main button opens the assign flow for that patient.
   await page.locator(`[data-patient-card="${name}"] [data-main-action="assign"]`).click();
-  const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${name}` });
+  const dialog = flowDialog(page);
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

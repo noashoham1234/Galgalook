@@ -222,7 +222,7 @@ export function WheelchairListPage() {
         <SearchField
           id="wheelchair-search"
           label="חיפוש"
-          placeholder="קוד כיסא, שם מטופל/ת, דגם, יצרן או מספר סידורי"
+          placeholder="קוד, שם מטופל/ת או דגם"
           value={query.q}
           onChange={(q) => update({ q })}
         />

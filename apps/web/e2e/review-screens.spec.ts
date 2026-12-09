@@ -54,7 +54,7 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await open(page).locator('[data-flow-chair]').nth(pick).click();
   await open(page).locator('[data-flow-next]').click();
   await shot('assign-review');
-  await open(page).getByRole('button', { name: 'כן, לשמור' }).click();
+  await open(page).getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(page.getByTestId('toasts').locator('[data-toast]')).toHaveCount(1);
   await shot('assign-done-first-chair-toast');
   await shot('patient-page-with-chair', true);
@@ -73,7 +73,7 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await shot('replace-old-chair');
   await open(page).locator('[data-flow-next]').click();
   await shot('replace-review');
-  await open(page).getByRole('button', { name: 'כן, לשמור' }).click();
+  await open(page).getByRole('button', { name: 'שמירה', exact: true }).click();
   await expect(page.getByTestId('toasts')).toContainText('להעביר את מדבקת השם');
   await shot('replace-done-toast');
   await page.getByRole('button', { name: 'החזרת הכיסא למחסן' }).first().click();
@@ -238,7 +238,7 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('משענת ראש');
   await shot('new-request');
-  await dialog.getByRole('button', { name: 'שליחת הבקשה' }).click();
+  await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await shot('patient-page', true);
 

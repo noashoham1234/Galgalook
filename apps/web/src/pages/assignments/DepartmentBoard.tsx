@@ -459,7 +459,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
         מטופלי המחלקה
       </h2>
       <div className="flex flex-wrap items-end gap-3">
-        <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
+        <SearchField label="חיפוש מטופל/ת" placeholder="חיפוש לפי שם" value={patientQ} onChange={setPatientQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
         <PatientSortSelect value={sort} onChange={setSort} />
         {canPick ? <SelectionModeButton on={selecting} onChange={(on) => (on ? setSelecting(true) : stopSelecting())} purpose="labels" /> : null}
         {phone && canManage ? (
@@ -520,7 +520,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
         כיסאות פנויים
       </h2>
       {dragEnabled ? <StorageDropZone dragging={Boolean(dragging?.from)} /> : null}
-      <SearchField label="חיפוש כיסא" placeholder="קוד כיסא או דגם" value={chairQ} onChange={setChairQ} className="flex flex-col gap-1.5" />
+      <SearchField label="חיפוש כיסא" placeholder="חיפוש קוד או דגם" value={chairQ} onChange={setChairQ} className="flex flex-col gap-1.5" />
       <div className="grid grid-cols-2 gap-2">
         {select(ids.model, 'דגם', modelId, setModelId, (catalogs.data?.models ?? []).map((m) => [m.id, m.name]), 'כל הדגמים')}
         {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'כל המידות')}
