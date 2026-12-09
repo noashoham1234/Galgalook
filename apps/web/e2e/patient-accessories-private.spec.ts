@@ -28,7 +28,10 @@ test('the patient dialog chooses the patient\'s accessories; the patient page sh
   await dialog.locator('[data-accessories]').getByLabel('כרית ויסקואלסטית').check();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(dialog).toHaveCount(0);
-  await page.locator(`[data-patient-card="ציודי ${firstName}"]`).getByRole('link', { name: `ציודי ${firstName}` }).click();
+  // The card opens the patient window (accessories shown there too), which links to the patient page.
+  await page.locator(`[data-patient-card="ציודי ${firstName}"] [data-patient-open]`).click();
+  await expect(page.locator('[data-patient-window]')).toContainText('כרית ויסקואלסטית');
+  await page.locator('[data-patient-window]').getByRole('link', { name: /לדף המטופל/ }).click();
   await expect(page.locator('[data-patient-accessories]')).toContainText('כרית ויסקואלסטית');
 
   await page.goto('/wheelchairs/new');

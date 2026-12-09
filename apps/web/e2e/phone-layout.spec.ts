@@ -85,9 +85,8 @@ test('phone: chair checkboxes for printing, no size filter; no print button on t
   await expect(page.getByRole('heading', { level: 1 })).toContainText('WC-1');
   await expect(page.getByRole('link', { name: 'הדפסת ברקוד' })).toHaveCount(0);
   await openPatient(page, 'הדגמה מטופל/ת 01');
-  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
-  await expect(page.getByRole('button', { name: 'עריכה', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'מדבקת שם', exact: true })).toHaveCount(0);
+  // "One door": the actions are a list on the patient page (no ⋮).
+  await expect(page.locator('[data-patient-actions]').getByRole('button', { name: 'עריכת פרטים' })).toBeVisible();
 });
 
 test('bell on a phone: full width, the request readable, a big "איפוס סיסמה" that resets right there', async ({ page }) => {

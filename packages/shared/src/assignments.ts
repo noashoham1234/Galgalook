@@ -61,6 +61,16 @@ export const chainChairSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
+  /**
+   * "One door" (2026-12-09): P0's old chair goes to this patient (who has no chair) instead of
+   * back to storage – saved in the same transaction. Not together with `oldChair`.
+   */
+  oldChairTo: z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
   note: noteField,
 });
 export type ChainChairInput = z.input<typeof chainChairSchema>;
@@ -140,6 +150,7 @@ export const ASSIGNMENT_MESSAGES = {
   ownerHasPrivate: 'למטופל/ת יש כיסא פרטי. כדי לתת לו/ה כיסא של המוסד, קודם מסמנים את הכיסא הפרטי "של המוסד" ומחזירים אותו.',
   chainChanged: 'אחד הכיסאות בשרשרת עבר בינתיים למטופל/ת אחר/ת. יש לפתוח את השיוך מחדש.',
   chainRepeat: 'אותו כיסא או אותו/ה מטופל/ת מופיעים פעמיים בשרשרת.',
+  oldChairToHasChair: 'למטופל/ת שנבחר/ה כבר יש כיסא. יש לבחור מטופל/ת בלי כיסא.',
   waitingNotNeeded: 'המטופל/ת לא ממתין/ה לכיסא.',
 } as const;
 

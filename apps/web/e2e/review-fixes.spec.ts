@@ -37,8 +37,8 @@ test('the bell box always stays inside the window', async ({ page, isMobile }) =
 test('the size select reads right to left like every other field', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await openDepartment(page, 'לשם');
-  await page.locator('[data-patient-card]').filter({ hasText: 'ללא כיסא' }).first().getByRole('button', { name: /^פעולות עבור/ }).click();
-  await page.getByRole('button', { name: 'שיוך כיסא', exact: true }).click();
+  // The patient form's "מתאים ל…" has the model and size selects.
+  await page.locator('[data-banner-action]').click();
   const dialog = page.getByRole('dialog');
   for (const label of ['דגם', 'מידה']) {
     await expect(dialog.getByLabel(label, { exact: true })).toHaveCSS('direction', 'rtl');

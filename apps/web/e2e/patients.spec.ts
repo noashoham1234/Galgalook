@@ -26,7 +26,7 @@ test('a patient is added on the department page (department fixed, may be expect
   await add('ספיר');
   await expect(page.getByText(`כהן ${firstName} נוסף/ה`)).toBeVisible();
   const card = page.locator(`[data-patient-card="כהן ${firstName}"]`);
-  await expect(card).toContainText('ללא כיסא');
+  await expect(card).toContainText('אין כיסא');
   // "פעיל/ה" is never shown; a patient in the institution has no state tag.
   await expect(card).not.toContainText('פעיל');
   await expect(card.locator('[data-presence]')).toHaveCount(0);
@@ -262,16 +262,16 @@ test('stars: a physiotherapist marks own departments; they come first and "המ�
   await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
 });
 
-test('department page (2026-12-08): swipe right = assign, swipe left = the name label; "ללא כיסא" = assign; a chair = the chair page', async ({ page }) => {
+test('department page (2026-12-08): swipe right = assign, swipe left = the name label; the card button = assign; a chair = the chair page', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await openDepartment(page, 'לשם');
-  const row = page.locator('[data-swipe-row]').filter({ has: page.locator('[data-no-chair]') }).first();
+  const row = page.locator('[data-swipe-row]').filter({ has: page.locator('[data-chair-band="none"]') }).first();
   const name = (await row.getAttribute('data-swipe-row'))!;
   // The middle of the screen: never under the phone's bottom bar.
   await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(row).toBeInViewport();
-  // "ללא כיסא" opens the assign (chain) dialog for that patient.
-  await row.locator('[data-no-chair]').click();
+  // The card's main button opens the assign flow for that patient.
+  await page.locator(`[data-patient-card="${name}"] [data-main-action="assign"]`).click();
   const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${name}` });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');

@@ -57,12 +57,12 @@ const unique = (testInfo: TestInfo, word: string) => `${word} ${testInfo.project
 /** The temporary message (toast) that contains this text. */
 const toastWith = (page: Page, text: string | RegExp) => page.getByTestId('toasts').locator('[data-toast]').filter({ hasText: text });
 
-/** Picks a chair in the open picker by searching its code. */
+/** "One door" step 1: picks a chair by searching its code, then the "הבא: …" button. */
 async function pickChair(page: Page, assetCode: string) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('חיפוש כיסא').fill(assetCode);
-  await dialog.getByRole('radio', { name: new RegExp(`^${assetCode} ·`) }).click();
-  await dialog.getByRole('button', { name: 'המשך' }).click();
+  await dialog.locator(`[data-flow-chair="${assetCode}"]`).click();
+  await dialog.locator('[data-flow-next]').click();
 }
 
 test('patient page: assign a chair with a note, then return it for repair with the name-label reminder', async ({ page, isMobile }, testInfo) => {
@@ -76,17 +76,20 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await page.getByLabel('חיפוש מטופל/ת').fill(patient.displayName);
   await page.locator(`[data-patient-result="${patient.displayName}"]`).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(patient.displayName);
-  await expect(page.getByText('אין למטופל/ת כיסא כרגע.')).toBeVisible();
+  await expect(page.locator('[data-chair-band="none"]')).toHaveText('אין כיסא');
 
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
-  // "המשך" without a choice: the error is shown (and scrolled to); nothing is saved before the confirmation.
-  await dialog.getByRole('button', { name: 'המשך' }).click();
+  // One question only (a first assignment): no step number. "הבא" without a choice: the error is shown.
+  await expect(dialog.getByText('איזה כיסא לשייך ל' + patient.displayName + '?')).toBeVisible();
+  await expect(dialog.locator('[data-flow-progress]')).toHaveCount(0);
+  await expect(dialog.locator('[data-flow-next]')).toHaveText('הבא: לבדוק ולשמור');
+  await dialog.locator('[data-flow-next]').click();
   await expect(dialog.getByText('יש לבחור כיסא')).toBeVisible();
   await pickChair(page, chair.assetCode);
-  await expect(dialog.locator('[data-chain]')).toContainText(chair.assetCode);
+  await expect(dialog.locator(`[data-flow-review-row="${patient.displayName}"]`)).toContainText(chair.assetCode);
   await dialog.getByLabel('הערה').fill('הכרית נשארה במחלקה');
-  await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
+  await dialog.getByRole('button', { name: 'כן, לשמור' }).click();
   // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
   const done = toastWith(page, `הכיסא שויך: ${chair.assetCode} – `);
@@ -102,7 +105,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await expect(page.getByText('הערה: הכרית נשארה במחלקה')).toBeVisible();
 
   // Return: storage room + "צריך תיקון" + what to fix.
-  await page.getByRole('button', { name: 'החזרה למחסן' }).click();
+  await page.getByRole('button', { name: 'החזרת הכיסא למחסן' }).click();
   const back = page.getByRole('dialog', { name: `החזרת ${chair.assetCode} למחסן` });
   await back.getByRole('button', { name: 'החזרה', exact: true }).click();
   await expect(back.getByText('יש לבחור מחסן')).toBeVisible();
@@ -120,7 +123,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   const reminder = toastWith(page, `יש להסיר את מדבקת השם של ${patient.displayName} מהכיסא ${chair.assetCode}.`);
   await expect(reminder).toContainText(`הכיסא ${chair.assetCode} הוחזר למחסן מבואה`);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByText('אין למטופל/ת כיסא כרגע.')).toBeVisible();
+  await expect(page.locator('[data-chair-band="none"]')).toHaveText('אין כיסא');
   await expect(page.getByText('הוחזר – צריך תיקון', { exact: false })).toBeVisible();
   await expect(page.getByText('לתיקון: הבלם השמאלי רופף')).toBeVisible();
 
@@ -128,7 +131,7 @@ test('patient page: assign a chair with a note, then return it for repair with t
   const another = await server.newChair();
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await pickChair(page, another.assetCode);
-  await page.getByRole('dialog').getByRole('button', { name: 'אישור', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'כן, לשמור' }).click();
   const again = toastWith(page, `להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
   await expect(again).toContainText(`הכיסא שויך: ${another.assetCode} – `);
   await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
@@ -150,19 +153,30 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
 
   await page.goto(`/wheelchairs/${first.id}`);
   await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
-  const dialog = page.getByRole('dialog', { name: `שיוך ${first.assetCode} למטופל/ת` });
+  // "One door": chair first – "למי לשייך את [קוד]?", then the same flow (straight to the review).
+  const dialog = page.getByRole('dialog', { name: `למי לשייך את ${first.assetCode}?` });
+  await expect(dialog.locator('[data-flow-chair-summary]')).toContainText(first.assetCode);
   await dialog.getByLabel('חיפוש מטופל/ת').fill(patient.displayName);
-  await dialog.getByRole('radio', { name: new RegExp(patient.displayName) }).click();
-  await dialog.getByRole('button', { name: 'המשך' }).click();
-  await dialog.getByRole('button', { name: 'שיוך', exact: true }).click();
+  await dialog.locator(`[data-flow-patient="${patient.displayName}"]`).click();
+  await expect(dialog.locator('[data-flow-next]')).toHaveText('הבא: לבדוק ולשמור');
+  await dialog.locator('[data-flow-next]').click();
+  const review = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
+  await expect(review.locator('[data-flow-review]')).toContainText(first.assetCode);
+  await review.getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – ${patient.displayName} – ברקת`);
 
   await page.getByRole('button', { name: 'החלפת כיסא' }).click();
   const replace = page.getByRole('dialog', { name: `החלפת כיסא ל${patient.displayName}` });
+  // Two questions: numbered, with the next step named on the button.
+  await expect(replace.locator('[data-flow-progress]')).toContainText('שלב 1 מתוך 2');
+  await expect(replace.locator('[data-flow-next]')).toHaveText('הבא: מה עם הכיסא הקודם');
   await pickChair(page, second.assetCode);
+  await expect(replace.locator('[data-flow-progress]')).toContainText('שלב 2 מתוך 2');
+  await replace.locator('[data-flow-choice="storage"]').click();
   await replace.getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
-  await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
-  await replace.getByRole('button', { name: 'אישור', exact: true }).click();
+  await replace.locator('[data-flow-next]').click();
+  await expect(replace.locator('[data-flow-review]')).toContainText('מחסן קומת כניסה · פנוי');
+  await replace.getByRole('button', { name: 'כן, לשמור' }).click();
 
   // The name label moves with the patient: no new label, a reminder to move it.
   const done = toastWith(page, `להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);
@@ -208,11 +222,11 @@ test('phone: "סריקת כיסא" in the chair picker chooses the scanned chair
   await loginViaApi(page, PHYSIO);
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
-  await page.getByRole('button', { name: 'סריקת כיסא' }).click();
+  await page.getByRole('button', { name: 'סריקת ברקוד' }).click();
   // The fake camera shows the label of WC-3 (available in the demo data). Not saved: cancelled below.
   const outer = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
-  await expect(outer.getByRole('radio', { name: new RegExp(`^${E2E_QR_CHAIR} ·`) })).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
-  await expect(outer.getByRole('button', { name: 'המשך' })).toBeEnabled();
+  await expect(outer.locator(`[data-flow-chair="${E2E_QR_CHAIR}"]`).first()).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
+  await expect(outer.locator('[data-flow-next]')).toBeEnabled();
   await outer.getByRole('button', { name: 'ביטול' }).click();
 });
 
@@ -226,7 +240,7 @@ test('dialogs (computer): title and buttons stay in view; only the middle scroll
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
   await expect(dialog.getByRole('radio').first()).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'המשך' })).toBeInViewport();
+  await expect(dialog.locator('[data-flow-next]')).toBeInViewport();
   await expect(dialog.getByRole('heading', { name: `שיוך כיסא ל${patient.displayName}` })).toBeInViewport();
   // Exactly one element inside the dialog scrolls (the list part in the middle), and its scroll bar is on
   // the right like the page's: the scrolling box is left-to-right, its content right-to-left again.
@@ -270,10 +284,16 @@ test('place pages: a department card opens its patients (and the board on a comp
   await expect(page.getByRole('heading', { name: 'מטופלי המחלקה' })).toBeVisible();
   // The department's patients; on a computer also the board's free chairs. No statistics (dashboard only).
   await expect(page.locator('[data-department-board]')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toHaveCount(isMobile ? 0 : 1);
+  // "One door": a drawer, closed until its button opens it (computers only).
+  await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toHaveCount(0);
+  if (!isMobile) {
+    await page.locator('[data-free-chairs-toggle]').click();
+    await expect(page.getByRole('heading', { name: 'כיסאות פנויים' })).toHaveCount(1);
+  }
   await expect(page.getByRole('heading', { name: 'כיסאות לפי דגם' })).toHaveCount(0);
-  // A patient row opens the patient page.
-  await page.getByRole('link', { name: /הדגמה מטופל\/ת/ }).first().click();
+  // A patient card opens the patient window, which links to the patient page.
+  await page.locator('[data-patient-open]').first().click();
+  await page.locator('[data-patient-window]').getByRole('link', { name: /לדף המטופל/ }).click();
   await expect(page).toHaveURL(/\/patients\//);
 
   await page.goto('/locations');

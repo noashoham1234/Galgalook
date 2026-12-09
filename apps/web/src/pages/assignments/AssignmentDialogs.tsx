@@ -5,16 +5,16 @@ import { useNavigate } from 'react-router';
 import { useAssignChair, useReturnChair } from '../../api/assignments.ts';
 import { useInstitutionSettings } from '../../api/institution.ts';
 import { openMaintenanceForm } from '../repairs/maintenanceForm.ts';
-import { usePatientActiveRequest } from '../../api/chairRequests.ts';
 import { ApiError } from '../../api/http.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass } from '../../components/ui.ts';
 import { ConditionChoice, DialogAlert, NoteField, StorageChoice } from './AssignmentFields.tsx';
 import { useCanOfferNameLabel } from './useCanOfferNameLabel.ts';
-import { ChainDialog } from './ChainDialog.tsx';
-import { ChairPicker, PatientPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
-import { RequestQuestion } from './RequestQuestion.tsx';
+import { ChairPicker, type PickedChair, type PickedPatient } from './Pickers.tsx';
+import { AssignFlow } from './flow/AssignFlow.tsx';
+import { ChairToPatient } from './flow/ChairToPatient.tsx';
+import { type FlowChair } from './flow/flowLogic.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');
@@ -34,7 +34,7 @@ const LABEL_TOAST_MS = 8000;
  * and moves with them (decided 2026-11-29):
  * - assign, first chair ever → "הדפסת מדבקת שם" button (computers);
  * - assign, had a chair before → "להדביק את מדבקת השם…" (+ "המדבקה אבדה?" on computers);
- * (the transfer chain has its own message – ChainDialog).
+ * (the flow has its own message – flow/useChainToast).
  * - return → "יש להסיר את מדבקת השם…".
  */
 function useDoneToast() {
@@ -76,87 +76,10 @@ function useDoneToast() {
  */
 export function AssignDialog({ chair, patient, onClose }: { chair?: PickedChair; patient?: PickedPatient; onClose: () => void }) {
   // For a patient (swipe, ⋮, patient page, board drop, bell): the transfer chain (2026-12-02).
-  if (patient) return <ChainDialog patient={patient} initialChair={chair} onClose={onClose} />;
-  return <AssignToPatientDialog chair={chair!} onClose={onClose} />;
-}
-
-/** From a chair page: an available chair, pick the patient (without a chair), confirm. Nothing is saved before "שיוך". */
-function AssignToPatientDialog({ chair, onClose }: { chair: PickedChair; onClose: () => void }) {
-  const assign = useAssignChair();
-  const [pickedPatient, setPickedPatient] = useState<PickedPatient | null>(null);
-  const [step, setStep] = useState<'pick' | 'confirm'>('pick');
-  const [pickTried, setPickTried] = useState(false);
-  const activeRequest = usePatientActiveRequest(pickedPatient?.id);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const doneToast = useDoneToast();
-
-  const submit = async () => {
-    if (!pickedPatient) return;
-    setError(null);
-    try {
-      const done = await assign.mutateAsync({
-        wheelchairId: chair.id,
-        patientId: pickedPatient.id,
-        note,
-      });
-      doneToast('assign', done);
-      onClose();
-    } catch (e) {
-      setError(errorText(e));
-      focusFirstError();
-    }
-  };
-
-  return (
-    <Modal open onClose={onClose} title={`שיוך ${chair.assetCode} למטופל/ת`} size="lg">
-      {step === 'pick' ? (
-        <>
-          <ModalBody>
-            <PatientPicker selected={pickedPatient} onSelect={setPickedPatient} error={pickTried && !pickedPatient ? 'יש לבחור מטופל/ת' : null} />
-          </ModalBody>
-          <ModalFooter>
-            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
-              ביטול
-            </button>
-            <button
-              type="button"
-              className={buttonClass('primary')}
-              onClick={() => {
-                if (pickedPatient) return setStep('confirm');
-                setPickTried(true);
-                focusFirstError();
-              }}
-            >
-              המשך
-            </button>
-          </ModalFooter>
-        </>
-      ) : (
-        <>
-          <ModalBody className="space-y-4">
-            <Summary>
-              לשייך את <span className="ltr-nums font-bold">{chair.assetCode}</span> ({chair.modelName} ·{' '}
-              <span className="ltr-nums">{chair.seatSizeLabel}</span>) ל<strong>{pickedPatient!.displayName}</strong> – מחלקת{' '}
-              {pickedPatient!.departmentName}?
-            </Summary>
-            {activeRequest.data ? <RequestQuestion request={activeRequest.data} chair={chair} /> : null}
-            <NoteField label="הערה" value={note} onChange={setNote} />
-            <DialogAlert message={error} />
-          </ModalBody>
-          <ModalFooter>
-            <button type="button" className={buttonClass('secondary')} onClick={() => setStep('pick')}>
-              <ArrowRight aria-hidden="true" className="size-5" />
-              חזרה
-            </button>
-            <button type="button" className={buttonClass('primary')} disabled={assign.isPending} onClick={() => void submit()} data-autofocus>
-              {assign.isPending ? 'משייכים…' : 'שיוך'}
-            </button>
-          </ModalFooter>
-        </>
-      )}
-    </Modal>
-  );
+  // "One door" (2026-12-09): with a patient, the one flow.
+  if (patient) return <AssignFlow patient={patient} initialChair={chair ? flowChairOf(chair) : undefined} onClose={onClose} />;
+  // A chair first (chair page): "למי לשייך את [קוד]?", then the same flow.
+  return <ChairToPatient chair={flowChairOf(chair!)} onClose={onClose} />;
 }
 
 /**
@@ -340,5 +263,17 @@ export function ReplaceDialog({
   /** Given when a chair was dropped on the patient (board) or chosen in the bell. */
   initialNewChair?: PickedChair;
 }) {
-  return <ChainDialog patient={{ ...patient, currentChair: oldChair }} initialChair={initialNewChair} onClose={onClose} />;
+  return <AssignFlow patient={{ ...patient, currentChair: oldChair }} initialChair={initialNewChair ? flowChairOf(initialNewChair) : undefined} onClose={onClose} />;
+}
+
+/** A chair from the old pickers / the board / the bell → the flow's chair. */
+function flowChairOf(c: PickedChair): FlowChair {
+  return {
+    id: c.id,
+    assetCode: c.assetCode,
+    modelName: c.modelName,
+    seatSizeLabel: c.seatSizeLabel,
+    where: c.holder ? `אצל ${c.holder.displayName} · מחלקת ${c.holder.departmentName}` : `פנוי · ${c.locationName ?? 'מחסן'}`,
+    holder: c.holder ?? null,
+  };
 }

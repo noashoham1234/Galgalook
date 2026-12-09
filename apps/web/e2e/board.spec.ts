@@ -91,6 +91,8 @@ async function openBoard(page: Page, departmentId: string, lastName: string, cha
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await expect(page.locator('[data-patient-card]').filter({ hasNotText: lastName })).toHaveCount(0);
   if (chairCode) {
+    // "One door": the free chairs are a drawer, opened by its button.
+    await page.locator('[data-free-chairs-toggle]').click();
     await page.getByLabel('חיפוש כיסא').fill(chairCode);
     await expect(page.getByRole('list', { name: 'כיסאות פנויים' }).locator('[data-chair-chip]')).toHaveCount(1);
   }
@@ -107,17 +109,18 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
   const patient = await server.patient(last, 'חדש');
   await loginViaApi(page, PHYSIO);
   await openBoard(page, server.departmentId, last, chair.assetCode);
-  await expect(card(page, patient.displayName)).toContainText('ללא כיסא');
+  await expect(card(page, patient.displayName)).toContainText('אין כיסא');
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
+  // "One door": a drop opens the flow with that chair chosen – straight at "לבדוק לפני ששומרים".
   const confirm = page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` });
-  await expect(confirm.locator('[data-chain]')).toContainText(chair.assetCode);
-  await confirm.getByRole('button', { name: 'ביטול' }).click();
+  await expect(confirm.locator(`[data-flow-review-row="${patient.displayName}"]`)).toContainText(chair.assetCode);
+  await confirm.getByRole('button', { name: 'חזרה' }).click();
   // Cancelled: nothing changed.
-  await expect(card(page, patient.displayName)).toContainText('ללא כיסא');
+  await expect(card(page, patient.displayName)).toContainText('אין כיסא');
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
-  await page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` }).getByRole('button', { name: 'אישור', exact: true }).click();
+  await page.getByRole('dialog', { name: `שיוך כיסא ל${patient.displayName}` }).getByRole('button', { name: 'כן, לשמור' }).click();
   // Saving may take a few seconds while both browsers run the suite.
   await expect(toasts(page)).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 20_000 });
   await expect(card(page, patient.displayName).locator('[data-chair-chip]')).toHaveAttribute('data-chair-chip', chair.assetCode);
@@ -141,29 +144,30 @@ test('drag a chair from one patient to another: the first is left without a chai
 
   // A → B (B has no chair): a plain move.
   await drag(page, chip(page, chairA.assetCode), card(page, b.displayName));
-  // The transfer chain (2026-12-02): A needs a chair now – the dialog asks; here we stop.
+  // "One door": one question about A; here A waits.
   const move = page.getByRole('dialog', { name: `שיוך כיסא ל${b.displayName}` });
-  await expect(move).toContainText(`הכיסא ${chairA.assetCode} היה של ${a.displayName}`);
-  await move.getByRole('button', { name: `לעצור כאן – ${a.displayName} יישאר/תישאר בלי כיסא` }).click();
-  await expect(move.locator('[data-waiting-warning]')).toContainText(`${a.displayName} נשאר/ה בלי כיסא`);
-  await move.getByRole('button', { name: 'אישור', exact: true }).click();
+  await expect(move.locator('[data-flow-question]')).toContainText(`${chairA.assetCode} נמצא אצל ${a.displayName}. מה יהיה עם ${a.displayName}?`);
+  await move.locator('[data-flow-choice="wait"]').click();
+  await expect(move.locator(`[data-flow-review-row="${a.displayName}"]`)).toContainText('בלי כיסא – מחכה לכיסא');
+  await move.getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(toasts(page)).toContainText(`הכיסא עבר: ${a.displayName} ← ${chairA.assetCode} – `, { timeout: 20_000 });
   await expect(toasts(page)).toContainText(`יש להסיר את מדבקת השם של ${a.displayName} מהכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
-  await expect(card(page, a.displayName)).toContainText('ללא כיסא');
-  await expect(card(page, a.displayName).locator('[data-waiting]')).toHaveText('ממתין/ה לכיסא');
+  await expect(card(page, a.displayName)).toContainText('אין כיסא');
+  await expect(card(page, a.displayName).locator('[data-waiting]')).toHaveText('מחכה לכיסא');
   await expect(card(page, b.displayName)).toContainText(chairA.assetCode);
 
   // B → C (C has a chair): a replacement for C, with the choice for C's old chair.
   await closeToasts(page);
   await drag(page, chip(page, chairA.assetCode), card(page, c.displayName));
   const replace = page.getByRole('dialog', { name: `החלפת כיסא ל${c.displayName}` });
-  await replace.getByRole('button', { name: /^לעצור כאן/ }).click();
-  await expect(replace).toContainText(`הכיסא הקודם של ${c.displayName}, ${chairC.assetCode}`);
-  await replace.getByRole('button', { name: 'אישור', exact: true }).click();
+  await replace.locator('[data-flow-choice="wait"]').click();
+  await expect(replace.locator('[data-flow-question]')).toContainText(`מה לעשות עם ${chairC.assetCode}?`);
+  await replace.locator('[data-flow-choice="storage"]').click();
+  await replace.locator('[data-flow-next]').click();
   await expect(replace.getByText('יש לבחור מחסן')).toBeVisible();
   await replace.getByRole('radio', { name: 'מחסן מבואה' }).check();
-  await replace.getByRole('radio', { name: 'הכיסא תקין' }).check();
-  await replace.getByRole('button', { name: 'אישור', exact: true }).click();
+  await replace.locator('[data-flow-next]').click();
+  await replace.getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(toasts(page)).toContainText(`להעביר את מדבקת השם של ${c.displayName} מהכיסא ${chairC.assetCode} לכיסא ${chairA.assetCode}.`, { timeout: 20_000 });
   await expect(card(page, c.displayName)).toContainText(chairA.assetCode);
 
@@ -174,7 +178,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await back.getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
   await back.getByRole('radio', { name: 'הכיסא תקין' }).check();
   await back.getByRole('button', { name: 'החזרה', exact: true }).click();
-  await expect(card(page, c.displayName)).toContainText('ללא כיסא');
+  await expect(card(page, c.displayName)).toContainText('אין כיסא');
 });
 
 test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one – saved together at the end', async ({ page }, testInfo) => {
@@ -186,29 +190,27 @@ test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one 
   await server.assign(chair.id, a.id);
   await loginViaApi(page, PHYSIO);
   await openBoard(page, server.departmentId, last);
-  await page.getByRole('button', { name: `פעולות עבור ${b.displayName}` }).click();
-  await page.getByRole('button', { name: 'שיוך כיסא', exact: true }).click();
+  // "One door": the card's one main button.
+  await card(page, b.displayName).locator('[data-main-action="assign"]').click();
   const dialog = page.getByRole('dialog', { name: `שיוך כיסא ל${b.displayName}` });
-  // "משויך": chairs of other patients.
-  await dialog.getByRole('radio', { name: 'משויך', exact: true }).click();
+  // A chair of another patient: found by the search (or under "להראות גם כיסאות שנמצאים אצל מטופלים אחרים").
   await dialog.getByLabel('חיפוש כיסא').fill(chair.assetCode);
-  await dialog.getByRole('radio', { name: new RegExp(`^${chair.assetCode} · .*של ${a.displayName}`) }).click();
-  await dialog.getByRole('button', { name: 'המשך' }).click();
-  // A needs a chair now: continue the chain.
-  await dialog.getByRole('button', { name: `בחירת כיסא ל${a.displayName}` }).click();
-  await expect(dialog.locator('[data-chain]')).toContainText(`${b.displayName}`);
+  await expect(dialog.locator(`[data-flow-chair="${chair.assetCode}"]`)).toContainText(`אצל ${a.displayName}`);
+  await dialog.locator(`[data-flow-chair="${chair.assetCode}"]`).click();
+  await expect(dialog.locator('[data-flow-next]')).toHaveText(`הבא: מה יהיה עם ${a.displayName}`);
+  await dialog.locator('[data-flow-next]').click();
+  // A needs a chair now: another chair, the same way.
+  await dialog.locator('[data-flow-choice="another"]').click();
+  await expect(dialog.locator('[data-flow-question]')).toHaveText(`איזה כיסא לשייך ל${a.displayName}?`);
   await dialog.getByLabel('חיפוש כיסא').fill(free.assetCode);
-  await dialog.getByRole('radio', { name: new RegExp(`^${free.assetCode} ·`) }).click();
-  await dialog.getByRole('button', { name: 'המשך' }).click();
-  // The whole chain, then one save.
-  const chain = dialog.locator('[data-chain] li');
-  await expect(chain).toHaveCount(2);
-  // "[הקודם/ת ←] WC-3 – דגם מידה ← [המקבל/ת]" (2026-12-07).
-  await expect(chain.first()).toContainText(`${a.displayName} ← ${chair.assetCode} – `);
-  await expect(chain.first()).toContainText(`← ${b.displayName}`);
-  await expect(chain.nth(1)).toContainText(free.assetCode);
-  await expect(card(page, b.displayName)).toContainText('ללא כיסא');
-  await dialog.getByRole('button', { name: 'אישור', exact: true }).click();
+  await dialog.locator(`[data-flow-chair="${free.assetCode}"]`).click();
+  await dialog.locator('[data-flow-next]').click();
+  // Before ← after for both, then one save.
+  await expect(dialog.locator(`[data-flow-review-row="${b.displayName}"] [data-flow-after]`)).toContainText(chair.assetCode);
+  await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-before]`)).toContainText(chair.assetCode);
+  await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-after]`)).toContainText(free.assetCode);
+  await expect(card(page, b.displayName)).toContainText('אין כיסא');
+  await dialog.getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(toasts(page)).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await expect(card(page, b.displayName)).toContainText(chair.assetCode);
   await expect(card(page, a.displayName)).toContainText(free.assetCode);
@@ -233,5 +235,6 @@ test('management sees the board read-only: no dragging, no menus, no explanation
   await expect(page.locator('[aria-roledescription="כיסא לגרירה"]')).toHaveCount(0);
   await expect(page.locator('[data-storage-drop]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^פעולות עבור / })).toHaveCount(0);
+  await expect(page.locator('[data-main-action]')).toHaveCount(0);
   await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });

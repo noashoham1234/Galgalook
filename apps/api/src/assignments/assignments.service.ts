@@ -50,7 +50,13 @@ const patientInclude = {
 } satisfies Prisma.PatientInclude;
 type PatientState = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
-type ChainInput = { links: Array<{ patientId: string; wheelchairId: string }>; oldChair: { storageLocationId: string; condition: Condition } | null; note: string | null };
+type ChainInput = {
+  links: Array<{ patientId: string; wheelchairId: string }>;
+  oldChair: { storageLocationId: string; condition: Condition } | null;
+  /** "One door": P0's old chair to this patient (without a chair) instead of to storage. */
+  oldChairTo?: string | null;
+  note: string | null;
+};
 // Keeps the hand-written type in step with the schema output.
 const _chainCheck: (v: z.output<typeof import('@galgalook/shared').chainChairSchema>) => ChainInput = (v) => v;
 void _chainCheck;
@@ -302,10 +308,13 @@ export class AssignmentsService {
     if (new Set(patientIds).size !== patientIds.length || new Set(chairIds).size !== chairIds.length) {
       throw new ConflictException(ASSIGNMENT_MESSAGES.chainRepeat);
     }
+    const oldChairTo = input.oldChairTo ?? null;
+    if (oldChairTo && (input.oldChair || patientIds.includes(oldChairTo))) throw new ConflictException(ASSIGNMENT_MESSAGES.chainRepeat);
     return this.run(async (tx) => {
       // Validate every id before locking (a failed query would abort the transaction).
       const firstBefore = await AssignmentsService.patient(tx, patientIds[0]!);
       for (const id of patientIds.slice(1)) await AssignmentsService.patient(tx, id);
+      if (oldChairTo) await AssignmentsService.patient(tx, oldChairTo);
       const holders: string[] = [];
       for (const id of chairIds) {
         const c = await AssignmentsService.chair(tx, id);
@@ -316,11 +325,12 @@ export class AssignmentsService {
       const storage = input.oldChair ? await AssignmentsService.storage(tx, input.oldChair.storageLocationId) : null;
 
       await AssignmentsService.lockChairs(tx, oldChairId ? [...chairIds, oldChairId] : chairIds);
-      for (const id of [...new Set([...patientIds, ...holders])].sort()) await AssignmentsService.lockPatient(tx, id);
+      const involved = [...new Set([...patientIds, ...holders, ...(oldChairTo ? [oldChairTo] : [])])];
+      for (const id of [...involved].sort()) await AssignmentsService.lockPatient(tx, id);
 
       // ---- Re-check the whole chain on the locked rows. ----
       const patients = new Map<string, PatientState>();
-      for (const id of new Set([...patientIds, ...holders])) patients.set(id, await AssignmentsService.patient(tx, id));
+      for (const id of involved) patients.set(id, await AssignmentsService.patient(tx, id));
       const chairs = new Map<string, ChairState>();
       for (const id of oldChairId ? [...chairIds, oldChairId] : chairIds) chairs.set(id, await AssignmentsService.chair(tx, id));
       const first = patients.get(patientIds[0]!)!;
@@ -356,7 +366,14 @@ export class AssignmentsService {
         }
       }
       const oldChairUsed = oldChairId !== null && chairIds.includes(oldChairId);
-      if (oldChairId && !oldChairUsed && (!input.oldChair || !storage)) throw fieldError('storageLocationId', ASSIGNMENT_MESSAGES.oldChairFieldsMissing);
+      // The old chair to another patient: only someone without a chair, who may receive one.
+      const receiver = oldChairTo ? patients.get(oldChairTo)! : null;
+      if (receiver) {
+        if (!oldChairId || oldChairUsed || holders.includes(receiver.id)) throw new ConflictException(ASSIGNMENT_MESSAGES.chainChanged);
+        AssignmentsService.assertPatientCanReceive(receiver);
+        if (receiver.assignments.length > 0) throw new ConflictException(ASSIGNMENT_MESSAGES.oldChairToHasChair);
+      }
+      if (oldChairId && !oldChairUsed && !receiver && (!input.oldChair || !storage)) throw fieldError('storageLocationId', ASSIGNMENT_MESSAGES.oldChairFieldsMissing);
 
       // ---- Write: end every old assignment first, then start the new ones (one active per chair / patient). ----
       const at = new Date();
@@ -370,7 +387,10 @@ export class AssignmentsService {
         await tx.assignment.update({ where: { id: active.id }, data: { endedAt: at, endedById: actorId, endNote: input.note } });
       }
       let returned: ChainResult['returned'] = null;
-      if (oldChairId && !oldChairUsed) {
+      if (receiver) {
+        // Ends here like a transfer (no return); the new assignment starts with the others below.
+        await tx.assignment.update({ where: { id: first.assignments[0]!.id }, data: { endedAt: at, endedById: actorId, endNote: input.note } });
+      } else if (oldChairId && !oldChairUsed) {
         const oldChair = chairs.get(oldChairId)!;
         const values = { storageLocationId: input.oldChair!.storageLocationId, condition: input.oldChair!.condition, note: input.note };
         await AssignmentsService.end(tx, actorId, first.assignments[0]!.id, oldChair, first, values, ASSIGNMENT_MOVE_REASONS.replacedOut, at);
@@ -414,6 +434,35 @@ export class AssignmentsService {
           fromPatient: fromId ? { id: fromId, displayName: formatPatientName(patients.get(fromId)!) } : null,
           previousAssetCode: previous ? formatAssetCode(chairs.get(previous)!.assetNumber) : null,
           firstChair: firstChair.get(patient.id)!,
+        });
+      }
+      if (receiver && oldChairId) {
+        const chair = chairs.get(oldChairId)!;
+        await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: receiver.id, startedAt: at, assignedById: actorId, startNote: input.note } });
+        await fillFitFromChair(tx, receiver.id, chair.id);
+        await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
+        await tx.locationEvent.create({
+          data: {
+            wheelchairId: chair.id,
+            fromLocationId: first.department.location?.id ?? null,
+            toLocationId: receiver.department.location!.id,
+            at,
+            reason: ASSIGNMENT_MOVE_REASONS.transferred,
+            actorId,
+          },
+        });
+        await tx.patient.update({ where: { id: receiver.id }, data: { waitingSince: null } });
+        steps.push({
+          patientId: receiver.id,
+          patientDisplayName: formatPatientName(receiver),
+          departmentName: receiver.department.name,
+          wheelchairId: chair.id,
+          assetCode: formatAssetCode(chair.assetNumber),
+          modelName: chair.model.name,
+          seatSizeLabel: formatSeatSize(chair.seatSize),
+          fromPatient: { id: first.id, displayName: formatPatientName(first) },
+          previousAssetCode: null,
+          firstChair: (await tx.assignment.count({ where: { patientId: receiver.id, endedAt: { not: null } } })) === 0,
         });
       }
       if (waiting) await tx.patient.update({ where: { id: waiting.id }, data: { waitingSince: at } });

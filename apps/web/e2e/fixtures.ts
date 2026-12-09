@@ -57,10 +57,13 @@ export async function openPatient(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
 }
 
-/** The patient page's ⋮ ("עריכה", "מדבקת שם" – 4R-f), then one of its items. */
+/**
+ * The patient's actions list ("one door", 2026-12-09 – it replaced the patient ⋮): "עריכה" →
+ * "עריכת פרטים", "מדבקת שם" → "הדפסת מדבקת שם" (old names still accepted).
+ */
 export async function patientMenu(page: Page, item: string) {
-  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
-  await page.getByRole('button', { name: item, exact: true }).click();
+  const name = item === 'עריכה' ? 'עריכת פרטים' : item === 'מדבקת שם' ? 'הדפסת מדבקת שם' : item;
+  await page.locator('[data-patient-actions]').first().getByRole('button', { name, exact: true }).click();
 }
 
 /** The computer chair page's ⋮ ("הדפסת ברקוד", "ברקוד הכיסא", "הוצאה משימוש" – 4R-f). */

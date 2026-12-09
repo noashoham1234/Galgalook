@@ -1,0 +1,308 @@
+import { fitLabel, type PatientListItem } from '@galgalook/shared';
+import { Accessibility, ArrowLeftRight, CheckCircle2, ChevronLeft, CircleSlash, ClipboardPlus, History, PackageOpen, Pencil, Printer, Wrench } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useClearWaiting } from '../../api/assignments.ts';
+import { useCatalogs } from '../../api/hooks.ts';
+import { useCan } from '../../auth/useCan.ts';
+import { PrivateTag } from '../../components/ChairTitle.tsx';
+import { Modal, ModalBody } from '../../components/Modal.tsx';
+import { PlaceDot } from '../../components/PlaceColor.tsx';
+import { useToast } from '../../components/toast-context.ts';
+import { buttonClass } from '../../components/ui.ts';
+import { ReturnDialog, TemporaryChairDialog } from '../assignments/AssignmentDialogs.tsx';
+import { AssignFlow } from '../assignments/flow/AssignFlow.tsx';
+import { flowPatientOf } from '../assignments/flow/flowLogic.ts';
+import { TemporaryTag } from '../assignments/TemporaryTag.tsx';
+import { WaitingTag } from '../assignments/WaitingTag.tsx';
+import { useBackFromRepair } from '../repairs/useBackFromRepair.tsx';
+import { useSendToRepair } from '../repairs/useSendToRepair.ts';
+import { RequestDialog, RequestSentTag } from '../requests/RequestParts.tsx';
+import { PatientDialog } from './PatientDialog.tsx';
+import { PresenceTag } from './PresenceTag.tsx';
+
+/**
+ * "One door" (2026-12-09): what can be done for a patient – ONE main action ("שיוך כיסא" /
+ * "החלפת כיסא" / "החזרת הכיסא למחסן" for a patient who left / a temporary chair) and a short list
+ * with icons. The same on the department card, in the patient window and on the patient page.
+ * Opening something replaces what is open (`open`), so the flow takes the window's place.
+ */
+
+type Open = (node: ReactNode) => void;
+
+export interface MainAction {
+  label: string;
+  icon: ReactNode;
+  run: () => void;
+  testId: string;
+}
+
+const picked = (p: PatientListItem) => ({ id: p.id, displayName: p.displayName, departmentName: p.departmentName });
+
+/** The one main action for a patient, or null (no permission / nothing to do). */
+export function useMainAction(p: PatientListItem, open: Open, close: () => void): MainAction | null {
+  const canManage = useCan('assignments.manage');
+  if (!canManage) return null;
+  const chair = p.currentChair;
+  if (chair?.ownership === 'private') {
+    // A private chair stays with its owner; while it is in repair the owner may get a temporary chair.
+    if (p.temporaryChair) {
+      const temp = p.temporaryChair;
+      return {
+        label: 'החזרת הכיסא הזמני למחסן',
+        icon: <PackageOpen aria-hidden="true" className="size-5" />,
+        run: () => open(<ReturnDialog chair={temp} patientDisplayName={p.displayName} onClose={close} />),
+        testId: 'return-temporary',
+      };
+    }
+    if (chair.status === 'in_repair' && p.active) {
+      return {
+        label: 'שיוך כיסא זמני',
+        icon: <Accessibility aria-hidden="true" className="size-5" />,
+        run: () => open(<TemporaryChairDialog patient={picked(p)} onClose={close} />),
+        testId: 'temporary',
+      };
+    }
+    return null;
+  }
+  if (!p.active) {
+    return chair
+      ? {
+          label: 'החזרת הכיסא למחסן',
+          icon: <PackageOpen aria-hidden="true" className="size-5" />,
+          run: () => open(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />),
+          testId: 'return',
+        }
+      : null;
+  }
+  return {
+    label: chair ? 'החלפת כיסא' : 'שיוך כיסא',
+    icon: chair ? <ArrowLeftRight aria-hidden="true" className="size-5" /> : <Accessibility aria-hidden="true" className="size-5" />,
+    run: () => open(<AssignFlow patient={flowPatientOf(p)} onClose={close} />),
+    testId: chair ? 'replace' : 'assign',
+  };
+}
+
+export function MainActionButton({ action, size = 'lg' }: { action: MainAction; size?: 'lg' | 'md' }) {
+  return (
+    <button
+      type="button"
+      onClick={action.run}
+      data-main-action={action.testId}
+      className={buttonClass('primary', `w-full justify-center ${size === 'lg' ? 'min-h-14 text-lg' : 'min-h-12'}`)}
+    >
+      {action.icon}
+      {action.label}
+    </button>
+  );
+}
+
+/** The chair band of a patient: green with the chair, orange without ("אין כיסא · בקשה נשלחה"). */
+export function ChairBand({ p, children }: { p: PatientListItem; children?: ReactNode }) {
+  const chair = p.currentChair;
+  if (chair) {
+    return (
+      <div className="flex min-h-12 items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-emerald-950 ring-1 ring-emerald-300 ring-inset" data-chair-band="chair">
+        <Accessibility aria-hidden="true" className="size-5 shrink-0 text-emerald-800" />
+        <span className="min-w-0 flex-1 font-semibold">
+          {children ?? (
+            <>
+              <span className="ltr-nums">{chair.assetCode}</span> · <span className="whitespace-nowrap">{chair.modelName}</span>{' '}
+              <span className="ltr-nums whitespace-nowrap">{chair.seatSizeLabel}</span>
+            </>
+          )}
+        </span>
+        {chair.ownership === 'private' ? <PrivateTag /> : null}
+        {chair.status === 'in_repair' ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950 ring-1 ring-amber-300 ring-inset">
+            <Wrench aria-hidden="true" className="size-4" />
+            בתיקון
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+  const request = p.activeRequest;
+  return (
+    <div className="flex min-h-12 items-center gap-2 rounded-xl bg-orange-50 px-3 py-2 font-semibold text-orange-950 ring-1 ring-orange-300 ring-inset" data-chair-band="none">
+      <CircleSlash aria-hidden="true" className="size-5 shrink-0 text-orange-800" />
+      <span>{request && p.active ? 'אין כיסא · בקשה נשלחה' : 'אין כיסא'}</span>
+    </div>
+  );
+}
+
+function ActionItem({ icon, label, onClick, to, testId }: { icon: ReactNode; label: string; onClick?: () => void; to?: string; testId: string }) {
+  const className = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-start font-medium text-navy-900 hover:bg-navy-50';
+  const content = (
+    <>
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-teal-800">
+        {icon}
+      </span>
+      <span className="flex-1">{label}</span>
+      <ChevronLeft aria-hidden="true" className="size-5 text-navy-400" />
+    </>
+  );
+  return (
+    <li data-patient-action={testId}>
+      {to ? (
+        <Link to={to} className={className}>
+          {content}
+        </Link>
+      ) : (
+        <button type="button" onClick={onClick} className={className}>
+          {content}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The main button and the list (patient window and patient page). `withPageLink` adds
+ * "לדף המטופל/ת" (history) in the window.
+ */
+export function PatientActions({
+  p,
+  open,
+  close,
+  withPageLink = false,
+  onMovedWithChair,
+}: {
+  p: PatientListItem;
+  open: Open;
+  close: () => void;
+  withPageLink?: boolean;
+  onMovedWithChair?: (saved: PatientListItem) => void;
+}) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const canManage = useCan('assignments.manage');
+  const canEdit = useCan('patients.edit');
+  const canPrint = useCan('labels.print');
+  const canRepair = useCan('chairs.edit');
+  const canRequest = useCan('requests.create');
+  const main = useMainAction(p, open, close);
+  const send = useSendToRepair();
+  const back = useBackFromRepair();
+  const clearWaiting = useClearWaiting();
+  const chair = p.currentChair;
+  const items: ReactNode[] = [];
+
+  if (canEdit) {
+    items.push(
+      <ActionItem key="edit" testId="edit" icon={<Pencil className="size-5" />} label="עריכת פרטים" onClick={() => open(<PatientDialog patient={p} onClose={close} onMovedWithChair={onMovedWithChair} />)} />,
+    );
+  }
+  if (canPrint) {
+    items.push(<ActionItem key="label" testId="label" icon={<Printer className="size-5" />} label="הדפסת מדבקת שם" onClick={() => navigate(`/labels?patients=${p.id}`)} />);
+  }
+  // Returning is the main action of a patient who left; here it is for the others.
+  if (canManage && chair && chair.ownership !== 'private' && p.active) {
+    items.push(
+      <ActionItem
+        key="return"
+        testId="return"
+        icon={<PackageOpen className="size-5" />}
+        label="החזרת הכיסא למחסן"
+        onClick={() => open(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />)}
+      />,
+    );
+  }
+  if (canRepair && chair) {
+    items.push(
+      chair.status === 'in_repair' ? (
+        <ActionItem key="back" testId="back-from-repair" icon={<CheckCircle2 className="size-5" />} label="חזר מתיקון" onClick={() => void back.run(chair)} />
+      ) : (
+        <ActionItem key="repair" testId="repair" icon={<Wrench className="size-5" />} label="שליחת הכיסא לתיקון" onClick={() => send(chair)} />
+      ),
+    );
+  }
+  if (canRequest && p.active && !p.activeRequest) {
+    items.push(
+      <ActionItem key="request" testId="request" icon={<ClipboardPlus className="size-5" />} label="בקשה לכיסא" onClick={() => open(<RequestDialog patient={picked(p)} onClose={close} />)} />,
+    );
+  }
+  if (canManage && p.waitingSince && !chair) {
+    items.push(
+      <ActionItem
+        key="not-needed"
+        testId="not-needed"
+        icon={<CircleSlash className="size-5" />}
+        label="לא צריך/ה כיסא"
+        onClick={() =>
+          void clearWaiting.mutateAsync(p.id).then(
+            () => toast.show(`${p.displayName} כבר לא מחכה לכיסא`, 'success'),
+            () => toast.show('הפעולה נכשלה. נסו שוב.', 'error'),
+          )
+        }
+      />,
+    );
+  }
+  if (withPageLink) items.push(<ActionItem key="page" testId="page" icon={<History className="size-5" />} label="לדף המטופל/ת (היסטוריה)" to={`/patients/${p.id}`} />);
+
+  return (
+    <div className="space-y-3" data-patient-actions>
+      {main ? <MainActionButton action={main} /> : null}
+      {p.activeRequest && p.active ? <RequestSentTag request={p.activeRequest} patientName={p.displayName} onAssignAnyway={main?.testId === 'assign' ? main.run : undefined} /> : null}
+      {items.length ? <ul className="space-y-1">{items}</ul> : null}
+      {back.dialog}
+    </div>
+  );
+}
+
+/** "חלון המטופל/ת" (click on a card): the details, the chair, the main button and the list. */
+export function PatientWindow({ p, open, close, onMovedWithChair }: { p: PatientListItem; open: Open; close: () => void; onMovedWithChair?: (saved: PatientListItem) => void }) {
+  const catalogs = useCatalogs();
+  const color = catalogs.data?.locations.find((l) => l.departmentId === p.departmentId)?.color;
+  const row = 'grid grid-cols-[7rem_1fr] gap-2 py-2';
+  return (
+    <Modal open onClose={close} title={p.displayName} placement="panel">
+      <ModalBody className="space-y-4">
+        <div data-patient-window className="space-y-4">
+        <dl className="divide-y divide-navy-100">
+          <div className={row}>
+            <dt className="font-medium text-navy-700">מחלקה</dt>
+            <dd className="flex flex-wrap items-center gap-2 text-navy-950">
+              {color ? <PlaceDot color={color} /> : null}
+              {p.departmentName}
+              <PresenceTag presence={p.presence} />
+              {p.waitingSince && !p.currentChair ? <WaitingTag /> : null}
+            </dd>
+          </div>
+          <div className={row}>
+            <dt className="font-medium text-navy-700">ציוד נלווה</dt>
+            <dd className="text-navy-950">{p.accessories.length ? p.accessories.map((a) => a.name).join(', ') : 'ללא'}</dd>
+          </div>
+          <div className={row}>
+            <dt className="font-medium text-navy-700">מתאים ל…</dt>
+            <dd className="text-navy-950" data-window-fit>
+              {fitLabel(p.fit) ?? 'לא נקבע'}
+            </dd>
+          </div>
+          <div className={row}>
+            <dt className="font-medium text-navy-700">הכיסא</dt>
+            <dd className="space-y-2">
+              {p.currentChair ? (
+                <Link to={`/wheelchairs/${p.currentChair.id}`} className="block rounded-xl hover:opacity-90" aria-label={`כיסא ${p.currentChair.modelName} · ${p.currentChair.seatSizeLabel} (${p.currentChair.assetCode})`}>
+                  <ChairBand p={p} />
+                </Link>
+              ) : (
+                <ChairBand p={p} />
+              )}
+              {p.temporaryChair ? (
+                <div className="space-y-1" data-temporary-chair>
+                  <TemporaryTag />
+                  <Link to={`/wheelchairs/${p.temporaryChair.id}`} className="block text-navy-900 underline underline-offset-2">
+                    <span className="ltr-nums">{p.temporaryChair.assetCode}</span> · {p.temporaryChair.modelName} <span className="ltr-nums">{p.temporaryChair.seatSizeLabel}</span>
+                  </Link>
+                </div>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+        <PatientActions p={p} open={open} close={close} withPageLink onMovedWithChair={onMovedWithChair} />
+        </div>
+      </ModalBody>
+    </Modal>
+  );
+}

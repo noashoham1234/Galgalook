@@ -1,28 +1,24 @@
-import { ASSIGNMENT_MESSAGES, fitLabel } from '@galgalook/shared';
-import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility, ClipboardList, ClipboardPlus } from 'lucide-react';
+import { fitLabel } from '@galgalook/shared';
+import { ArrowRight, History, ClipboardList } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
-import { ActionMenu } from '../../components/ActionMenu.tsx';
+import { Link, useParams } from 'react-router';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
-import { useCan } from '../../auth/useCan.ts';
 import { useChairRequests } from '../../api/chairRequests.ts';
-import { OrderedTag, RequestDialog, RequestRow, RequestSentTag } from '../requests/RequestParts.tsx';
+import { RequestRow } from '../requests/RequestParts.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { StatusBadge } from '../../components/StatusBadge.tsx';
-import { buttonClass, cardClass } from '../../components/ui.ts';
+import { cardClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
-import { AssignDialog, ReplaceDialog, ReturnDialog, TemporaryChairDialog } from '../assignments/AssignmentDialogs.tsx';
 import { TemporaryTag } from '../assignments/TemporaryTag.tsx';
-import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
-import { ActionButton } from '../assignments/ChairAssignmentActions.tsx';
 import { AssignmentNotes } from '../assignments/history.tsx';
 import { PresenceTag } from './PresenceTag.tsx';
 import { WaitingTag } from '../assignments/WaitingTag.tsx';
-import { NewLabelOffer, PatientDialog } from './PatientDialog.tsx';
+import { NewLabelOffer } from './PatientDialog.tsx';
+import { useCanOfferNameLabel } from '../assignments/useCanOfferNameLabel.ts';
+import { ChairBand, PatientActions } from './PatientActions.tsx';
 
 function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
@@ -44,13 +40,9 @@ export function PatientDetailPage() {
   const { id } = useParams();
   const patient = usePatient(id);
   const catalogs = useCatalogs();
-  const canAssign = useCan('assignments.manage');
-  const canEdit = useCan('patients.edit');
-  const canRequest = useCan('requests.create');
   // The requests the user may see (a physiotherapist: their own).
   const requests = useChairRequests({ status: 'all', patientId: id });
   const offerLabel = useCanOfferNameLabel();
-  const navigate = useNavigate();
   // The open dialog keeps what it was opened with (the page refreshes after saving while it shows its last step).
   const [open, setOpen] = useState<ReactNode>(null);
   const [moved, setMoved] = useState<Parameters<typeof NewLabelOffer>[0]['patient'] | null>(null);
@@ -85,7 +77,6 @@ export function PatientDetailPage() {
   const p = patient.data;
   const chair = p.currentChair;
   const color = catalogs.data?.locations.find((l) => l.departmentId === p.departmentId)?.color;
-  const picked = { id: p.id, displayName: p.displayName, departmentName: p.departmentName };
 
   return (
     <>
@@ -103,28 +94,6 @@ export function PatientDetailPage() {
             {color ? <PlaceDot color={color} /> : null}
             מחלקת {p.departmentName}
           </span>
-        }
-        actions={
-          <>
-            {canRequest && p.active && !p.activeRequest ? (
-              <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(<RequestDialog patient={picked} onClose={close} />)}>
-                <ClipboardPlus aria-hidden="true" className="size-5" />
-                בקשה לכיסא
-              </button>
-            ) : null}
-            {/* Secondary actions in ⋮ (4R-f). */}
-            {canEdit || offerLabel ? (
-              <ActionMenu
-                label={`פעולות עבור ${p.displayName}`}
-                items={[
-                  ...(canEdit
-                    ? [{ label: 'עריכה', icon: Pencil, onSelect: () => setOpen(<PatientDialog patient={p} onClose={close} onMovedWithChair={setMoved} />) }]
-                    : []),
-                  ...(offerLabel ? [{ label: 'מדבקת שם', icon: Printer, onSelect: () => navigate(`/labels?patients=${p.id}`) }] : []),
-                ]}
-              />
-            ) : null}
-          </>
         }
       />
 
@@ -149,91 +118,30 @@ export function PatientDetailPage() {
             </p>
           </Section>
           <Section title="הכיסא הנוכחי">
-            {chair ? (
-              <div className="space-y-3">
-                <Link
-                  to={`/wheelchairs/${chair.id}`}
-                  className="block rounded-lg bg-navy-50 p-3 hover:bg-navy-100"
-                  aria-label={`כיסא ${chair.modelName}, מידה ${chair.seatSizeLabel} (${chair.assetCode})`}
-                >
-                  <span className="block text-xl font-bold text-navy-950">
-                    {chair.modelName} · <span className="ltr-nums">{chair.seatSizeLabel}</span>
-                  </span>
-                  <span className="mt-1 flex flex-wrap items-center gap-2 text-navy-700">
-                    <span className="ltr-nums">{chair.assetCode}</span>
-                    <StatusBadge status={chair.status} />
-                  </span>
+            <div className="space-y-3">
+              {chair ? (
+                <Link to={`/wheelchairs/${chair.id}`} className="block rounded-xl hover:opacity-90" aria-label={`כיסא ${chair.modelName} · ${chair.seatSizeLabel} (${chair.assetCode})`}>
+                  <ChairBand p={p} />
                 </Link>
-                {chair.ownership === 'private' ? (
-                  // A private chair stays with its owner (4R-e): nothing to return or replace. While it
-                  // is in repair the owner may get a temporary institution chair (after the 4R review).
-                  <div className="space-y-3">
-                    <p className="text-sm text-navy-700">כיסא פרטי של המטופל/ת.</p>
-                    {p.temporaryChair ? (
-                      <div className="space-y-2" data-temporary-chair>
-                        <TemporaryTag />
-                        <Link to={`/wheelchairs/${p.temporaryChair.id}`} className="block rounded-lg bg-violet-50/60 p-3 hover:bg-violet-100/60">
-                          <span className="block font-bold text-navy-950">
-                            {p.temporaryChair.modelName} · <span className="ltr-nums">{p.temporaryChair.seatSizeLabel}</span>
-                          </span>
-                          <span className="ltr-nums text-navy-700">{p.temporaryChair.assetCode}</span>
-                        </Link>
-                        {canAssign ? (
-                          <ActionButton
-                            icon={<PackageOpen aria-hidden="true" className="size-5" />}
-                            label="החזרת הכיסא הזמני למחסן"
-                            blocked={null}
-                            onClick={() => setOpen(<ReturnDialog chair={p.temporaryChair!} patientDisplayName={p.displayName} onClose={close} />)}
-                          />
-                        ) : null}
-                      </div>
-                    ) : chair.status === 'in_repair' && canAssign && p.active ? (
-                      <ActionButton
-                        icon={<Accessibility aria-hidden="true" className="size-5" />}
-                        label="שיוך כיסא זמני"
-                        blocked={null}
-                        onClick={() => setOpen(<TemporaryChairDialog patient={picked} onClose={close} />)}
-                      />
-                    ) : null}
-                  </div>
-                ) : canAssign ? (
-                <div className="flex flex-wrap gap-2">
-                  <ActionButton icon={<PackageOpen aria-hidden="true" className="size-5" />} label="החזרה למחסן" blocked={null}
-                    onClick={() => setOpen(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />)}
-                  />
-                  <ActionButton
-                    icon={<ArrowLeftRight aria-hidden="true" className="size-5" />}
-                    label="החלפת כיסא"
-                    blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
-                    onClick={() => setOpen(<ReplaceDialog patient={picked} oldChair={chair} onClose={close} />)}
-                  />
+              ) : (
+                <ChairBand p={p} />
+              )}
+              {p.temporaryChair ? (
+                <div className="space-y-2" data-temporary-chair>
+                  <TemporaryTag />
+                  <Link to={`/wheelchairs/${p.temporaryChair.id}`} className="block rounded-lg bg-violet-50/60 p-3 hover:bg-violet-100/60">
+                    <span className="block font-bold text-navy-950">
+                      {p.temporaryChair.modelName} · <span className="ltr-nums">{p.temporaryChair.seatSizeLabel}</span>
+                    </span>
+                    <span className="ltr-nums text-navy-700">{p.temporaryChair.assetCode}</span>
+                  </Link>
                 </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-navy-700">אין למטופל/ת כיסא כרגע.</p>
-                {/* A request nobody answered yet: the tag instead of "שיוך כיסא" (2026-12-01). */}
-                {p.active && p.activeRequest && !p.activeRequest.answered ? (
-                  <RequestSentTag
-                    request={p.activeRequest}
-                    patientName={p.displayName}
-                    onAssignAnyway={canAssign ? () => setOpen(<AssignDialog patient={picked} onClose={close} />) : undefined}
-                  />
-                ) : canAssign ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ActionButton
-                      variant="primary"
-                      icon={<Accessibility aria-hidden="true" className="size-5" />}
-                      label="שיוך כיסא"
-                      blocked={p.active ? null : ASSIGNMENT_MESSAGES.patientLeft}
-                      onClick={() => setOpen(<AssignDialog patient={picked} onClose={close} />)}
-                    />
-                    {p.activeRequest?.status === 'ordered' ? <OrderedTag /> : null}
-                  </div>
-                ) : null}
-              </div>
-            )}
+              ) : null}
+            </div>
+          </Section>
+          {/* "One door" (2026-12-09): one main button and the list – the same as in the patient window. */}
+          <Section title="פעולות">
+            <PatientActions p={p} open={setOpen} close={close} onMovedWithChair={setMoved} />
           </Section>
         </div>
 

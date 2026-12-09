@@ -266,6 +266,32 @@ describe('POST /assignments/chain (the transfer chain)', () => {
     expect(await prisma.auditLog.count({ where: { action: 'patient.waiting_cleared' } })).toBe(1);
   });
 
+  it('"one door": the old chair goes to another patient without a chair (oldChairTo) – together, waiting cleared', async () => {
+    const { patient: p0, chair: old } = await withChair(0);
+    const fresh = await freeChair(0);
+    const x = await newPatient();
+    await prisma.patient.update({ where: { id: x.id }, data: { waitingSince: new Date() } });
+    const res = await physio.post('/assignments/chain', { links: [{ patientId: p0.id, wheelchairId: fresh.id }], oldChairTo: x.id });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.returned).toBeNull();
+    expect(res.body.steps.map((s: { patientId: string; fromPatient: { id: string } | null }) => [s.patientId, s.fromPatient?.id ?? null])).toEqual([
+      [p0.id, null],
+      [x.id, p0.id],
+    ]);
+    expect((await chairDetail(old.id)).currentAssignment?.patientId).toBe(x.id);
+    expect((await chairDetail(fresh.id)).currentAssignment?.patientId).toBe(p0.id);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: x.id } })).waitingSince).toBeNull();
+
+    // Refused: a receiver who has a chair; together with a return to storage.
+    const { patient: p1 } = await withChair(0);
+    const { patient: busy } = await withChair(0);
+    const another = await freeChair(0);
+    expect((await physio.post('/assignments/chain', { links: [{ patientId: p1.id, wheelchairId: another.id }], oldChairTo: busy.id })).status).toBe(409);
+    expect(
+      (await physio.post('/assignments/chain', { links: [{ patientId: p1.id, wheelchairId: another.id }], oldChairTo: x.id, oldChair: { storageLocationId: await storage(), condition: 'ready' } })).status,
+    ).toBe(409);
+  });
+
   it('a swap: the first patient\'s old chair goes to the next one', async () => {
     const a = await withChair(0);
     const b = await withChair(0);

@@ -12,14 +12,18 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { ASSIGNMENT_MESSAGES, formatSeatSize, sortPatients, type PatientListItem, type PatientSort, type WheelchairStatus } from '@galgalook/shared';
-import { Accessibility, ArrowLeftRight, ChevronLeft, CircleSlash, Clock, GripVertical, PackageOpen, Pencil, Printer, Warehouse } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { ASSIGNMENT_MESSAGES, chairAssignProblem, formatSeatSize, sortPatients, type PatientListItem, type PatientSort, type WheelchairStatus } from '@galgalook/shared';
+import { Accessibility, ChevronLeft, GripVertical, PanelLeftClose, PanelLeftOpen, Printer, ScanLine, Warehouse } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { usePatients } from '../../api/patients.ts';
 import { useCan } from '../../auth/useCan.ts';
-import { ActionMenu, type ActionMenuItem } from '../../components/ActionMenu.tsx';
+import { buttonClass } from '../../components/ui.ts';
+import type { WheelchairDetail } from '../../api/index.ts';
+import { ScanChairDialog } from './ScanChairDialog.tsx';
+import { ChairToPatient } from './flow/ChairToPatient.tsx';
+import { flowChairOfDetail } from './flow/flowLogic.ts';
 import { ScrollArea } from '../../components/Modal.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
@@ -30,14 +34,12 @@ import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 import { useIsPhone } from '../../lib/device.ts';
 import { PatientSortSelect } from '../../components/PatientFacts.tsx';
 import { useSwipe } from '../../lib/useSwipe.ts';
-import { PatientDialog } from '../patients/PatientDialog.tsx';
-import { useClearWaiting } from '../../api/assignments.ts';
 import { AssignDialog, ReplaceDialog, ReturnDialog, TemporaryChairDialog } from './AssignmentDialogs.tsx';
 import { TemporaryTag } from './TemporaryTag.tsx';
 import { WaitingTag } from './WaitingTag.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
 import type { PickedPatient } from './Pickers.tsx';
-import { OrderedTag, RequestSentTag } from '../requests/RequestParts.tsx';
+import { ChairBand, MainActionButton, PatientWindow, useMainAction } from '../patients/PatientActions.tsx';
 
 /** A chair on the board: free (in a storage room) or with a patient (`from`). */
 interface BoardChair {
@@ -92,7 +94,7 @@ function ChairChip({ chair, draggable, href }: { chair: BoardChair; draggable: b
       ref={setNodeRef}
       {...(draggable ? { ...attributes, ...listeners, 'aria-roledescription': 'כיסא לגרירה' } : {})}
       data-chair-chip={chair.assetCode}
-      className={`flex min-h-12 items-center gap-2 rounded-lg border border-navy-200 bg-white px-2 py-1.5 ${
+      className={`flex min-h-12 items-center gap-2 rounded-lg border px-2 py-1.5 ${chair.from ? 'border-emerald-300 bg-emerald-50' : 'border-navy-200 bg-white'} ${
         draggable ? 'cursor-grab touch-none hover:border-teal-600 focus-visible:outline-2 focus-visible:outline-teal-600' : ''
       } ${isDragging ? 'opacity-40' : ''}`}
     >
@@ -125,8 +127,9 @@ function PatientCard({
   patient,
   dragEnabled,
   dragging,
-  actions,
-  onAssign,
+  onOpen,
+  open,
+  close,
   onSwipeRight,
   onSwipeLeft,
   picked,
@@ -136,16 +139,18 @@ function PatientCard({
   patient: PatientListItem;
   dragEnabled: boolean;
   dragging: boolean;
-  actions: ReactNode;
-  /** "שיוך בכל זאת" from the request tag (users who may assign). */
-  onAssign?: () => void;
-  /** Swipe right (2026-12-08) = "שיוך כיסא" / "החלפת כיסא" (the chain dialog); undefined = not on this side. */
+  /** "חלון המטופל/ת" ("one door", 2026-12-09) – a click on the card. */
+  onOpen: () => void;
+  open: (node: ReactNode) => void;
+  close: () => void;
+  /** Swipe right (2026-12-08) = "שיוך כיסא" / "החלפת כיסא" (the flow); undefined = not on this side. */
   onSwipeRight?: { label: string; run: () => void };
   /** Swipe left = print the patient's name label. */
   onSwipeLeft?: () => void;
 }) {
   const swipe = useSwipe({ right: onSwipeRight?.run, left: onSwipeLeft });
   const swipeable = Boolean(onSwipeRight || onSwipeLeft);
+  const main = useMainAction(patient, open, close);
   const label = `${patient.displayName}${patient.currentChair ? ` (יש כיסא ${patient.currentChair.assetCode})` : ''}`;
   // A patient who left cannot receive a chair: not a drop target.
   const { setNodeRef, isOver } = useDroppable({
@@ -162,13 +167,25 @@ function PatientCard({
       }
     : null;
   const target = dragging && dragEnabled && patient.active;
-  const request = patient.activeRequest;
+  // A click anywhere on the card that is not a control opens the patient window.
+  // Not after a drag or a swipe: only a click where the pointer went down.
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const onCardClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button, a, input, [data-chair-chip]')) return;
+    const d = down.current;
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
+    onOpen();
+  };
   return (
+    // A mouse / finger shortcut only: the patient's name is the button that does the same (keyboard, screen readers).
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <li
       ref={setNodeRef}
       data-patient-card={patient.displayName}
-      // Clipped only while swiping (the ⋮ menu opens outside the card).
-      className={`${cardClass} relative ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
+      onPointerDownCapture={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      onClick={onCardClick}
+      // Clipped only while swiping.
+      className={`${cardClass} relative cursor-pointer ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
     >
       {/* Each side its own color and sign (2026-12-08): pulled right → teal wheelchair on the left; pulled left → violet printer on the right. */}
       {onSwipeRight ? (
@@ -197,67 +214,58 @@ function PatientCard({
         {...swipe.handlers}
         data-swipe-row={swipeable ? patient.displayName : undefined}
         style={swipe.style}
-        className={`relative flex flex-col gap-2 bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
+        className={`relative flex flex-col gap-3 bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
       >
-      <div className="flex items-start gap-2">
-        {picked ? (
-          <input
-            type="checkbox"
-            className="mt-1 size-5 shrink-0 cursor-pointer accent-teal-700"
-            aria-label={`בחירת ${patient.displayName} להדפסת מדבקת שם`}
-            checked={picked.on}
-            onChange={picked.toggle}
-          />
-        ) : null}
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
-            <Link to={`/patients/${patient.id}`} className="hover:text-teal-700 hover:underline">
-              {patient.displayName}
-            </Link>
-            <PresenceTag presence={patient.presence} />
-            {patient.waitingSince && !patient.currentChair ? <WaitingTag /> : null}
-            {!chair && request?.status === 'ordered' ? <OrderedTag /> : null}
-          </p>
-        </div>
-        {actions}
-      </div>
-      {chair ? (
-        <>
-          <ChairChip chair={chair} draggable={dragEnabled && patient.currentChair?.ownership !== 'private'} href={`/wheelchairs/${chair.id}`} />
-          {/* A temporary chair while the private one is in repair (never dragged). */}
-          {patient.temporaryChair ? (
-            <div className="space-y-1">
-              <TemporaryTag />
-              <ChairChip
-                chair={{ ...patient.temporaryChair, locationName: null, from: { id: patient.id, displayName: patient.displayName, departmentName: patient.departmentName, active: patient.active } }}
-                draggable={false}
-                href={`/wheelchairs/${patient.temporaryChair.id}`}
-              />
-            </div>
+        <div className="flex items-start gap-2">
+          {picked ? (
+            <input
+              type="checkbox"
+              className="mt-1.5 size-5 shrink-0 cursor-pointer accent-teal-700"
+              aria-label={`בחירת ${patient.displayName} להדפסת מדבקת שם`}
+              checked={picked.on}
+              onChange={picked.toggle}
+            />
           ) : null}
-        </>
-      ) : request && !request.answered && !target ? (
-        <RequestSentTag request={request} patientName={patient.displayName} onAssignAnyway={onAssign} />
-      ) : onAssign && !target ? (
-        // Tapping "ללא כיסא" assigns a chair (the chain dialog, 2026-12-07).
-        <button
-          type="button"
-          onClick={onAssign}
-          data-no-chair
-          aria-label={`ללא כיסא – שיוך כיסא ל${patient.displayName}`}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-teal-300 px-3 py-2 text-sm text-navy-600 hover:border-teal-600 hover:bg-teal-50"
-        >
-          <span>ללא כיסא</span>
-          <span className="flex items-center gap-1 font-semibold text-teal-800">
-            <Accessibility aria-hidden="true" className="size-4" />
-            שיוך כיסא
-          </span>
-        </button>
-      ) : (
-        <p className={`rounded-lg border border-dashed px-3 py-2 text-center text-sm ${target ? 'border-teal-400 text-teal-800' : 'border-navy-200 text-navy-500'}`}>
-          {target ? 'שחררו כאן כדי לשייך' : 'ללא כיסא'}
-        </p>
-      )}
+          <div className="min-w-0 flex-1">
+            {/* The name opens the patient window (the keyboard way; a click on the card does the same). */}
+            <button type="button" onClick={onOpen} className="text-start text-lg font-bold text-navy-950 hover:text-teal-800 hover:underline" data-patient-open>
+              {patient.displayName}
+            </button>
+            <p className="mt-0.5 flex flex-wrap items-center gap-2">
+              <PresenceTag presence={patient.presence} />
+              {patient.waitingSince && !patient.currentChair ? <WaitingTag /> : null}
+            </p>
+          </div>
+        </div>
+        {chair ? (
+          dragEnabled && patient.currentChair?.ownership !== 'private' ? (
+            <ChairChip chair={chair} draggable />
+          ) : (
+            <Link
+              to={`/wheelchairs/${chair.id}`}
+              data-chair-chip={chair.assetCode}
+              aria-label={`כיסא ${chair.modelName} · ${chair.seatSizeLabel} (${chair.assetCode})`}
+              className="block rounded-xl hover:opacity-90"
+            >
+              <ChairBand p={patient} />
+            </Link>
+          )
+        ) : target ? (
+          <p className="rounded-xl border-2 border-dashed border-teal-400 px-3 py-3 text-center font-medium text-teal-800">שחררו כאן כדי לשייך</p>
+        ) : (
+          <ChairBand p={patient} />
+        )}
+        {/* A temporary chair while the private one is in repair (never dragged). */}
+        {patient.temporaryChair ? (
+          <div className="space-y-1">
+            <TemporaryTag />
+            <p className="text-navy-900">
+              <span className="ltr-nums">{patient.temporaryChair.assetCode}</span> · {patient.temporaryChair.modelName}{' '}
+              <span className="ltr-nums">{patient.temporaryChair.seatSizeLabel}</span>
+            </p>
+          </div>
+        ) : null}
+        {main ? <MainActionButton action={main} size="md" /> : null}
       </div>
     </li>
   );
@@ -290,10 +298,7 @@ function StorageDropZone({ dragging }: { dragging: boolean }) {
  */
 export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const canManage = useCan('assignments.manage');
-  const canEditPatients = useCan('patients.edit');
   const phone = useIsPhone();
-  // Name labels are printed on computers (the print screen comes to phones in 4R-f).
-  const canPrintLabel = useCan('labels.print') && !phone;
   const navigate = useNavigate();
   const dragEnabled = canManage && !phone;
   const catalogs = useCatalogs();
@@ -304,6 +309,8 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   const [seatSizeId, setSeatSizeId] = useState('');
   const [open, setOpen] = useState<ReactNode>(null);
   const [dragging, setDragging] = useState<BoardChair | null>(null);
+  // "One door" (2026-12-09): the free chairs are a drawer on computers, opened when wanted.
+  const [drawer, setDrawer] = useState(false);
   // Name labels for several patients of the department (after the 4R review).
   const canPick = useCan('labels.print');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -379,54 +386,21 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   /** Swipe left: print the patient's name label (the print screen with the patient chosen). */
   const swipeLeftFor = (p: PatientListItem) => (canPick && p.active ? () => navigate(`/labels?patients=${p.id}`) : undefined);
 
-  const clearWaitingMutation = useClearWaiting();
-  const clearWaiting = async (p: PatientListItem) => {
-    try {
-      await clearWaitingMutation.mutateAsync(p.id);
-      toast.show(`${p.displayName} כבר לא ממתין/ה לכיסא`, 'success');
-    } catch {
-      toast.show('הפעולה נכשלה. נסו שוב.', 'error');
+  /** "סריקה" (phones): a scanned chair → "למי לשייך את [קוד]?" with this department's patients first. */
+  const onScanned = (detail: WheelchairDetail) => {
+    const problem =
+      detail.wheelchair.ownership === 'private'
+        ? ASSIGNMENT_MESSAGES.privateChair
+        : chairAssignProblem({ lifecycle: detail.wheelchair.lifecycle, condition: detail.wheelchair.condition, hasActiveAssignment: false });
+    if (problem) {
+      close();
+      toast.show(`${detail.wheelchair.assetCode}: ${problem}`, 'error');
+      return;
     }
+    setOpen(<ChairToPatient chair={flowChairOfDetail(detail)} departmentId={departmentId} onClose={close} />);
   };
 
-  const actionsFor = (p: PatientListItem): ReactNode => {
-    const items: ActionMenuItem[] = [];
-    const chair = p.currentChair;
-    if (!canManage) {
-      // Nothing to assign; editing / printing may still be allowed.
-    } else if (chair?.ownership === 'private') {
-      // A private chair stays with its owner; while it is in repair the owner may get a temporary chair.
-      const temp = p.temporaryChair;
-      if (temp) {
-        items.push({
-          label: 'החזרת הכיסא הזמני למחסן',
-          icon: PackageOpen,
-          onSelect: () => setOpen(<ReturnDialog chair={temp} patientDisplayName={p.displayName} onClose={close} />),
-        });
-      } else if (chair.status === 'in_repair' && p.active) {
-        items.push({ label: 'שיוך כיסא זמני', icon: Clock, onSelect: () => setOpen(<TemporaryChairDialog patient={toPicked(p)} onClose={close} />) });
-      }
-    } else if (!chair) {
-      if (p.active) items.push({ label: 'שיוך כיסא', icon: Accessibility, onSelect: () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) });
-    } else {
-      items.push({
-        label: 'החזרה למחסן',
-        icon: PackageOpen,
-        onSelect: () => setOpen(<ReturnDialog chair={chair} patientDisplayName={p.displayName} onClose={close} />),
-      });
-      if (p.active)
-        items.push({
-          label: 'החלפת כיסא',
-          icon: ArrowLeftRight,
-          onSelect: () => setOpen(<ReplaceDialog patient={toPicked(p)} oldChair={chair} onClose={close} />),
-        });
-    }
-    // "ממתין/ה לכיסא" can be removed when the patient does not need a chair after all.
-    if (canManage && p.waitingSince && !chair) items.push({ label: 'לא צריך/ה כיסא', icon: CircleSlash, onSelect: () => void clearWaiting(p) });
-    if (canEditPatients) items.push({ label: 'עריכה', icon: Pencil, onSelect: () => setOpen(<PatientDialog patient={p} onClose={close} />) });
-    if (canPrintLabel) items.push({ label: 'מדבקת שם', icon: Printer, onSelect: () => navigate(`/labels?patients=${p.id}`) });
-    return items.length ? <ActionMenu label={`פעולות עבור ${p.displayName}`} items={items} /> : null;
-  };
+  const openWindow = (p: PatientListItem) => setOpen(<PatientWindow p={p} open={setOpen} close={close} />);
 
   const select = (id: string, label: string, value: string, onChange: (v: string) => void, options: Array<[string, string]>, all: string) => (
     <div className="flex flex-col gap-1.5">
@@ -451,6 +425,18 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
       <div className="flex flex-wrap items-end gap-3">
         <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
         <PatientSortSelect value={sort} onChange={setSort} />
+        {phone && canManage ? (
+          <button type="button" className={`${buttonClass('secondary')} min-h-12`} data-board-scan onClick={() => setOpen(<ScanChairDialog onFound={onScanned} onClose={close} />)}>
+            <ScanLine aria-hidden="true" className="size-5" />
+            סריקה
+          </button>
+        ) : null}
+        {!phone ? (
+          <button type="button" className={`${buttonClass('secondary')} min-h-12`} aria-expanded={drawer} data-free-chairs-toggle onClick={() => setDrawer(!drawer)}>
+            {drawer ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+            {drawer ? 'הסתרת הכיסאות הפנויים' : dragEnabled ? 'כיסאות פנויים (לגרירה)' : 'כיסאות פנויים'}
+          </button>
+        ) : null}
       </div>
       {patients.isPending ? (
         <LoadingState label="טוען מטופלים…" />
@@ -466,8 +452,9 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
               patient={p}
               dragEnabled={dragEnabled}
               dragging={Boolean(dragging)}
-              actions={actionsFor(p)}
-              onAssign={canManage && p.active ? () => setOpen(<AssignDialog patient={toPicked(p)} onClose={close} />) : undefined}
+              onOpen={() => openWindow(p)}
+              open={setOpen}
+              close={close}
               onSwipeRight={swipeRightFor(p)}
               onSwipeLeft={swipeLeftFor(p)}
               picked={canPick && p.active ? { on: picked.has(p.id), toggle: () => togglePicked(p.id) } : undefined}
@@ -528,7 +515,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
           },
         }}
       >
-        {phone ? (
+        {phone || !drawer ? (
           patientsSection
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
@@ -536,6 +523,12 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
             <ScrollArea className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start">{chairsSection}</ScrollArea>
           </div>
         )}
+        {/* Drawer closed: "מחסנים" floats at the bottom while a patient's chair is dragged (no layout shift). */}
+        {dragEnabled && !drawer && dragging?.from ? (
+          <div className="fixed inset-x-0 bottom-6 z-30 mx-auto w-full max-w-md bg-white shadow-xl">
+            <StorageDropZone dragging />
+          </div>
+        ) : null}
         <DragOverlay dropAnimation={null}>
           {dragging ? (
             <div className="flex min-h-12 items-center gap-2 rounded-lg border-2 border-teal-600 bg-white px-2 py-1.5 shadow-xl">
