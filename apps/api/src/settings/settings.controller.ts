@@ -4,10 +4,11 @@ import {
   updateAccessorySchema,
   updateInstitutionSchema,
   type AccessoryRow,
+  type AccessibilityStatementInfo,
   type InstitutionSettings,
 } from '@galgalook/shared';
 import type { z } from 'zod';
-import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { CurrentAuth, Public, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { SettingsService } from './settings.service.ts';
 
@@ -19,6 +20,13 @@ export class SettingsController {
   @Get('institution')
   institution(): Promise<InstitutionSettings> {
     return this.settings.institution();
+  }
+
+  /** "הצהרת נגישות" (6c): public – the statement must be readable without logging in. Name + coordinator only. */
+  @Public()
+  @Get('accessibility')
+  accessibility(): Promise<AccessibilityStatementInfo> {
+    return this.settings.accessibilityStatement();
   }
 
   @RequirePermission('settings.edit')

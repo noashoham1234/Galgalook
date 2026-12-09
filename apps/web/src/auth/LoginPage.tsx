@@ -100,6 +100,11 @@ export function LoginPage() {
           שכחתי סיסמה
         </Link>
       </p>
+      <p className="mt-3 text-center text-sm">
+        <Link to="/accessibility" className="text-navy-700 underline underline-offset-2 hover:text-navy-950">
+          הצהרת נגישות
+        </Link>
+      </p>
     </AuthPageLayout>
   );
 }

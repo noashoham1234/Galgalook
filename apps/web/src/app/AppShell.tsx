@@ -1,6 +1,6 @@
 import { Menu } from 'lucide-react';
 import { useCallback, useLayoutEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigation } from 'react-router';
 import { DemoBadge } from '../components/DemoBadge.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
@@ -25,7 +25,7 @@ function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
       onClick={onNavigate}
       className={({ isActive }) =>
         `flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-base transition-colors ${
-          isActive ? 'bg-teal-600 font-semibold text-white' : 'text-navy-100 hover:bg-white/10 hover:text-white'
+          isActive ? 'bg-teal-700 font-semibold text-white' : 'text-navy-100 hover:bg-white/10 hover:text-white'
         }`
       }
     >
@@ -75,6 +75,12 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <UserPanel onNavigate={onNavigate} />
+      {/* 6c: the accessibility statement, from every screen. */}
+      <p className="px-6 pb-5">
+        <Link to="/accessibility" onClick={onNavigate} className="text-sm text-navy-100 underline underline-offset-2 hover:text-white">
+          הצהרת נגישות
+        </Link>
+      </p>
     </>
   );
 }

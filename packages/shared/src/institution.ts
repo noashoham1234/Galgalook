@@ -54,7 +54,15 @@ export interface InstitutionSettings {
   departmentColor: string;
   /** The maintenance team's form (4R-d); null = not set yet ("שליחה לתיקון" then only marks the chair). */
   maintenanceFormUrl: string | null;
+  /** "רכז/ת נגישות" (6c) – shown on the public "הצהרת נגישות" page. */
+  accessibilityCoordinator: AccessibilityCoordinator;
   updatedAt: string | null;
+}
+
+export interface AccessibilityCoordinator {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
 }
 
 const DATA_URL = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -97,6 +105,25 @@ export const maintenanceFormUrlSchema = z
   .nullable()
   .refine((v) => v === null || /^https:\/\/[^\s]+$/i.test(v), { error: MAINTENANCE_FORM_URL_ERROR });
 
+const optionalText = (max: number, error: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, { error })
+    .transform((v) => (v === '' ? null : v))
+    .nullable();
+
+/** "רכז/ת נגישות": every part optional ("" → null). */
+export const accessibilityCoordinatorSchema = z.object({
+  name: optionalText(80, 'השם יכול להכיל עד 80 תווים'),
+  phone: optionalText(30, 'מספר הטלפון ארוך מדי').refine((v) => v === null || /^[+\d][\d\s()-]{4,29}$/.test(v), {
+    error: 'מספר טלפון לא תקין. למשל 03-1234567',
+  }),
+  email: optionalText(120, 'כתובת הדוא"ל ארוכה מדי').refine((v) => v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+    error: 'כתובת דוא"ל לא תקינה',
+  }),
+});
+
 export const updateInstitutionSchema = z.object({
   name: z
     .string()
@@ -112,6 +139,8 @@ export const updateInstitutionSchema = z.object({
   backgroundColor: hexColorSchema.nullable().optional(),
   /** "קישור לטופס התחזוקה": https only; "" = none; missing = unchanged. */
   maintenanceFormUrl: maintenanceFormUrlSchema.optional(),
+  /** "רכז/ת נגישות" (6c); missing = unchanged. */
+  accessibilityCoordinator: accessibilityCoordinatorSchema.optional(),
 });
 export type UpdateInstitutionInput = z.input<typeof updateInstitutionSchema>;
 
@@ -171,3 +200,15 @@ export const nameLabelsRequestSchema = z.object({
     .min(1, 'יש לבחור מטופלים להדפסה')
     .max(500, 'אפשר להדפיס עד 500 מדבקות בפעם אחת'),
 });
+
+// ---------- "הצהרת נגישות" (6c) ----------
+
+/** The date of the app's last accessibility review (6c) – printed in the statement. */
+export const ACCESSIBILITY_REVIEW_DATE = '2026-12-09';
+
+/** The public statement page's data (no login): the institution's name and its coordinator only. */
+export interface AccessibilityStatementInfo {
+  institutionName: string | null;
+  coordinator: AccessibilityCoordinator;
+  reviewedOn: string;
+}

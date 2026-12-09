@@ -115,7 +115,7 @@ function PlaceCard({
   actions: ReactNode;
 }) {
   return (
-    <li className={`${cardClass} relative flex flex-col overflow-hidden hover:shadow-md ${active ? '' : 'opacity-75'}`} data-place-color={color}>
+    <li className={`${active ? cardClass : cardClass.replace('bg-white', 'bg-navy-50')} relative flex flex-col overflow-hidden hover:shadow-md`} data-place-color={color}>
       {/* Colored top strip: the text color is chosen for contrast (white or dark). */}
       <div className="flex items-start gap-2 px-4 py-3" style={{ backgroundColor: color, color: placeTextColor(color) }}>
         <div className="min-w-0 flex-1">

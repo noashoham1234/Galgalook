@@ -116,7 +116,7 @@ export function AccessoriesPage() {
         ) : (
           <ul className="divide-y divide-navy-100">
             {list.data.map((row) => (
-              <li key={row.id} className={`flex items-center gap-3 px-4 py-3 ${row.active ? '' : 'opacity-75'}`}>
+              <li key={row.id} className={`flex items-center gap-3 px-4 py-3 ${row.active ? '' : 'bg-navy-50'}`}>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-semibold text-navy-950">
                     {row.name}

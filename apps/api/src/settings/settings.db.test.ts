@@ -54,6 +54,7 @@ describe('institution settings ("הגדרות מוסד")', () => {
       stripColor: INSTITUTION_DEFAULTS.stripColor,
       departmentColor: INSTITUTION_DEFAULTS.departmentColor,
       maintenanceFormUrl: null,
+      accessibilityCoordinator: { name: null, phone: null, email: null },
       updatedAt: null,
     });
     expect((await physio.put('/settings/institution', settingsBody())).status).toBe(403);

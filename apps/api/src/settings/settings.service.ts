@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ACCESSORY_NAME_TAKEN,
+  ACCESSIBILITY_REVIEW_DATE,
   INSTITUTION_DEFAULTS,
+  type AccessibilityStatementInfo,
   parseImageDataUrl,
   type AccessoryRow,
   type InstitutionSettings,
@@ -63,7 +65,25 @@ export class SettingsService {
       stripColor: row?.stripColor ?? INSTITUTION_DEFAULTS.stripColor,
       departmentColor: row?.departmentColor ?? INSTITUTION_DEFAULTS.departmentColor,
       maintenanceFormUrl: row?.maintenanceFormUrl ?? null,
+      accessibilityCoordinator: {
+        name: row?.accessibilityCoordinatorName ?? null,
+        phone: row?.accessibilityCoordinatorPhone ?? null,
+        email: row?.accessibilityCoordinatorEmail ?? null,
+      },
       updatedAt: row?.updatedAt.toISOString() ?? null,
+    };
+  }
+
+  /** "הצהרת נגישות" (6c, public): the institution's name and its accessibility coordinator only. */
+  async accessibilityStatement(): Promise<AccessibilityStatementInfo> {
+    const row = await this.prisma.institutionSettings.findUnique({
+      where: { id: SETTINGS_ID },
+      select: { name: true, accessibilityCoordinatorName: true, accessibilityCoordinatorPhone: true, accessibilityCoordinatorEmail: true },
+    });
+    return {
+      institutionName: row?.name ?? null,
+      coordinator: { name: row?.accessibilityCoordinatorName ?? null, phone: row?.accessibilityCoordinatorPhone ?? null, email: row?.accessibilityCoordinatorEmail ?? null },
+      reviewedOn: ACCESSIBILITY_REVIEW_DATE,
     };
   }
 
@@ -93,6 +113,13 @@ export class SettingsService {
         backgroundMode,
         backgroundColor,
         ...(values.maintenanceFormUrl === undefined ? {} : { maintenanceFormUrl: values.maintenanceFormUrl }),
+        ...(values.accessibilityCoordinator === undefined
+          ? {}
+          : {
+              accessibilityCoordinatorName: values.accessibilityCoordinator.name,
+              accessibilityCoordinatorPhone: values.accessibilityCoordinator.phone,
+              accessibilityCoordinatorEmail: values.accessibilityCoordinator.email,
+            }),
         updatedById: actorId,
         ...(logo === undefined ? {} : logo === null ? { logo: null, logoMime: null } : { logo: logo.bytes, logoMime: logo.mime }),
         ...(background === undefined
@@ -110,6 +137,9 @@ export class SettingsService {
           backgroundMode?: string;
           backgroundColor?: string | null;
           maintenanceFormUrl?: string | null;
+          accessibilityCoordinatorName?: string | null;
+          accessibilityCoordinatorPhone?: string | null;
+          accessibilityCoordinatorEmail?: string | null;
         } | null,
       ) => ({
         name: r?.name ?? null,
@@ -118,6 +148,11 @@ export class SettingsService {
         backgroundMode: r?.backgroundMode ?? 'none',
         backgroundColor: r?.backgroundColor ?? null,
         maintenanceFormUrl: r?.maintenanceFormUrl ?? null,
+        accessibilityCoordinator: {
+          name: r?.accessibilityCoordinatorName ?? null,
+          phone: r?.accessibilityCoordinatorPhone ?? null,
+          email: r?.accessibilityCoordinatorEmail ?? null,
+        },
       });
       await writeAudit(tx, {
         actorId,
@@ -131,6 +166,9 @@ export class SettingsService {
             backgroundMode,
             backgroundColor,
             maintenanceFormUrl: values.maintenanceFormUrl === undefined ? (current?.maintenanceFormUrl ?? null) : values.maintenanceFormUrl,
+            accessibilityCoordinatorName: values.accessibilityCoordinator === undefined ? (current?.accessibilityCoordinatorName ?? null) : values.accessibilityCoordinator.name,
+            accessibilityCoordinatorPhone: values.accessibilityCoordinator === undefined ? (current?.accessibilityCoordinatorPhone ?? null) : values.accessibilityCoordinator.phone,
+            accessibilityCoordinatorEmail: values.accessibilityCoordinator === undefined ? (current?.accessibilityCoordinatorEmail ?? null) : values.accessibilityCoordinator.email,
           }),
           ...(logo === undefined ? {} : { logo: logo === null ? 'removed' : 'replaced' }),
           ...(background === undefined ? {} : { background: background === null ? 'removed' : 'replaced' }),

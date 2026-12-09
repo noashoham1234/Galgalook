@@ -9,6 +9,7 @@ import {
 } from '@galgalook/shared';
 import { ImageUp, RotateCcw, Trash2 } from 'lucide-react';
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { ApiError } from '../../api/http.ts';
 import { useInstitutionSettings, useSaveInstitutionSettings } from '../../api/institution.ts';
 import { Field } from '../../components/Field.tsx';
@@ -142,6 +143,11 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
   const [stripColor, setStripColor] = useState(settings.stripColor);
   const [departmentColor, setDepartmentColor] = useState(settings.departmentColor);
   const [maintenanceFormUrl, setMaintenanceFormUrl] = useState(settings.maintenanceFormUrl ?? '');
+  const [coordinator, setCoordinator] = useState({
+    name: settings.accessibilityCoordinator.name ?? '',
+    phone: settings.accessibilityCoordinator.phone ?? '',
+    email: settings.accessibilityCoordinator.email ?? '',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -165,6 +171,7 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
         stripColor,
         departmentColor,
         maintenanceFormUrl,
+        accessibilityCoordinator: coordinator,
         backgroundMode,
         backgroundColor: backgroundMode === 'color' ? backgroundColor : (settings.backgroundColor ?? null),
         // Only changed pictures are sent (a picture can be a few MB).
@@ -217,6 +224,53 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
               />
             )}
           </Field>
+        </section>
+
+        {/* 6c: the coordinator's details are shown on the public "הצהרת נגישות" page. */}
+        <section className={`${cardClass} space-y-5 p-4 sm:p-6`} aria-labelledby="accessibility-title" data-accessibility-settings>
+          <div>
+            <h2 id="accessibility-title" className="text-lg font-bold text-navy-950">
+              הצהרת נגישות
+            </h2>
+            <p className="text-sm text-navy-600">
+              פרטי רכז/ת הנגישות של המוסד מופיעים בדף{' '}
+              <Link to="/accessibility" className="font-medium text-teal-800 underline underline-offset-2">
+                הצהרת נגישות
+              </Link>
+              . כל השדות רשות.
+            </p>
+          </div>
+          <Field label="שם רכז/ת הנגישות" error={errors['accessibilityCoordinator.name']}>
+            {(p) => <input {...p} value={coordinator.name} onChange={(e) => setCoordinator({ ...coordinator, name: e.target.value })} className={inputClass} autoComplete="off" />}
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="טלפון" error={errors['accessibilityCoordinator.phone']}>
+              {(p) => (
+                <input
+                  {...p}
+                  type="tel"
+                  dir="ltr"
+                  value={coordinator.phone}
+                  onChange={(e) => setCoordinator({ ...coordinator, phone: e.target.value })}
+                  className={`${inputClass} text-right`}
+                  autoComplete="off"
+                />
+              )}
+            </Field>
+            <Field label='דוא"ל' error={errors['accessibilityCoordinator.email']}>
+              {(p) => (
+                <input
+                  {...p}
+                  type="email"
+                  dir="ltr"
+                  value={coordinator.email}
+                  onChange={(e) => setCoordinator({ ...coordinator, email: e.target.value })}
+                  className={`${inputClass} text-right`}
+                  autoComplete="off"
+                />
+              )}
+            </Field>
+          </div>
         </section>
 
         <section className={`${cardClass} space-y-5 p-4 sm:p-6`} aria-labelledby="name-label-title">

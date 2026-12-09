@@ -46,6 +46,9 @@ export class PdfService implements OnApplicationShutdown {
           format: 'A4',
           preferCSSPageSize: true,
           printBackground: true,
+          // 6c: a tagged PDF (headings, tables, reading order) that screen readers can read, with an outline.
+          tagged: true,
+          outline: true,
           displayHeaderFooter: true,
           headerTemplate: '<span></span>',
           footerTemplate: PDF_FOOTER,

@@ -232,7 +232,8 @@ export function DepartmentModelChart({ data, models }: { data: LocationCount[]; 
 
       <div className="mt-3 h-80" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" onResize={(width) => setChartWidth(width)}>
-          <ComposedChart data={rows} margin={{ top: 24, right: 8, left: 8, bottom: 8 }} barCategoryGap={`${BAR_GAP * 100}%`}>
+          {/* The chart is hidden from screen readers (the table says the same) – so it must not take the keyboard focus either (6c). */}
+          <ComposedChart accessibilityLayer={false} tabIndex={-1} data={rows} margin={{ top: 24, right: 8, left: 8, bottom: 8 }} barCategoryGap={`${BAR_GAP * 100}%`}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e1e8f1" vertical={false} />
             <XAxis
               dataKey="name"

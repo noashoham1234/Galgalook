@@ -470,6 +470,10 @@ model InstitutionSettings {
   backgroundColor    String?             @map("background_color")
   /// The maintenance team's form ("שליחה לתיקון" opens it); https only (CHECK in SQL). Null = not set yet.
   maintenanceFormUrl String?             @map("maintenance_form_url")
+  /// "הצהרת נגישות" (6c): the institution's accessibility coordinator – shown on the public statement page.
+  accessibilityCoordinatorName  String? @map("accessibility_coordinator_name")
+  accessibilityCoordinatorPhone String? @map("accessibility_coordinator_phone")
+  accessibilityCoordinatorEmail String? @map("accessibility_coordinator_email")
   /// Name label: the strip and the department name ("#rrggbb").
   stripColor         String              @map("strip_color")
   departmentColor    String              @map("department_color")

@@ -53,6 +53,8 @@ const reports = () =>
       </DesktopOnly>
     ),
   }));
+// "הצהרת נגישות" (6c): public – readable without logging in.
+const accessibility = () => import('../pages/accessibility/AccessibilityStatementPage.tsx').then((m) => ({ Component: m.AccessibilityStatementPage }));
 const place = () => import('../pages/locations/PlacePage.tsx').then((m) => ({ Component: m.PlacePage }));
 const locations = () => import('../pages/locations/LocationsPage.tsx').then((m) => ({ Component: m.LocationsPage }));
 const scan = () => import('../pages/scan/ScanPage.tsx').then((m) => ({ Component: m.ScanPage }));
@@ -118,6 +120,7 @@ export const routes: RouteObject[] = [
   // Open without login.
   { path: '/login', element: <LoginPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/accessibility', lazy: accessibility, hydrateFallbackElement: <LoadingState /> },
   // Needs a login, but not the full app (also used for a forced password change).
   { path: '/change-password', element: <ChangePasswordPage /> },
   {
