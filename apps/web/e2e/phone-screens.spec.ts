@@ -32,7 +32,7 @@ test('phone screens', async ({ page }, testInfo) => {
   await shot(page, 'forgot-password-sent');
 
   await loginViaApi(page, ADMIN);
-  await page.goto('/');
+  await page.goto('/wheelchairs');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
   await shot(page, 'chairs');
 
@@ -90,9 +90,10 @@ test('phone screens', async ({ page }, testInfo) => {
   await add.getByRole('textbox', { name: 'שם פרטי', exact: true }).blur();
   await shot(page, 'patient-add-suggestions', false);
   await add.getByRole('button', { name: 'ביטול' }).click();
-  await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
-  await shot(page, 'patient-actions', false);
-  await page.getByRole('button', { name: 'עריכה', exact: true }).click();
+  // "One door": the card opens the patient window with the action list.
+  await page.locator('[data-patient-open]').first().click();
+  await shot(page, 'patient-window', false);
+  await page.locator('[data-patient-window]').getByRole('button', { name: 'עריכת פרטים' }).click();
   await shot(page, 'patient-edit', false);
   await page.keyboard.press('Escape');
 
@@ -112,7 +113,7 @@ test('phone screens', async ({ page }, testInfo) => {
 
   // A computer-only screen opened on the phone.
   await page.goto('/admin/users');
-  await expect(page).toHaveURL(/\/wheelchairs$/);
+  await expect(page).toHaveURL(/\/locations$/);
   await shot(page, 'desktop-only-redirect', false);
 
   await page.goto('/change-password');
@@ -145,7 +146,7 @@ test('phone screens – Phase 4', async ({ page }, testInfo) => {
   await shot4('department-board');
   await openPatient(page, 'הדגמה מטופל/ת 03');
   await shot4('patient-page');
-  await page.getByRole('button', { name: 'החזרה למחסן' }).click();
+  await page.getByRole('button', { name: 'החזרת הכיסא למחסן' }).first().click();
   await shot4('return-dialog', false);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();

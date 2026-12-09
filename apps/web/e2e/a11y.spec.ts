@@ -44,7 +44,8 @@ async function ids(page: Page) {
     const created: Array<{ id: string; name: string }> = await (
       await page.request.post('/api/v1/accessories', { headers, data: { name: `מושבת לבדיקת נגישות ${Date.now() % 100000}` } })
     ).json();
-    const row = created.find((a) => a.name.startsWith('מושבת לבדיקת נגישות'));
+    // The other project may have created it at the same moment (409): then it already exists.
+    const row = (Array.isArray(created) ? created : []).find((a) => a.name.startsWith('מושבת לבדיקת נגישות'));
     if (row) await page.request.patch(`/api/v1/accessories/${row.id}`, { headers, data: { active: false } });
   }
   return {
@@ -230,4 +231,70 @@ test('200% zoom (a computer window of 640 px – the same as 1280 px at 200%): n
     });
     expect(out, path).toEqual([]);
   }
+});
+
+test('"one door" (2026-12-09): no WCAG 2.0 AA violations in the patient window, every step of the flow and "למי לשייך את [קוד]?"', async ({ page, isMobile }, testInfo) => {
+  const { departmentId } = await ids(page);
+  await loginViaApi(page, ADMIN);
+  const found: Found[] = [];
+  const cancel = async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+
+  // The department page: cards with the chair band and the main button (+ the free-chairs drawer on a computer).
+  await page.goto(`/locations/department/${departmentId}`);
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  if (!isMobile) await page.locator('[data-free-chairs-toggle]').click();
+  await scan(page, 'דף מחלקה – כרטיסי מטופלים', found);
+
+  // The patient window.
+  await page.locator('[data-patient-open]').first().click();
+  await expect(page.locator('[data-patient-window]')).toBeVisible();
+  await scan(page, 'חלון המטופל/ת', found);
+  await cancel();
+
+  // A replacement: step 1 (the chairs), step 2 (the old chair), the review. Nothing is saved.
+  const replace = page.locator('[data-main-action="replace"]').first();
+  if (await replace.count()) {
+    await replace.click();
+    const flow = page.getByRole('dialog');
+    await expect(flow.locator('[data-flow-chair]').first()).toBeVisible();
+    await scan(page, 'שיוך – בחירת כיסא', found);
+    await flow.locator('[data-flow-chair]').first().click();
+    await flow.locator('[data-flow-next]').click();
+    await flow.locator('[data-flow-choice="storage"]').click();
+    await scan(page, 'שיוך – מה עם הכיסא הקודם', found);
+    await flow.getByRole('radio').first().check();
+    await flow.locator('[data-flow-next]').click();
+    await expect(flow.locator('[data-flow-review]')).toBeVisible();
+    await scan(page, 'שיוך – לבדוק לפני ששומרים', found);
+    await cancel();
+  }
+
+  // A chair of another patient: "מה יהיה עם [שם]?".
+  const assign = page.locator('[data-main-action="assign"]').first();
+  if (await assign.count()) {
+    await assign.click();
+    const flow = page.getByRole('dialog');
+    await flow.locator('[data-flow-folded="held"] button').first().click();
+    const held = flow.locator('[data-flow-folded="held"] [data-flow-chair]').first();
+    if (await held.count()) {
+      await held.click();
+      await flow.locator('[data-flow-next]').click();
+      await expect(flow.locator('[data-flow-choice="wait"]')).toBeVisible();
+      await scan(page, 'שיוך – כיסא של מטופל/ת אחר/ת', found);
+    }
+    await cancel();
+  }
+
+  // Chair first (the chair page of a free chair): "למי לשייך את [קוד]?".
+  await page.goto('/wheelchairs?status=available');
+  await page.locator('main a[href^="/wheelchairs/"]', { hasText: /WC-\d+ – פנוי/ }).first().click();
+  await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
+  await expect(page.locator('[data-flow-chair-summary]')).toBeVisible();
+  await expect(page.locator('[data-flow-patient]').first()).toBeVisible();
+  await scan(page, 'למי לשייך את הכיסא', found);
+  await cancel();
+  report(found, testInfo);
 });

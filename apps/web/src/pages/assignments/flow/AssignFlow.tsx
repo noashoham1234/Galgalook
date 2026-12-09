@@ -703,7 +703,7 @@ function ReviewStep({ p0, state, onBack, onSaved }: { p0: FlowPatient; state: St
                 {r.before ? (
                   <>
                     <del className="text-navy-500" data-flow-before>
-                      <span className="ltr-nums">{r.before}</span>
+                      <bdi dir="rtl">{r.before}</bdi>
                     </del>
                     <span aria-hidden="true" className="text-navy-500">
                       ←
@@ -712,7 +712,7 @@ function ReviewStep({ p0, state, onBack, onSaved }: { p0: FlowPatient; state: St
                   </>
                 ) : null}
                 <strong className={r.afterKind === 'none' ? 'text-amber-900' : 'text-teal-800'} data-flow-after>
-                  <span className="ltr-nums">{r.after}</span>
+                  <bdi dir="rtl">{r.after}</bdi>
                 </strong>
               </p>
             </li>

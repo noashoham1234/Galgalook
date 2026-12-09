@@ -47,28 +47,36 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await page.goto(`/patients/${patient.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('סקירה');
   await shot('patient-page', true);
-  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
-  await expect(open(page).getByRole('radio').first()).toBeVisible();
+  await page.locator('[data-main-action="assign"]').click();
+  // Nothing known about the patient yet: every free chair in one list.
+  await expect(open(page).locator('[data-flow-chair]').first()).toBeVisible();
   await shot('assign-pick');
-  await open(page).getByRole('radio', { name: /^WC-/ }).nth(pick).click();
-  await open(page).getByRole('button', { name: 'המשך' }).click();
-  await shot('assign-confirm');
-  await open(page).getByRole('button', { name: 'אישור', exact: true }).click();
+  await open(page).locator('[data-flow-chair]').nth(pick).click();
+  await open(page).locator('[data-flow-next]').click();
+  await shot('assign-review');
+  await open(page).getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(page.getByTestId('toasts').locator('[data-toast]')).toHaveCount(1);
   await shot('assign-done-first-chair-toast');
   await shot('patient-page-with-chair', true);
 
   // Replace (pick, old chair, done) and return (fields, error, done).
-  await page.getByRole('button', { name: 'החלפת כיסא' }).click();
-  await open(page).getByRole('radio', { name: /^WC-/ }).nth(pick).click();
-  await open(page).getByRole('button', { name: 'המשך' }).click();
-  await shot('replace-old-chair');
+  await page.locator('[data-main-action="replace"]').click();
+  await expect(open(page).locator('[data-flow-chair], [data-flow-folded]').first()).toBeVisible();
+  await shot('replace-pick');
+  // Few exact matches: the rest of the free chairs are folded.
+  const rest = open(page).locator('[data-flow-folded="rest"] button');
+  if (await rest.count()) await rest.first().click();
+  await open(page).locator('[data-flow-chair]').nth(pick).click();
+  await open(page).locator('[data-flow-next]').click();
+  await open(page).locator('[data-flow-choice="storage"]').click();
   await open(page).getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
-  await open(page).getByRole('radio', { name: 'הכיסא תקין' }).check();
-  await open(page).getByRole('button', { name: 'אישור', exact: true }).click();
+  await shot('replace-old-chair');
+  await open(page).locator('[data-flow-next]').click();
+  await shot('replace-review');
+  await open(page).getByRole('button', { name: 'כן, לשמור' }).click();
   await expect(page.getByTestId('toasts')).toContainText('להעביר את מדבקת השם');
   await shot('replace-done-toast');
-  await page.getByRole('button', { name: 'החזרה למחסן' }).click();
+  await page.getByRole('button', { name: 'החזרת הכיסא למחסן' }).first().click();
   await open(page).getByRole('button', { name: 'החזרה', exact: true }).click();
   await shot('return-missing-fields');
   await open(page).getByRole('radio', { name: 'מחסן מבואה' }).check();
@@ -83,10 +91,11 @@ test('assignment screens and dialogs', async ({ page }, testInfo) => {
   await page.goto('/wheelchairs?q=WC-1');
   await page.getByRole('link', { name: /WC-1/ }).first().click();
   await shot('chair-page-assigned', true);
-  await page.goto('/wheelchairs?q=WC-3');
-  await page.getByRole('link', { name: /WC-3/ }).first().click();
+  // Any free chair (the other project may have just taken WC-3).
+  await page.goto('/wheelchairs?status=available');
+  await page.locator('main a[href^="/wheelchairs/"]', { hasText: /WC-\d+ – פנוי/ }).first().click();
   await page.getByRole('button', { name: 'שיוך למטופל/ת' }).click();
-  await expect(open(page).getByRole('radio').first()).toBeVisible();
+  await expect(open(page).locator('[data-flow-patient]').first()).toBeVisible();
   await shot('assign-from-chair-pick-patient');
   await page.keyboard.press('Escape');
   await page.goto('/locations');
@@ -172,8 +181,8 @@ test('assignment board', async ({ page }, testInfo) => {
     await page.keyboard.press('Escape');
     await page.mouse.up();
   } else {
-    await page.getByRole('button', { name: /^פעולות עבור / }).first().click();
-    await shot('menu');
+    await page.locator('[data-patient-open]').first().click();
+    await shot('patient-window');
   }
   await loginViaApi(page, BOARD);
   // The board is inside each department page (2026-12-01).
@@ -251,8 +260,8 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
 
   // The chair picker with the matching chairs first.
   await page.goto(`/patients/${patient.id}`);
-  await page.getByRole('button', { name: 'שיוך כיסא' }).click();
-  await expect(page.getByRole('dialog').locator('[data-matching]')).toBeVisible();
+  await page.locator('[data-main-action="assign"]').click();
+  await expect(page.getByRole('dialog').locator('[data-flow-target]')).toBeVisible();
   await shot('picker-matching');
   await page.keyboard.press('Escape');
 
