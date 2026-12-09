@@ -63,8 +63,8 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
 /**
  * "דוחות" (Phase 6a, computers only, all three roles): choose the report (a list with a line that
  * explains it), the year, the period (quarter / half / year of the calendar year), optionally a
- * department and "כולל שמות מטופלים"; then "תצוגה מקדימה" and, under it, three buttons of one size –
- * "הורדה לאקסל", "הדפסה", "שמירה כ-PDF" (user, 2026-12-09). Every file / print is audited on the
+ * department and "כולל שמות מטופלים"; then a row of three buttons of one size – "הורדה לאקסל", "הדפסה", "שמירה כ-PDF" –
+ * and under it "תצוגה מקדימה" (user, 2026-12-09). Every file / print is audited on the
  * server; without "כולל שמות מטופלים" nothing in a report identifies a patient.
  */
 export function ReportsPage() {
@@ -168,6 +168,21 @@ export function ReportsPage() {
         </div>
       </section>
 
+      {/* Above the preview, one row of three equal buttons (user, 2026-12-09). */}
+      <div className="mb-6 grid grid-cols-3 gap-3" data-report-actions>
+        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('xlsx')}>
+          <FileSpreadsheet aria-hidden="true" className="size-5" />
+          {busy === 'xlsx' ? 'מכינים את הקובץ…' : 'הורדה לאקסל'}
+        </button>
+        <button type="button" className={actionClass} disabled={!ready} onClick={print}>
+          <Printer aria-hidden="true" className="size-5" />
+          הדפסה
+        </button>
+        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('pdf')}>
+          <FileDown aria-hidden="true" className="size-5" />
+          {busy === 'pdf' ? 'מכינים את הקובץ…' : 'שמירה כ-PDF'}
+        </button>
+      </div>
       <h2 className="mb-3 text-xl font-bold text-navy-950" id="report-preview-title">
         תצוגה מקדימה
       </h2>
@@ -183,20 +198,6 @@ export function ReportsPage() {
         )}
       </section>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3" data-report-actions>
-        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('xlsx')}>
-          <FileSpreadsheet aria-hidden="true" className="size-5" />
-          {busy === 'xlsx' ? 'מכינים את הקובץ…' : 'הורדה לאקסל'}
-        </button>
-        <button type="button" className={actionClass} disabled={!ready} onClick={print}>
-          <Printer aria-hidden="true" className="size-5" />
-          הדפסה
-        </button>
-        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('pdf')}>
-          <FileDown aria-hidden="true" className="size-5" />
-          {busy === 'pdf' ? 'מכינים את הקובץ…' : 'שמירה כ-PDF'}
-        </button>
-      </div>
       {ready ? <ReportPrint view={ready} institution={institutionHeader} /> : null}
     </>
   );

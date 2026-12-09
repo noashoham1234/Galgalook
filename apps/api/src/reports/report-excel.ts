@@ -71,11 +71,13 @@ export async function reportToExcel(view: ReportView, institution: ExcelInstitut
   if (header.institution) nameRow[0] = { value: header.institution, type: String, fontWeight: 'bold', fontSize: 13 } as CellObject;
   nameRow[last - 1] = { value: REPORT_APP_NAME, type: String, fontWeight: 'bold', fontSize: 13, align: 'left' } as CellObject;
   const rows: Row[] = [[{ value: '', type: String, height: LOGO_HEIGHT } as CellObject], nameRow];
-  rows.push(line(view.title, { fontWeight: 'bold', fontSize: 16 }));
-  if (view.includesNames) rows.push(line(REPORT_NAMES_WARNING, { fontWeight: 'bold', textColor: '#B91C1C' }));
-  rows.push(line(header.period));
-  rows.push(line(header.department));
-  rows.push(line(header.produced, { textColor: '#475569' }));
+  // The report's name and details centered across the width of the tables (user, 2026-12-09).
+  const centered = { columnSpan: last, align: 'center' };
+  rows.push(line(view.title, { fontWeight: 'bold', fontSize: 16, ...centered }));
+  if (view.includesNames) rows.push(line(REPORT_NAMES_WARNING, { fontWeight: 'bold', textColor: '#B91C1C', ...centered }));
+  rows.push(line(header.period, centered));
+  rows.push(line(header.department, centered));
+  rows.push(line(header.produced, { textColor: '#475569', ...centered }));
   const notes = [...(view.partial ? [PARTIAL_PERIOD_NOTE(view.asOf)] : []), ...view.notes];
   for (const note of notes) rows.push(line(`• ${note}`));
   rows.push(...body);

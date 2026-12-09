@@ -66,9 +66,11 @@ ${heeboCss()}
 body { margin: 0; font-family: 'Heebo Variable', Arial, sans-serif; color: #0f1d33; font-size: 10.5pt; }
 .ltr { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
 header { border-bottom: 2px solid #1b3354; padding-bottom: 8pt; margin-bottom: 10pt; }
-.brands { display: flex; justify-content: space-between; align-items: center; gap: 12pt; margin-bottom: 8pt; }
-.brand { display: flex; align-items: center; gap: 6pt; font-weight: 600; font-size: 12pt; }
-.brand img { max-height: 38pt; max-width: 120pt; object-fit: contain; }
+.brands { display: flex; justify-content: space-between; align-items: center; gap: 12pt; margin-bottom: 10pt; }
+.brand { display: flex; align-items: center; gap: 8pt; min-height: 40pt; font-weight: 600; font-size: 12pt; }
+.brand img { height: 40pt; width: auto; max-width: 120pt; object-fit: contain; border-radius: 8pt; }
+.brand img.app { width: 40pt; }
+.details { text-align: center; }
 h2 { margin: 0 0 3pt; font-size: 17pt; }
 .line { margin: 1pt 0; }
 .produced { color: #475569; font-size: 9.5pt; }
@@ -90,13 +92,15 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid #94a3b8; border-bot
 <header>
   <div class="brands">
     <div class="brand">${institution.logo ? `<img src="${escapeHtml(institution.logo)}" alt="">` : ''}${header.institution ? `<span>${escapeHtml(header.institution)}</span>` : ''}</div>
-    <div class="brand"><span>${REPORT_APP_NAME}</span><img src="data:image/png;base64,${APP_LOGO_PNG_BASE64}" alt=""></div>
+    <div class="brand"><span>${REPORT_APP_NAME}</span><img class="app" src="data:image/png;base64,${APP_LOGO_PNG_BASE64}" alt="${REPORT_APP_NAME}"></div>
   </div>
-  <h2>${escapeHtml(view.title)}</h2>
-  ${view.includesNames ? `<p class="warning">${REPORT_NAMES_WARNING}</p>` : ''}
-  <p class="line">${escapeHtml(header.period)}</p>
-  <p class="line">${escapeHtml(header.department)}</p>
-  <p class="line produced">${escapeHtml(header.produced)}</p>
+  <div class="details">
+    <h2>${escapeHtml(view.title)}</h2>
+    ${view.includesNames ? `<p class="warning">${REPORT_NAMES_WARNING}</p>` : ''}
+    <p class="line">${escapeHtml(header.period)}</p>
+    <p class="line">${escapeHtml(header.department)}</p>
+    <p class="line produced">${escapeHtml(header.produced)}</p>
+  </div>
 </header>
 ${notes.length ? `<ul>${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
 ${tables}

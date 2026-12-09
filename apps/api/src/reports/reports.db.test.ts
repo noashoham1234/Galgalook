@@ -292,6 +292,9 @@ describe('reports – a timeline with known dates (2026)', () => {
     const text = strFromU8(zip['xl/worksheets/sheet1.xml']!) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
     for (const expected of ['מכיל פרטים מזהים – לשימוש פנימי בלבד', 'גלגלוק', 'מוסד לבדיקה', 'מטופל/ת', 'בדיקתדוח דוחפלוני']) expect(text, expected).toContain(expected);
     expect(Object.keys(zip).filter((f) => f.startsWith('xl/media/'))).toHaveLength(2);
+    // The report's name and details are merged across the table width and centered.
+    const sheetXml = strFromU8(zip['xl/worksheets/sheet1.xml']!);
+    expect((sheetXml.match(/<mergeCell /g) ?? []).length).toBeGreaterThanOrEqual(5);
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
     expect(audit.after).toMatchObject({ format: 'xlsx', includesNames: true });
   });
@@ -306,6 +309,8 @@ describe('reports – a timeline with known dates (2026)', () => {
     const boxes = [...pdf.matchAll(/\/MediaBox \[([^\]]*)\]/g)].map((m) => m[1]!.split(' ').slice(2).map((n) => Math.round(Number(n))).join('x'));
     expect(boxes.length).toBeGreaterThan(0);
     expect(new Set(boxes)).toEqual(new Set(['595x842']));
+    // The GalgaLook logo is a picture in the file (the institution has no logo here).
+    expect(pdf).toMatch(/\/Subtype\s*\/Image/);
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
     expect(audit.after).toMatchObject({ kind: 'inventory', format: 'pdf', includesNames: true });
   }, 60_000);

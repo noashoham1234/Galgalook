@@ -159,14 +159,30 @@ test('user 2026-12-09: "תצוגה מקדימה", three buttons of one size unde
   const app = (await preview.locator('[data-report-app]').boundingBox())!;
   expect(app.x + app.width).toBeLessThan(inst.x + inst.width);
   await expect(preview.locator('[data-report-app]')).toContainText('גלגלוק');
+  // The GalgaLook logo is really drawn – on the screen and in the print copy (2026-12-09).
+  const logo = preview.locator('[data-report-app] [data-app-logo]');
+  await expect(logo).toBeVisible();
+  expect(Math.round((await logo.boundingBox())!.height)).toBeGreaterThanOrEqual(40);
+  await expect(page.locator('[data-report-print] [data-report-app] [data-app-logo]')).toHaveCount(1);
+  // The report's name and details are centered under the logos.
+  const header = (await preview.locator('[data-report-header]').boundingBox())!;
+  for (const part of ['h2', '[data-report-period]', '[data-report-department]', '[data-report-produced]']) {
+    const box = (await preview.locator(`[data-report-header] ${part}`).boundingBox())!;
+    const text = await preview.locator(`[data-report-header] ${part}`).evaluate((el) => getComputedStyle(el).textAlign);
+    expect(text, part).toBe('center');
+    expect(Math.abs(box.x + box.width / 2 - (header.x + header.width / 2)), part).toBeLessThan(2);
+  }
 
-  // Three buttons, below the preview, all the same size.
+  // Three buttons of one size, in one row, above "תצוגה מקדימה" (2026-12-09).
   const actions = page.locator('[data-report-actions] button');
   await expect(actions).toHaveText(['הורדה לאקסל', 'הדפסה', 'שמירה כ-PDF']);
   const boxes = await Promise.all((await actions.all()).map((b) => b.boundingBox()));
-  const previewBox = (await preview.boundingBox())!;
+  const heading = (await page.getByRole('heading', { level: 2, name: 'תצוגה מקדימה' }).boundingBox())!;
+  const choice = (await page.locator('[data-report-choice]').boundingBox())!;
   for (const box of boxes) {
-    expect(box!.y).toBeGreaterThan(previewBox.y + previewBox.height - 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(heading.y);
+    expect(box!.y).toBeGreaterThanOrEqual(choice.y + choice.height);
+    expect(Math.abs(box!.y - boxes[0]!.y)).toBeLessThan(1);
     expect(Math.abs(box!.width - boxes[0]!.width)).toBeLessThan(1);
     expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThan(1);
   }
