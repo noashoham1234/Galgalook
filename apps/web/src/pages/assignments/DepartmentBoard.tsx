@@ -76,7 +76,7 @@ const announcements: Announcements = {
  * A chair card. Draggable on a computer for users who may assign; otherwise a patient's chair is a
  * link to the chair page (`href`, 2026-12-07 – tapping it on a phone opens the chair).
  */
-function ChairChip({ chair, draggable, href }: { chair: BoardChair; draggable: boolean; href?: string }) {
+function ChairChip({ chair, draggable, href, band }: { chair: BoardChair; draggable: boolean; href?: string; band?: ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `chair:${chair.id}`, data: chair, disabled: !draggable });
   if (!draggable && href)
     return (
@@ -88,6 +88,20 @@ function ChairChip({ chair, draggable, href }: { chair: BoardChair; draggable: b
         <ChairText chair={chair} />
         <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />
       </Link>
+    );
+  // A patient's chair is dragged by its band (the same band as everywhere, with a grip).
+  if (band)
+    return (
+      <div
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-roledescription="כיסא לגרירה"
+        data-chair-chip={chair.assetCode}
+        className={`cursor-grab touch-none rounded-xl focus-visible:outline-2 focus-visible:outline-teal-600 ${isDragging ? 'opacity-40' : ''}`}
+      >
+        {band}
+      </div>
     );
   return (
     <div
@@ -185,14 +199,14 @@ function PatientCard({
       onPointerDownCapture={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       onClick={onCardClick}
       // Clipped only while swiping.
-      className={`${cardClass} relative cursor-pointer ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
+      className={`${cardClass.replace('rounded-xl', 'rounded-2xl')} relative cursor-pointer ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
     >
       {/* Each side its own color and sign (2026-12-08): pulled right → teal wheelchair on the left; pulled left → violet printer on the right. */}
       {onSwipeRight ? (
         <div
           aria-hidden="true"
           data-swipe-hint="right"
-          className="absolute inset-y-0 end-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-e-xl bg-teal-700 text-sm font-semibold text-white"
+          className="absolute inset-y-0 end-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-e-2xl bg-teal-700 text-sm font-semibold text-white"
           style={{ opacity: swipe.direction === 'right' ? 0.4 + swipe.progress * 0.6 : 0 }}
         >
           <Accessibility className="size-5" />
@@ -203,7 +217,7 @@ function PatientCard({
         <div
           aria-hidden="true"
           data-swipe-hint="left"
-          className="absolute inset-y-0 start-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-s-xl bg-violet-700 text-sm font-semibold text-white"
+          className="absolute inset-y-0 start-0 flex w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-s-2xl bg-violet-700 text-sm font-semibold text-white"
           style={{ opacity: swipe.direction === 'left' ? 0.4 + swipe.progress * 0.6 : 0 }}
         >
           <Printer className="size-5" />
@@ -214,7 +228,7 @@ function PatientCard({
         {...swipe.handlers}
         data-swipe-row={swipeable ? patient.displayName : undefined}
         style={swipe.style}
-        className={`relative flex flex-col gap-3 bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
+        className={`relative flex flex-col gap-3 rounded-2xl bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
       >
         <div className="flex items-start gap-2">
           {picked ? (
@@ -228,7 +242,7 @@ function PatientCard({
           ) : null}
           <div className="min-w-0 flex-1">
             {/* The name opens the patient window (the keyboard way; a click on the card does the same). */}
-            <button type="button" onClick={onOpen} className="text-start text-lg font-bold text-navy-950 hover:text-teal-800 hover:underline" data-patient-open>
+            <button type="button" onClick={onOpen} className="rounded text-start text-lg font-bold text-navy-950" data-patient-open>
               {patient.displayName}
             </button>
             <p className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -239,7 +253,7 @@ function PatientCard({
         </div>
         {chair ? (
           dragEnabled && patient.currentChair?.ownership !== 'private' ? (
-            <ChairChip chair={chair} draggable />
+            <ChairChip chair={chair} draggable band={<ChairBand p={patient} grip={<GripVertical aria-hidden="true" className="mt-1 size-5 shrink-0 text-navy-500" />} />} />
           ) : (
             <Link
               to={`/wheelchairs/${chair.id}`}
@@ -450,7 +464,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
             <PatientCard
               key={p.id}
               patient={p}
-              dragEnabled={dragEnabled}
+              dragEnabled={dragEnabled && drawer}
               dragging={Boolean(dragging)}
               onOpen={() => openWindow(p)}
               open={setOpen}
@@ -523,12 +537,6 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
             <ScrollArea className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start">{chairsSection}</ScrollArea>
           </div>
         )}
-        {/* Drawer closed: "מחסנים" floats at the bottom while a patient's chair is dragged (no layout shift). */}
-        {dragEnabled && !drawer && dragging?.from ? (
-          <div className="fixed inset-x-0 bottom-6 z-30 mx-auto w-full max-w-md bg-white shadow-xl">
-            <StorageDropZone dragging />
-          </div>
-        ) : null}
         <DragOverlay dropAnimation={null}>
           {dragging ? (
             <div className="flex min-h-12 items-center gap-2 rounded-lg border-2 border-teal-600 bg-white px-2 py-1.5 shadow-xl">

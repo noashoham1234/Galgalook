@@ -83,13 +83,17 @@ export function useMainAction(p: PatientListItem, open: Open, close: () => void)
   };
 }
 
+/**
+ * The one main action. Only "שיוך כיסא" (a patient without a chair – the one who needs care) is the
+ * dark button; every other main action is light with a border, so the eye goes to who needs a chair.
+ */
 export function MainActionButton({ action, size = 'lg' }: { action: MainAction; size?: 'lg' | 'md' }) {
   return (
     <button
       type="button"
       onClick={action.run}
       data-main-action={action.testId}
-      className={buttonClass('primary', `w-full justify-center ${size === 'lg' ? 'min-h-14 text-lg' : 'min-h-12'}`)}
+      className={buttonClass(action.testId === 'assign' ? 'primary' : 'secondary', `w-full justify-center ${size === 'lg' ? 'min-h-14 text-lg' : 'min-h-12'}`)}
     >
       {action.icon}
       {action.label}
@@ -97,28 +101,49 @@ export function MainActionButton({ action, size = 'lg' }: { action: MainAction; 
   );
 }
 
-/** The chair band of a patient: green with the chair, orange without ("אין כיסא · בקשה נשלחה"). */
-export function ChairBand({ p, children }: { p: PatientListItem; children?: ReactNode }) {
+/**
+ * The chair band (2026-12-09, after the review): line 1 the chair code, large; line 2 the FULL model
+ * and the size (wraps between words, never cut or hidden); the state tags on their own line. Green =
+ * a working chair; orange with a wrench = in repair; orange with its own sign = no chair. `grip` = the
+ * drag handle (computers, while "כיסאות פנויים" is open).
+ */
+export function ChairBand({ p, grip }: { p: PatientListItem; grip?: ReactNode }) {
   const chair = p.currentChair;
   if (chair) {
+    const repair = chair.status === 'in_repair';
     return (
-      <div className="flex min-h-12 items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-emerald-950 ring-1 ring-emerald-300 ring-inset" data-chair-band="chair">
-        <Accessibility aria-hidden="true" className="size-5 shrink-0 text-emerald-800" />
-        <span className="min-w-0 flex-1 font-semibold">
-          {children ?? (
-            <>
-              <span className="ltr-nums">{chair.assetCode}</span> · <span className="whitespace-nowrap">{chair.modelName}</span>{' '}
-              <span className="ltr-nums whitespace-nowrap">{chair.seatSizeLabel}</span>
-            </>
-          )}
-        </span>
-        {chair.ownership === 'private' ? <PrivateTag /> : null}
-        {chair.status === 'in_repair' ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950 ring-1 ring-amber-300 ring-inset">
-            <Wrench aria-hidden="true" className="size-4" />
-            בתיקון
+      <div
+        className={`flex min-h-12 items-start gap-2 rounded-xl px-3 py-2 ring-1 ring-inset ${
+          repair ? 'bg-orange-50 text-orange-950 ring-orange-300' : 'bg-emerald-50 text-emerald-950 ring-emerald-300'
+        }`}
+        data-chair-band="chair"
+        data-chair-state={repair ? 'repair' : 'ready'}
+      >
+        {grip}
+        {repair ? (
+          <Wrench aria-hidden="true" className="mt-1 size-5 shrink-0 text-orange-800" />
+        ) : (
+          <Accessibility aria-hidden="true" className="mt-1 size-5 shrink-0 text-emerald-800" />
+        )}
+        <span className="min-w-0 flex-1 [overflow-wrap:normal]">
+          <span className="block text-lg leading-snug font-bold" data-band-code>
+            <span className="ltr-nums">{chair.assetCode}</span>
           </span>
-        ) : null}
+          <span className="block leading-snug" data-band-model>
+            {chair.modelName} · <span className="ltr-nums whitespace-nowrap">{chair.seatSizeLabel}</span>
+          </span>
+          {repair || chair.ownership === 'private' ? (
+            <span className="mt-1 flex flex-wrap gap-1.5" data-band-tags>
+              {repair ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-sm font-semibold text-orange-950 ring-1 ring-orange-300 ring-inset">
+                  <Wrench aria-hidden="true" className="size-4" />
+                  בתיקון
+                </span>
+              ) : null}
+              {chair.ownership === 'private' ? <PrivateTag /> : null}
+            </span>
+          ) : null}
+        </span>
       </div>
     );
   }

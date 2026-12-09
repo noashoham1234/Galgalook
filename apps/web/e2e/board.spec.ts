@@ -90,9 +90,10 @@ async function openBoard(page: Page, departmentId: string, lastName: string, cha
   // not where it was a moment ago in the longer list.
   await expect(page.locator('[data-patient-card]').first()).toBeVisible();
   await expect(page.locator('[data-patient-card]').filter({ hasNotText: lastName })).toHaveCount(0);
+  // "One door": the free chairs are a drawer (computers), and the patients' chairs can be dragged only while it is open.
+  const toggle = page.locator('[data-free-chairs-toggle]');
+  if (await toggle.count()) await toggle.click();
   if (chairCode) {
-    // "One door": the free chairs are a drawer, opened by its button.
-    await page.locator('[data-free-chairs-toggle]').click();
     await page.getByLabel('חיפוש כיסא').fill(chairCode);
     await expect(page.getByRole('list', { name: 'כיסאות פנויים' }).locator('[data-chair-chip]')).toHaveCount(1);
   }
