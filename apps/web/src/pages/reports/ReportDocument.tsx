@@ -1,10 +1,12 @@
-import { PARTIAL_PERIOD_NOTE, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
+import { PARTIAL_PERIOD_NOTE, REPORT_APP_NAME, REPORT_NAMES_WARNING, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
+import { TriangleAlert } from 'lucide-react';
 
 /**
  * One report as a document (Phase 6a): the header the Ministry of Health audits need – the
  * institution's name and logo, the report, the period, the department, when and by whom it was
- * produced – then the notes and the tables. The same component prints (6b). No patient details:
- * the server never sends any.
+ * produced – then the notes and the tables. The same component prints (6b). The institution's logo
+ * and name on the right, GalgaLook's on the left (user, 2026-12-09). Patient names only when the
+ * report was asked "כולל שמות מטופלים" – then the warning line says so.
  */
 export function ReportDocument({
   view,
@@ -19,23 +21,35 @@ export function ReportDocument({
   const header = reportHeaderLines(view, institution.name);
   return (
     <article className="space-y-6" aria-labelledby={`${idPrefix}-title`} data-report={view.kind}>
-      <header className="flex items-start justify-between gap-6 border-b-2 border-navy-900 pb-4" data-report-header>
-        <div className="min-w-0 space-y-1">
-          {header.institution ? <p className="text-lg font-semibold text-navy-800">{header.institution}</p> : null}
-          <h2 id={`${idPrefix}-title`} className="text-2xl font-bold text-navy-950">
-            {view.title}
-          </h2>
-          <p className="text-navy-800" data-report-period>
-            {header.period}
-          </p>
-          <p className="text-navy-800" data-report-department>
-            {header.department}
-          </p>
-          <p className="text-sm text-navy-600" data-report-produced>
-            {header.produced}
-          </p>
+      <header className="space-y-1 border-b-2 border-navy-900 pb-4" data-report-header>
+        <div className="mb-3 flex items-center justify-between gap-6">
+          <div className="flex min-w-0 items-center gap-3" data-report-institution>
+            {institution.logo ? <img src={institution.logo} alt="" className="max-h-14 max-w-36 shrink-0 object-contain" /> : null}
+            {header.institution ? <p className="text-lg font-semibold text-navy-800">{header.institution}</p> : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2" data-report-app>
+            <p className="text-lg font-semibold text-navy-800">{REPORT_APP_NAME}</p>
+            <img src="/icons/favicon.svg" alt="" className="size-11" />
+          </div>
         </div>
-        {institution.logo ? <img src={institution.logo} alt="" className="max-h-20 max-w-40 shrink-0 object-contain" /> : null}
+        <h2 id={`${idPrefix}-title`} className="text-2xl font-bold text-navy-950">
+          {view.title}
+        </h2>
+        {view.includesNames ? (
+          <p className="flex items-center gap-2 font-bold text-red-800" data-report-names-warning>
+            <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+            {REPORT_NAMES_WARNING}
+          </p>
+        ) : null}
+        <p className="text-navy-800" data-report-period>
+          {header.period}
+        </p>
+        <p className="text-navy-800" data-report-department>
+          {header.department}
+        </p>
+        <p className="text-sm text-navy-600" data-report-produced>
+          {header.produced}
+        </p>
       </header>
 
       {view.partial || view.notes.length ? (

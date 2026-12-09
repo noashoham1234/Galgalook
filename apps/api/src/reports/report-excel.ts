@@ -1,10 +1,13 @@
-import { PARTIAL_PERIOD_NOTE, reportHeaderLines, type ReportCell, type ReportColumn, type ReportView } from '@galgalook/shared';
+import { PARTIAL_PERIOD_NOTE, REPORT_APP_NAME, REPORT_NAMES_WARNING, reportHeaderLines, type ReportCell, type ReportColumn, type ReportView } from '@galgalook/shared';
+import { APP_LOGO_PNG_BASE64, APP_LOGO_SIZE } from './app-logo.ts';
+import { fitTo, imageSize } from './image-size.ts';
 import writeExcelFile from 'write-excel-file/node';
 import type { CellObject, Row } from 'write-excel-file/node';
 
 /**
- * The report as an Excel file (Phase 6b): one right-to-left sheet "דוח" – the header lines
- * (institution, report, period, department, produced at / by), the notes, then every table with
+ * The report as an Excel file (Phase 6b): one right-to-left sheet "דוח" – the institution's logo and
+ * name on the right and GalgaLook's on the left (user, 2026-12-09), the header lines (report, period,
+ * department, produced at / by, the warning of a report with patient names), the notes, then every table with
  * its title, a bold header row and the "סה״כ" row. Numbers are numbers, dates are real dates
  * (DD/MM/YYYY), chair codes are text. Decorator-free.
  */
@@ -32,39 +35,62 @@ function cell(value: ReportCell, column: ReportColumn, extra: Style = {}): CellO
 
 const line = (text: string, extra: Style = {}): Row => [{ value: text, type: String, ...extra } as CellObject];
 
-export async function reportToExcel(view: ReportView, institutionName: string | null): Promise<Buffer> {
-  const header = reportHeaderLines(view, institutionName);
-  const rows: Row[] = [];
-  if (header.institution) rows.push(line(header.institution, { fontWeight: 'bold', fontSize: 13 }));
-  rows.push(line(view.title, { fontWeight: 'bold', fontSize: 16 }));
-  rows.push(line(header.period));
-  rows.push(line(header.department));
-  rows.push(line(header.produced, { textColor: '#475569' }));
-  const notes = [...(view.partial ? [PARTIAL_PERIOD_NOTE(view.asOf)] : []), ...view.notes];
-  for (const note of notes) rows.push(line(`• ${note}`));
+export interface ExcelInstitution {
+  name: string | null;
+  logo: { bytes: Uint8Array; mime: string } | null;
+}
 
-  let widest = 1;
+const LOGO_HEIGHT = 44;
+
+export async function reportToExcel(view: ReportView, institution: ExcelInstitution): Promise<Buffer> {
+  const header = reportHeaderLines(view, institution.name);
+  const body: Row[] = [];
+  let widest = 2;
   const widths: number[] = [];
   for (const table of view.tables) {
-    rows.push([null]);
-    rows.push(line(table.title, { fontWeight: 'bold', fontSize: 13 }));
+    body.push([null]);
+    body.push(line(table.title, { fontWeight: 'bold', fontSize: 13 }));
     if (table.rows.length === 0) {
-      rows.push(line(table.emptyText, { fontStyle: 'italic' }));
+      body.push(line(table.emptyText, { fontStyle: 'italic' }));
       continue;
     }
     widest = Math.max(widest, table.columns.length);
-    rows.push(table.columns.map((c) => ({ value: c.label, type: String, fontWeight: 'bold', backgroundColor: HEADER_FILL, bottomBorderStyle: 'thin', bottomBorderColor: BORDER, wrap: true }) as CellObject));
-    for (const r of table.rows) rows.push(r.map((v, i) => cell(v, table.columns[i]!)));
-    if (table.totals) rows.push(table.totals.map((v, i) => cell(v, table.columns[i]!, { fontWeight: 'bold', topBorderStyle: 'thin', topBorderColor: BORDER })));
+    body.push(table.columns.map((c) => ({ value: c.label, type: String, fontWeight: 'bold', backgroundColor: HEADER_FILL, bottomBorderStyle: 'thin', bottomBorderColor: BORDER, wrap: true }) as CellObject));
+    for (const r of table.rows) body.push(r.map((v, i) => cell(v, table.columns[i]!)));
+    if (table.totals) body.push(table.totals.map((v, i) => cell(v, table.columns[i]!, { fontWeight: 'bold', topBorderStyle: 'thin', topBorderColor: BORDER })));
     table.columns.forEach((c, i) => {
       const longest = Math.max(c.label.length, ...table.rows.map((r) => String(r[i] ?? '').length));
       widths[i] = Math.max(widths[i] ?? 0, Math.min(40, Math.max(8, longest + 2)));
     });
   }
 
+  // Row 1: the logos (institution on the right = column A, GalgaLook on the left = the last column);
+  // row 2: the names under them. Then the header lines and the notes.
+  const last = widest;
+  const nameRow: Row = Array.from({ length: last }, () => null);
+  if (header.institution) nameRow[0] = { value: header.institution, type: String, fontWeight: 'bold', fontSize: 13 } as CellObject;
+  nameRow[last - 1] = { value: REPORT_APP_NAME, type: String, fontWeight: 'bold', fontSize: 13, align: 'left' } as CellObject;
+  const rows: Row[] = [[{ value: '', type: String, height: LOGO_HEIGHT } as CellObject], nameRow];
+  rows.push(line(view.title, { fontWeight: 'bold', fontSize: 16 }));
+  if (view.includesNames) rows.push(line(REPORT_NAMES_WARNING, { fontWeight: 'bold', textColor: '#B91C1C' }));
+  rows.push(line(header.period));
+  rows.push(line(header.department));
+  rows.push(line(header.produced, { textColor: '#475569' }));
+  const notes = [...(view.partial ? [PARTIAL_PERIOD_NOTE(view.asOf)] : []), ...view.notes];
+  for (const note of notes) rows.push(line(`• ${note}`));
+  rows.push(...body);
+
+  const images = [];
+  const instSize = institution.logo ? imageSize(institution.logo.bytes) : null;
+  if (institution.logo && instSize) {
+    images.push({ content: Buffer.from(institution.logo.bytes), contentType: institution.logo.mime, ...fitTo(instSize, LOGO_HEIGHT, 160), dpi: 96, anchor: { row: 1, column: 1 }, offsetX: 4, offsetY: 4, title: 'לוגו המוסד' });
+  }
+  images.push({ content: Buffer.from(APP_LOGO_PNG_BASE64, 'base64'), contentType: 'image/png', ...fitTo(APP_LOGO_SIZE, LOGO_HEIGHT, LOGO_HEIGHT), dpi: 96, anchor: { row: 1, column: last }, offsetX: 4, offsetY: 4, title: REPORT_APP_NAME });
+
   return writeExcelFile(rows, {
     sheet: 'דוח',
     rightToLeft: true,
     columns: Array.from({ length: widest }, (_, i) => ({ width: widths[i] ?? 12 })),
+    images,
   }).toBuffer();
 }

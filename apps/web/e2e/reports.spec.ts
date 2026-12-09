@@ -43,7 +43,9 @@ test('a physiotherapist opens "דוחות" from the menu: purchases of a past qu
   // The default: "כל כיסאות המוסד", the current quarter.
   await expect(page.getByRole('heading', { level: 2, name: 'כל כיסאות המוסד בסוף התקופה' })).toBeVisible();
 
-  await page.getByRole('radio', { name: /^רכישות/ }).click();
+  await page.getByLabel('דוח', { exact: true }).selectOption({ label: 'רכישות' });
+  // The line under the list explains the chosen report.
+  await expect(page.getByText('כיסאות שתאריך הרכישה שלהם בתקופה, לפי דגם ומידה')).toBeVisible();
   await page.getByLabel('שנה', { exact: true }).selectOption('2021');
   await page.getByLabel('תקופה', { exact: true }).selectOption({ label: 'רבעון 2 (אפריל–יוני)' });
   await expect(page).toHaveURL(/kind=purchases/);
@@ -63,22 +65,15 @@ test('a physiotherapist opens "דוחות" from the menu: purchases of a past qu
   // The address keeps the choice (reload = the same report).
   await page.reload();
   await expect(page.locator('main [data-report-department]')).toHaveText('מחלקת ספיר');
-  await expect(page.getByRole('radio', { name: /^רכישות/ })).toBeChecked();
+  await expect(page.getByLabel('דוח', { exact: true })).toHaveValue('purchases');
 });
 
 test('management sees reports too; every report kind opens', async ({ page, isMobile }) => {
   test.skip(isMobile, 'computers only');
   await loginViaApi(page, BOARD);
   await page.goto('/reports?kind=inventory&year=2026&period=year');
-  for (const [name, heading] of [
-    [/^רכישות/, 'רכישות'],
-    [/^כיסאות שהוצאו משימוש/, 'כיסאות שהוצאו משימוש'],
-    [/^כיסאות פרטיים/, 'כיסאות פרטיים'],
-    [/^בקשות לכיסאות/, 'בקשות לכיסאות'],
-    [/^כל כיסאות המוסד/, 'כל כיסאות המוסד בסוף התקופה'],
-  ] as const) {
-    await page.getByRole('radio', { name }).click();
-    await expect(page.getByRole('radio', { name })).toBeChecked();
+  for (const heading of ['רכישות', 'כיסאות שהוצאו משימוש', 'כיסאות פרטיים', 'בקשות לכיסאות', 'כל כיסאות המוסד בסוף התקופה']) {
+    await page.getByLabel('דוח', { exact: true }).selectOption({ label: heading });
     await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
     await expect(page.locator('main [data-report-table]').first()).toBeVisible();
   }
@@ -99,7 +94,7 @@ test('phones: no "דוחות" in the menu, and the address goes to "מחלקות
   await expect(page).toHaveURL(/\/locations$/);
 });
 
-test('6b: "הורדה לאקסל" downloads the report; "הדפסה / שמירה כ-PDF" prints only the report on A4 with its header', async ({ page, isMobile }) => {
+test('6b: "הורדה לאקסל" downloads the report; "הדפסה" prints only the report on A4 with its header', async ({ page, isMobile }) => {
   test.skip(isMobile, 'computers only');
   await loginViaApi(page, BOARD);
   await page.goto('/reports?kind=inventory&year=2026&period=year');
@@ -122,7 +117,7 @@ test('6b: "הורדה לאקסל" downloads the report; "הדפסה / שמירה
     };
   });
   const recorded = page.waitForResponse((r) => r.url().endsWith('/api/v1/reports/printed') && r.status() === 204);
-  await page.getByRole('button', { name: 'הדפסה / שמירה כ-PDF' }).click();
+  await page.getByRole('button', { name: 'הדפסה', exact: true }).click();
   await recorded;
   expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.emulateMedia({ media: 'print' });
@@ -150,4 +145,67 @@ test('6b: "הורדה לאקסל" downloads the report; "הדפסה / שמירה
   await page.emulateMedia({ media: 'screen' });
   await expect(page.getByRole('heading', { level: 1, name: 'דוחות' })).toBeVisible();
   await expect(page).toHaveURL(/\/reports\?/);
+});
+
+test('user 2026-12-09: "תצוגה מקדימה", three buttons of one size under it; "שמירה כ-PDF" downloads a PDF; both logos in the header', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'computers only');
+  await loginViaApi(page, BOARD);
+  await page.goto('/reports?kind=requests&year=2026&period=year');
+  const preview = page.locator('[data-report-preview]');
+  await expect(page.getByRole('heading', { level: 2, name: 'תצוגה מקדימה' })).toBeVisible();
+  await expect(preview.locator('[data-report-table]').first()).toBeVisible();
+  // The institution on the right, GalgaLook on the left.
+  const inst = (await preview.locator('[data-report-institution]').boundingBox())!;
+  const app = (await preview.locator('[data-report-app]').boundingBox())!;
+  expect(app.x + app.width).toBeLessThan(inst.x + inst.width);
+  await expect(preview.locator('[data-report-app]')).toContainText('גלגלוק');
+
+  // Three buttons, below the preview, all the same size.
+  const actions = page.locator('[data-report-actions] button');
+  await expect(actions).toHaveText(['הורדה לאקסל', 'הדפסה', 'שמירה כ-PDF']);
+  const boxes = await Promise.all((await actions.all()).map((b) => b.boundingBox()));
+  const previewBox = (await preview.boundingBox())!;
+  for (const box of boxes) {
+    expect(box!.y).toBeGreaterThan(previewBox.y + previewBox.height - 1);
+    expect(Math.abs(box!.width - boxes[0]!.width)).toBeLessThan(1);
+    expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThan(1);
+  }
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'שמירה כ-PDF' }).click()]);
+  expect(download.suggestedFilename()).toBe('בקשות לכיסאות – שנה שלמה 2026.pdf');
+  const pdf = readFileSync((await download.path())!).toString('latin1');
+  expect(pdf.startsWith('%PDF-')).toBe(true);
+  expect(new Set([...pdf.matchAll(/\/MediaBox \[([^\]]*)\]/g)].map((m) => m[1]!.split(' ').slice(2).map((n) => Math.round(Number(n))).join('x')))).toEqual(new Set(['595x842']));
+  await expect(page.getByTestId('toasts')).toContainText('קובץ ה-PDF ירד למחשב');
+});
+
+test('user 2026-12-09: "כולל שמות מטופלים" adds a "מטופל/ת" column and the warning – on the screen, in print and in Excel', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'computers only');
+  await loginViaApi(page, PHYSIO);
+  await page.goto('/reports?kind=inventory&year=2026&period=year');
+  const list = page.locator('main [data-report-table="רשימת הכיסאות"]');
+  await expect(list).toBeVisible();
+  await expect(list.getByRole('columnheader', { name: 'מטופל/ת' })).toHaveCount(0);
+  await expect(page.locator('main [data-report-names-warning]')).toHaveCount(0);
+
+  await page.getByRole('checkbox', { name: 'כולל שמות מטופלים' }).click();
+  await expect(page.getByRole('checkbox', { name: 'כולל שמות מטופלים' })).toBeChecked();
+  await expect(page).toHaveURL(/names=1/);
+  await expect(page.locator('main [data-report-names-warning]')).toHaveText('מכיל פרטים מזהים – לשימוש פנימי בלבד');
+  await expect(list.getByRole('columnheader', { name: 'מטופל/ת' })).toBeVisible();
+  // Demo patients are assigned chairs ("הדגמה מטופל/ת …"); unassigned chairs say "לא משויך".
+  await expect(list).toContainText('הדגמה מטופל/ת');
+  await expect(list).toContainText('לא משויך');
+  await expect(page.locator('[data-report-print] [data-report-names-warning]')).toHaveCount(1);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'הורדה לאקסל' }).click()]);
+  const zip = unzipSync(new Uint8Array(readFileSync((await download.path())!)));
+  const xml = strFromU8(zip['xl/worksheets/sheet1.xml']!) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
+  for (const text of ['מכיל פרטים מזהים – לשימוש פנימי בלבד', 'מטופל/ת', 'הדגמה מטופל/ת']) expect(xml, text).toContain(text);
+
+  // Off again: no names anywhere.
+  await page.getByRole('checkbox', { name: 'כולל שמות מטופלים' }).click();
+  await expect(page.getByRole('checkbox', { name: 'כולל שמות מטופלים' })).not.toBeChecked();
+  await expect(list.getByRole('columnheader', { name: 'מטופל/ת' })).toHaveCount(0);
+  await expect(list).not.toContainText('הדגמה מטופל/ת');
 });

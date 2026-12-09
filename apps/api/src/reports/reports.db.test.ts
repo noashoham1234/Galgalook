@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { formatAssetCode, type DashboardSummary, type ReportExcelFile, type ReportView } from '@galgalook/shared';
+import { formatAssetCode, type DashboardSummary, type ReportExcelFile, type ReportPdfFile, type ReportView } from '@galgalook/shared';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
@@ -250,6 +250,65 @@ describe('reports – a timeline with known dates (2026)', () => {
     expect(audit.after).toMatchObject({ kind: 'inventory', format: 'print', department: 'ספיר' });
     expect((await board.post('/reports/excel', { kind: 'nope', year: 2026, period: 'q1' })).status).toBe(400);
   });
+
+  it('"כולל שמות מטופלים": a "מטופל/ת" column in every chair list (the patient at the end of the period, else "לא משויך"); the view says so; audited even on the screen', async () => {
+    const q1 = await report(manager, 'kind=inventory&year=2026&period=q1&includeNames=1');
+    expect(q1.includesNames).toBe(true);
+    const list = table(q1, 'רשימת הכיסאות');
+    expect(list.columns.at(-1)).toEqual({ label: 'מטופל/ת', type: 'text' });
+    // A: assigned Feb–May (in repair at the end of Q1, still assigned) → the patient; B: not yet registered.
+    expect(list.rows.map((r) => [r[0], r.at(-1)])).toEqual([
+      [await codeOf(ids.a), 'בדיקתדוח דוחפלוני'],
+      [await codeOf(ids.b), 'לא משויך'],
+    ]);
+    // The summary tables never name anyone.
+    expect(table(q1, 'לפי דגם ומידה').columns.map((c) => c.label)).not.toContain('מטופל/ת');
+    // End of Q2: A was returned → "לא משויך".
+    expect(table(await report(manager, 'kind=purchases&year=2026&period=h1&includeNames=1'), 'רשימת הכיסאות').rows.map((r) => r.at(-1))).toEqual(['לא משויך', 'לא משויך']);
+    // Requests have no chair list → nothing added.
+    expect(table(await report(manager, 'kind=requests&year=2026&period=q1&includeNames=1'), 'לפי דגם ומידה').columns.map((c) => c.label)).not.toContain('מטופל/ת');
+
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.viewed_with_names' }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ kind: 'requests', format: 'screen', includesNames: true });
+    // Without the option: no column, no audit for showing it.
+    const before = await prisma.auditLog.count({ where: { action: 'report.viewed_with_names' } });
+    const plain = await report(manager, 'kind=inventory&year=2026&period=q1');
+    expect(plain.includesNames).toBe(false);
+    expect(table(plain, 'רשימת הכיסאות').columns.map((c) => c.label)).not.toContain('מטופל/ת');
+    expect(await prisma.auditLog.count({ where: { action: 'report.viewed_with_names' } })).toBe(before);
+  });
+
+  it('Excel with names: the warning line, both logos (institution + GalgaLook), audited with includesNames', async () => {
+    // A 1 × 1 PNG as the institution logo.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await prisma.institutionSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, name: 'מוסד לבדיקה', stripColor: '#5f7f6f', departmentColor: '#8b1a1a', logo: png, logoMime: 'image/png' },
+      update: { name: 'מוסד לבדיקה', logo: png, logoMime: 'image/png' },
+    });
+    const res = await manager.post('/reports/excel', { kind: 'inventory', year: 2026, period: 'q1', includeNames: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const zip = unzipSync(new Uint8Array(Buffer.from((res.body as ReportExcelFile).contentBase64, 'base64')));
+    const text = strFromU8(zip['xl/worksheets/sheet1.xml']!) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
+    for (const expected of ['מכיל פרטים מזהים – לשימוש פנימי בלבד', 'גלגלוק', 'מוסד לבדיקה', 'מטופל/ת', 'בדיקתדוח דוחפלוני']) expect(text, expected).toContain(expected);
+    expect(Object.keys(zip).filter((f) => f.startsWith('xl/media/'))).toHaveLength(2);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ format: 'xlsx', includesNames: true });
+  });
+
+  it('PDF (user 2026-12-09): a real A4 PDF made on the server, audited; with names it is marked too', async () => {
+    const res = await physio.post('/reports/pdf', { kind: 'inventory', year: 2026, period: 'q1', includeNames: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const file = res.body as ReportPdfFile;
+    expect(file.fileName).toBe('כל כיסאות המוסד בסוף התקופה – רבעון 1 (ינואר–מרץ) 2026.pdf');
+    const pdf = Buffer.from(file.contentBase64, 'base64').toString('latin1');
+    expect(pdf.startsWith('%PDF-')).toBe(true);
+    const boxes = [...pdf.matchAll(/\/MediaBox \[([^\]]*)\]/g)].map((m) => m[1]!.split(' ').slice(2).map((n) => Math.round(Number(n))).join('x'));
+    expect(boxes.length).toBeGreaterThan(0);
+    expect(new Set(boxes)).toEqual(new Set(['595x842']));
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ kind: 'inventory', format: 'pdf', includesNames: true });
+  }, 60_000);
 
   it('never a patient name, in any report', async () => {
     for (const kind of ['purchases', 'retired', 'inventory', 'private', 'requests']) {

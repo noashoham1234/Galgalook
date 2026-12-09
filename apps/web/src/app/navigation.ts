@@ -59,8 +59,6 @@ export const navGroups: NavGroup[] = [
       { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print' },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
-      // Phase 6a: all three roles, computers only (user decision 2026-12-08).
-      { to: '/reports', label: 'דוחות', icon: FileChartColumn, permission: 'reports.view', desktopOnly: true },
     ],
   },
   {
@@ -69,6 +67,8 @@ export const navGroups: NavGroup[] = [
       { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
       // Phones and computers; physiotherapists count, the physio manager and management open / close.
       { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardCheck, permission: 'stocktake.count' },
+      // Phase 6a: all three roles, computers only; in "ניהול" after "ספירת מלאי" (user, 2026-12-09).
+      { to: '/reports', label: 'דוחות', icon: FileChartColumn, permission: 'reports.view', desktopOnly: true },
       { to: '/admin/institution', label: 'הגדרות מוסד', icon: Settings, permission: 'settings.edit', desktopOnly: true },
       { to: '/admin/users', label: 'ניהול משתמשים', icon: UserCog, permission: 'users.manage', desktopOnly: true },
     ],

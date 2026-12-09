@@ -25,7 +25,10 @@ describe('report periods (calendar year)', () => {
   });
 
   it('the query: kind, year, period, optional department', () => {
-    expect(reportQuerySchema.parse({ kind: 'inventory', year: '2026', period: 'q1' })).toEqual({ kind: 'inventory', year: 2026, period: 'q1', departmentId: null });
+    expect(reportQuerySchema.parse({ kind: 'inventory', year: '2026', period: 'q1' })).toEqual({ kind: 'inventory', year: 2026, period: 'q1', departmentId: null, includeNames: false });
+    // "כולל שמות מטופלים": from the address ("1" / "true") or a JSON body (true); anything else = off.
+    for (const v of ['1', 'true', true]) expect(reportQuerySchema.parse({ kind: 'inventory', year: 2026, period: 'q1', includeNames: v }).includeNames).toBe(true);
+    for (const v of ['0', 'false', false, '']) expect(reportQuerySchema.parse({ kind: 'inventory', year: 2026, period: 'q1', includeNames: v }).includeNames).toBe(false);
     expect(reportQuerySchema.safeParse({ kind: 'x', year: '2026', period: 'q1' }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ kind: 'inventory', year: '1999', period: 'q1' }).success).toBe(false);
   });

@@ -62,6 +62,15 @@ export const reportQuerySchema = z.object({
     .trim()
     .optional()
     .transform((v) => (v ? v : null)),
+  /**
+   * "כולל שמות מטופלים" (user, 2026-12-09): off by default. On → every chair list gets the column
+   * "מטופל/ת" and the header says the report holds identifying details. From the address ("1" /
+   * "true") or a JSON body (true).
+   */
+  includeNames: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === '1' || v === 'true'),
 });
 export type ReportQuery = z.output<typeof reportQuerySchema>;
 
@@ -156,6 +165,8 @@ export interface ReportView {
   /** True while the period has not ended yet (the end-of-period numbers are "נכון לעכשיו"). */
   partial: boolean;
   department: { id: string; name: string } | null;
+  /** Built with "כולל שמות מטופלים": the chair lists have a "מטופל/ת" column. */
+  includesNames: boolean;
   producedAt: string;
   producedBy: string;
   tables: ReportTable[];
@@ -181,7 +192,14 @@ export function reportFileTitle(view: Pick<ReportView, 'title' | 'periodLabel' |
 
 export const REPORT_MESSAGES = {
   departmentNotFound: 'המחלקה לא נמצאה.',
+  pdfUnavailable: 'יצירת קובץ PDF אינה זמינה כרגע בשרת. אפשר להשתמש ב"הדפסה" ולבחור שם "שמירה כ-PDF".',
 } as const;
+
+/** The PDF file (6b, user 2026-12-09), sent like the Excel file. */
+export interface ReportPdfFile {
+  fileName: string;
+  contentBase64: string;
+}
 
 /** "08/12/2026 17:12" (Israel time). */
 export function formatReportDateTime(value: string | Date): string {
@@ -210,7 +228,16 @@ export function reportHeaderLines(view: ReportView, institutionName: string | nu
 
 export const PARTIAL_PERIOD_NOTE = (asOf: string) => `התקופה עוד לא הסתיימה – המצב "בסוף התקופה" הוא נכון ל-${formatReportDateTime(asOf)}.`;
 
-export const REPORT_EXPORT_FORMATS = ['xlsx', 'print'] as const;
+/** Shown in the header of a report with patient names – on the screen, in Excel and on paper / PDF. */
+export const REPORT_NAMES_WARNING = 'מכיל פרטים מזהים – לשימוש פנימי בלבד';
+/** The "מטופל/ת" column: the patient the chair is assigned to at the end of the period, or this. */
+export const REPORT_NOT_ASSIGNED = 'לא משויך';
+export const REPORT_PATIENT_COLUMN = 'מטופל/ת';
+
+/** The app's own name in the report header (left side, next to its logo). */
+export const REPORT_APP_NAME = 'גלגלוק';
+
+export const REPORT_EXPORT_FORMATS = ['xlsx', 'pdf', 'print'] as const;
 export type ReportExportFormat = (typeof REPORT_EXPORT_FORMATS)[number];
 
 /** The Excel file, sent as JSON (the login and renewal of `authedRequest` stay the same). */

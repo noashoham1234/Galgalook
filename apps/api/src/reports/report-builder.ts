@@ -1,6 +1,10 @@
 import {
   compareSeatSizes,
   formatAssetCode,
+  formatPatientName,
+  parseChairCodeQuery,
+  REPORT_NOT_ASSIGNED,
+  REPORT_PATIENT_COLUMN,
   formatReportDate,
   formatSeatSize,
   jerusalemDayStart,
@@ -104,6 +108,7 @@ export async function buildReport(db: Db, query: ReportQuery, producedById: stri
   const producer = await db.user.findUnique({ where: { id: producedById }, select: { fullName: true } });
   const ctx: Ctx = { db, startAt, endAt, asOf, range, department };
   const built = await BUILDERS[query.kind](ctx);
+  if (query.includeNames) await addPatientColumn(db, asOf, built.tables);
 
   return {
     kind: query.kind,
@@ -116,11 +121,39 @@ export async function buildReport(db: Db, query: ReportQuery, producedById: stri
     asOf: asOf.toISOString(),
     partial,
     department: department ? { id: department.id, name: department.name } : null,
+    includesNames: query.includeNames,
     producedAt: now.toISOString(),
     producedBy: producer?.fullName ?? '',
     tables: built.tables,
     notes: built.notes,
   };
+}
+
+/**
+ * "כולל שמות מטופלים" (user, 2026-12-09): every chair list ("רשימת הכיסאות" – its first column is
+ * the chair code) gets a last column with the patient the chair is assigned to at the end of the
+ * period, or "לא משויך". Only when asked; the summary tables never name anyone.
+ */
+async function addPatientColumn(db: Db, at: Date, tables: ReportTable[]) {
+  const lists = tables.filter((t) => t.columns[0]?.type === 'code');
+  const numbers = lists.flatMap((t) => t.rows.map((r) => parseChairCodeQuery(String(r[0]))).filter((n): n is number => n !== null));
+  const assigned = numbers.length
+    ? await db.assignment.findMany({
+        where: { wheelchair: { assetNumber: { in: numbers } }, startedAt: { lt: at }, OR: [{ endedAt: null }, { endedAt: { gte: at } }] },
+        select: {
+          wheelchair: { select: { assetNumber: true } },
+          patient: { select: { firstName: true, lastName: true, firstNameEn: true, lastNameEn: true } },
+        },
+      })
+    : [];
+  const names = new Map(assigned.map((a) => [a.wheelchair.assetNumber, formatPatientName(a.patient)]));
+  for (const table of lists) {
+    table.columns = [...table.columns, text(REPORT_PATIENT_COLUMN)];
+    table.rows = table.rows.map((r) => {
+      const n = parseChairCodeQuery(String(r[0]));
+      return [...r, (n !== null && names.get(n)) || REPORT_NOT_ASSIGNED];
+    });
+  }
 }
 
 interface Ctx {

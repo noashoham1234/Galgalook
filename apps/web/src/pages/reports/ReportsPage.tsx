@@ -8,14 +8,14 @@ import {
   type ReportKind,
   type ReportPeriod,
 } from '@galgalook/shared';
-import { FileSpreadsheet, Printer } from 'lucide-react';
+import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { fileOutput } from '../../adapters/files.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { useInstitutionSettings } from '../../api/institution.ts';
-import { downloadReportExcel, recordReportPrinted, useReport, type ReportChoice } from '../../api/reports.ts';
+import { downloadReportExcel, downloadReportPdf, recordReportPrinted, useReport, type ReportChoice } from '../../api/reports.ts';
 import { Field } from '../../components/Field.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
@@ -38,7 +38,8 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
   const yearParam = Number(params.get('year'));
   const year = Number.isInteger(yearParam) && yearParam >= REPORT_MIN_YEAR && yearParam <= thisYear ? yearParam : thisYear;
   const departmentId = params.get('department') || null;
-  const choice: ReportChoice = { kind, period, year, departmentId };
+  const includeNames = params.get('names') === '1';
+  const choice: ReportChoice = { kind, period, year, departmentId, includeNames };
   const update = (patch: Partial<ReportChoice>) => {
     const next = { ...choice, ...patch };
     setParams(
@@ -49,6 +50,8 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
         p.set('period', next.period);
         if (next.departmentId) p.set('department', next.departmentId);
         else p.delete('department');
+        if (next.includeNames) p.set('names', '1');
+        else p.delete('names');
         return p;
       },
       { replace: true },
@@ -58,9 +61,11 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
 }
 
 /**
- * "דוחות" (Phase 6a, computers only, all three roles): choose the report, the year, the period
- * (quarter / half / year of the calendar year) and optionally a department. The report is built
- * on the server; nothing here identifies a patient.
+ * "דוחות" (Phase 6a, computers only, all three roles): choose the report (a list with a line that
+ * explains it), the year, the period (quarter / half / year of the calendar year), optionally a
+ * department and "כולל שמות מטופלים"; then "תצוגה מקדימה" and, under it, three buttons of one size –
+ * "הורדה לאקסל", "הדפסה", "שמירה כ-PDF" (user, 2026-12-09). Every file / print is audited on the
+ * server; without "כולל שמות מטופלים" nothing in a report identifies a patient.
  */
 export function ReportsPage() {
   const [choice, update] = useReportChoice();
@@ -71,20 +76,20 @@ export function ReportsPage() {
   const years = Array.from({ length: thisYear - REPORT_MIN_YEAR + 1 }, (_, i) => thisYear - i);
   const departments = (catalogs.data?.departments ?? []).filter((d) => d.active !== false);
   const toast = useToast();
-  const [downloading, setDownloading] = useState(false);
+  const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null);
   const ready = report.data && !report.isPlaceholderData ? report.data : null;
   const institutionHeader = { name: institution.data?.name ?? null, logo: institution.data?.logo ?? null };
 
-  const downloadExcel = async () => {
-    setDownloading(true);
+  const download = async (format: 'xlsx' | 'pdf') => {
+    setBusy(format);
     try {
-      const file = await downloadReportExcel(choice);
+      const file = format === 'xlsx' ? await downloadReportExcel(choice) : await downloadReportPdf(choice);
       fileOutput.saveFile(file.fileName, file.data);
-      toast.show('קובץ האקסל ירד למחשב', 'success');
+      toast.show(format === 'xlsx' ? 'קובץ האקסל ירד למחשב' : 'קובץ ה-PDF ירד למחשב', 'success');
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'ההורדה נכשלה. נסו שוב.', 'error');
     } finally {
-      setDownloading(false);
+      setBusy(null);
     }
   };
   const print = () => {
@@ -92,33 +97,24 @@ export function ReportsPage() {
     void recordReportPrinted(choice).catch(() => undefined);
     fileOutput.printPage();
   };
+  const actionClass = buttonClass('secondary', 'w-full justify-center');
 
   return (
     <>
       <PageHeader title="דוחות" />
       <section className={`${cardClass} mb-6 space-y-5 p-4 sm:p-6`} aria-label="בחירת דוח" data-report-choice>
-        <fieldset>
-          <legend className="mb-2 font-medium text-navy-900">איזה דוח?</legend>
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {REPORT_KINDS.map((kind) => {
-              const checked = choice.kind === kind;
-              return (
-                <label
-                  key={kind}
-                  htmlFor={`report-kind-${kind}`}
-                  className={`grid cursor-pointer grid-cols-[auto_1fr] items-start gap-x-3 rounded-lg border-2 p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-600 ${
-                    checked ? 'border-teal-600 bg-teal-50' : 'border-navy-100 hover:border-navy-300'
-                  }`}
-                >
-                  <input id={`report-kind-${kind}`} type="radio" name="report-kind" value={kind} checked={checked} onChange={() => update({ kind })} className="row-span-2 mt-1.5 size-4 accent-teal-700" />
-                  <span className="font-semibold text-navy-950">{REPORT_LABELS[kind]}</span>
-                  <span className="text-sm text-navy-700">{REPORT_DESCRIPTIONS[kind]}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+          <Field label="דוח" hint={REPORT_DESCRIPTIONS[choice.kind]}>
+            {(props) => (
+              <select {...props} className={inputClass} value={choice.kind} onChange={(e) => update({ kind: e.target.value as ReportKind })} data-report-kind>
+                {REPORT_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {REPORT_LABELS[kind]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           <Field label="שנה">
             {(props) => (
               <select {...props} className={inputClass} value={choice.year} onChange={(e) => update({ year: Number(e.target.value) })}>
@@ -154,19 +150,28 @@ export function ReportsPage() {
             )}
           </Field>
         </div>
+        <div>
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
+            <input
+              type="checkbox"
+              className="size-5 accent-teal-700"
+              checked={choice.includeNames}
+              onChange={(e) => update({ includeNames: e.target.checked })}
+              aria-describedby="report-names-hint"
+              data-report-names
+            />
+            כולל שמות מטופלים
+          </label>
+          <p id="report-names-hint" className="text-sm text-navy-600">
+            רשימות הכיסאות יכללו את שם המטופל/ת שהכיסא משויך אליו/ה בסוף התקופה. דוח כזה מיועד לשימוש פנימי בלבד, וההפקה שלו נרשמת ביומן.
+          </p>
+        </div>
       </section>
 
-      <div className="mb-3 flex flex-wrap justify-end gap-2" data-report-actions>
-        <button type="button" className={buttonClass('secondary')} disabled={!ready || downloading} onClick={() => void downloadExcel()}>
-          <FileSpreadsheet aria-hidden="true" className="size-5" />
-          {downloading ? 'מכינים את הקובץ…' : 'הורדה לאקסל'}
-        </button>
-        <button type="button" className={buttonClass('primary')} disabled={!ready} onClick={print}>
-          <Printer aria-hidden="true" className="size-5" />
-          הדפסה / שמירה כ-PDF
-        </button>
-      </div>
-      <section className={`${cardClass} p-4 sm:p-6`} aria-live="polite" aria-busy={report.isFetching}>
+      <h2 className="mb-3 text-xl font-bold text-navy-950" id="report-preview-title">
+        תצוגה מקדימה
+      </h2>
+      <section className={`${cardClass} p-4 sm:p-6`} aria-labelledby="report-preview-title" aria-live="polite" aria-busy={report.isFetching} data-report-preview>
         {report.isPending ? (
           <LoadingState label="מכינים את הדוח…" />
         ) : report.isError ? (
@@ -177,8 +182,22 @@ export function ReportsPage() {
           </div>
         )}
       </section>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3" data-report-actions>
+        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('xlsx')}>
+          <FileSpreadsheet aria-hidden="true" className="size-5" />
+          {busy === 'xlsx' ? 'מכינים את הקובץ…' : 'הורדה לאקסל'}
+        </button>
+        <button type="button" className={actionClass} disabled={!ready} onClick={print}>
+          <Printer aria-hidden="true" className="size-5" />
+          הדפסה
+        </button>
+        <button type="button" className={actionClass} disabled={!ready || busy !== null} onClick={() => void download('pdf')}>
+          <FileDown aria-hidden="true" className="size-5" />
+          {busy === 'pdf' ? 'מכינים את הקובץ…' : 'שמירה כ-PDF'}
+        </button>
+      </div>
       {ready ? <ReportPrint view={ready} institution={institutionHeader} /> : null}
     </>
   );
 }
-

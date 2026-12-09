@@ -226,6 +226,7 @@ const cases: Case[] = [
   // Phase 6a: reports – all three roles (user decision 2026-12-08).
   { name: 'view reports', allowed: ALL, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1') },
   { name: 'export a report to Excel', allowed: ALL, run: (a) => a.post('/reports/excel', { kind: 'purchases', year: 2026, period: 'q1' }) },
+  { name: 'export a report to PDF', allowed: ALL, run: (a) => a.post('/reports/pdf', { kind: 'requests', year: 2026, period: 'q1' }) },
   { name: 'record a printed report', allowed: ALL, run: (a) => a.post('/reports/printed', { kind: 'purchases', year: 2026, period: 'q1' }) },
   {
     name: 'open a stocktake',
