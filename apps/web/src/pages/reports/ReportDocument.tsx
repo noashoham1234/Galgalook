@@ -1,5 +1,4 @@
-import { formatReportDate, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
-import { formatDateTime } from '../../lib/format.ts';
+import { PARTIAL_PERIOD_NOTE, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
 
 /**
  * One report as a document (Phase 6a): the header the Ministry of Health audits need – the
@@ -7,27 +6,33 @@ import { formatDateTime } from '../../lib/format.ts';
  * produced – then the notes and the tables. The same component prints (6b). No patient details:
  * the server never sends any.
  */
-export function ReportDocument({ view, institution }: { view: ReportView; institution: { name: string | null; logo: string | null } }) {
+export function ReportDocument({
+  view,
+  institution,
+  idPrefix = 'report',
+}: {
+  view: ReportView;
+  institution: { name: string | null; logo: string | null };
+  /** The screen copy and the printed copy are both in the page – their ids must differ. */
+  idPrefix?: string;
+}) {
+  const header = reportHeaderLines(view, institution.name);
   return (
-    <article className="space-y-6" aria-labelledby="report-title" data-report={view.kind}>
+    <article className="space-y-6" aria-labelledby={`${idPrefix}-title`} data-report={view.kind}>
       <header className="flex items-start justify-between gap-6 border-b-2 border-navy-900 pb-4" data-report-header>
         <div className="min-w-0 space-y-1">
-          {institution.name ? <p className="text-lg font-semibold text-navy-800">{institution.name}</p> : null}
-          <h2 id="report-title" className="text-2xl font-bold text-navy-950">
+          {header.institution ? <p className="text-lg font-semibold text-navy-800">{header.institution}</p> : null}
+          <h2 id={`${idPrefix}-title`} className="text-2xl font-bold text-navy-950">
             {view.title}
           </h2>
           <p className="text-navy-800" data-report-period>
-            {view.periodLabel}{' '}
-            <span className="ltr-nums whitespace-nowrap">
-              ({formatReportDate(view.startDate)} – {formatReportDate(view.lastDate)})
-            </span>
+            {header.period}
           </p>
           <p className="text-navy-800" data-report-department>
-            {view.department ? `מחלקת ${view.department.name}` : 'כל המחלקות'}
+            {header.department}
           </p>
           <p className="text-sm text-navy-600" data-report-produced>
-            הופק ב-<span className="ltr-nums">{formatDateTime(view.producedAt)}</span>
-            {view.producedBy ? ` על ידי ${view.producedBy}` : ''}
+            {header.produced}
           </p>
         </div>
         {institution.logo ? <img src={institution.logo} alt="" className="max-h-20 max-w-40 shrink-0 object-contain" /> : null}
@@ -35,11 +40,7 @@ export function ReportDocument({ view, institution }: { view: ReportView; instit
 
       {view.partial || view.notes.length ? (
         <ul className="list-disc space-y-1 ps-5 text-navy-800" data-report-notes>
-          {view.partial ? (
-            <li>
-              התקופה עוד לא הסתיימה – המצב &quot;בסוף התקופה&quot; הוא נכון ל-<span className="ltr-nums">{formatDateTime(view.asOf)}</span>.
-            </li>
-          ) : null}
+          {view.partial ? <li>{PARTIAL_PERIOD_NOTE(view.asOf)}</li> : null}
           {view.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}

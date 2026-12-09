@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { formatAssetCode, type DashboardSummary, type ReportView } from '@galgalook/shared';
+import { formatAssetCode, type DashboardSummary, type ReportExcelFile, type ReportView } from '@galgalook/shared';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createTestApp, loginAs } from '../../test/app.ts';
@@ -219,6 +220,35 @@ describe('reports – a timeline with known dates (2026)', () => {
     const q2 = await report(manager, 'kind=requests&year=2026&period=q2');
     expect(table(q2, 'לפי דגם ומידה').rows).toEqual([['TIS', '45X40', 0, 0, 1, 0, 0]]);
     expect(table(await report(manager, 'kind=requests&year=2026&period=q3'), 'לפי דגם ומידה').rows).toEqual([]);
+  });
+
+  it('Excel (6b): a right-to-left sheet with the header, the tables and the totals; numbers and dates typed; audited', async () => {
+    await prisma.institutionSettings.upsert({ where: { id: 1 }, create: { id: 1, name: 'מוסד לבדיקה', stripColor: '#5f7f6f', departmentColor: '#8b1a1a' }, update: { name: 'מוסד לבדיקה' } });
+    const res = await physio.post('/reports/excel', { kind: 'retired', year: 2026, period: 'q1' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const file = res.body as ReportExcelFile;
+    expect(file.fileName).toBe('כיסאות שהוצאו משימוש – רבעון 1 (ינואר–מרץ) 2026.xlsx');
+    const zip = unzipSync(new Uint8Array(Buffer.from(file.contentBase64, 'base64')));
+    const sheet = strFromU8(zip['xl/worksheets/sheet1.xml']!);
+    const strings = strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
+    const text = sheet + strings;
+    expect(sheet).toContain('rightToLeft="1"');
+    for (const expected of ['מוסד לבדיקה', 'כיסאות שהוצאו משימוש', 'רבעון 1 (ינואר–מרץ) 2026 (01/01/2026 – 31/03/2026)', 'כל המחלקות', 'על ידי physio', 'לפי דגם ומידה', 'סה״כ', await codeOf(ids.c), 'שבר במסגרת']) {
+      expect(text, expected).toContain(expected);
+    }
+    // The count is a number cell, not text.
+    expect(sheet).toMatch(/<c r="[A-Z]+\d+"[^>]*><v>1<\/v><\/c>/);
+    expect(text).not.toContain('דוחפלוני');
+
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ kind: 'retired', year: 2026, period: 'q1', format: 'xlsx', department: null });
+  });
+
+  it('printing (6b) is recorded too; a department is named in the audit', async () => {
+    expect((await board.post('/reports/printed', { kind: 'inventory', year: 2026, period: 'q1', departmentId: ids.spir })).status).toBe(204);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
+    expect(audit.after).toMatchObject({ kind: 'inventory', format: 'print', department: 'ספיר' });
+    expect((await board.post('/reports/excel', { kind: 'nope', year: 2026, period: 'q1' })).status).toBe(400);
   });
 
   it('never a patient name, in any report', async () => {

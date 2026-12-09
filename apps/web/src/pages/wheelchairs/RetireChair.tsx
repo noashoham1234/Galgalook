@@ -72,10 +72,14 @@ export function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: (
             className={`${inputClass} py-2`}
             value={reason}
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? `${fieldId}-error` : undefined}
+            aria-describedby={[`${fieldId}-hint`, error ? `${fieldId}-error` : null].filter(Boolean).join(' ')}
             onChange={(e) => setReason(e.target.value)}
             data-autofocus
           />
+          {/* The reason is printed in the "הוצאו משימוש" report (6a) – never a patient's name (user, 2026-12-08). */}
+          <p id={`${fieldId}-hint`} className="text-sm text-navy-600" data-retire-hint>
+            בלי שמות מטופלים או פרטים מזהים.
+          </p>
           {error ? (
             <p id={`${fieldId}-error`} className="text-sm font-medium text-red-700">
               {error}

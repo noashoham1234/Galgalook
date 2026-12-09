@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { homeHeading, loginViaApi, openChairMenu } from './fixtures.ts';
+import { ADMIN, homeHeading, loginViaApi, openChairMenu } from './fixtures.ts';
 
 // The app is closed without a login (Phase 2c).
 test.beforeEach(async ({ page }) => {
@@ -211,4 +211,39 @@ test('no screen scrolls sideways (larger text, phone and desktop)', async ({ pag
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, path).toBeLessThanOrEqual(1);
   }
+});
+
+test('retiring: the reason field says "בלי שמות מטופלים או פרטים מזהים" (it is printed in the reports – 2026-12-08)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the computer chair page');
+  const login = await page.request.post('/api/v1/auth/login', {
+    headers: { 'x-galgalook-client': 'web' },
+    data: { fullName: ADMIN.fullName, password: ADMIN.password },
+  });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  const catalogs = await (await page.request.get('/api/v1/catalogs', { headers })).json();
+  const chair = await (
+    await page.request.post('/api/v1/wheelchairs', {
+      headers,
+      data: {
+        modelId: catalogs.models[0].id,
+        seatSizeId: catalogs.seatSizes[0].id,
+        condition: 'ready',
+        storageLocationId: catalogs.locations.find((l: { type: string }) => l.type === 'storage').id,
+        manufacturer: '',
+        serialNumber: '',
+        acquisitionDate: '',
+        footrestType: '',
+        armrestType: '',
+        notes: '',
+      },
+    })
+  ).json();
+  await loginViaApi(page, ADMIN);
+  await page.goto(`/wheelchairs/${chair.id}`);
+  await openChairMenu(page);
+  await page.getByRole('button', { name: /הוצאה משימוש/ }).click();
+  const dialog = page.getByRole('alertdialog', { name: `הוצאה משימוש של ${chair.assetCode}` });
+  await expect(dialog.locator('[data-retire-hint]')).toHaveText('בלי שמות מטופלים או פרטים מזהים.');
+  await expect(dialog.getByRole('textbox', { name: /סיבה/ })).toHaveAccessibleDescription('בלי שמות מטופלים או פרטים מזהים.');
+  await dialog.getByRole('button', { name: 'ביטול' }).click();
 });

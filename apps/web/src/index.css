@@ -156,3 +156,26 @@ input[type='date']::-webkit-date-and-time-value {
     page-break-after: auto;
   }
 }
+
+/* Reports (6b): smaller text on paper; table headers repeat on every page; rows are never split. */
+@media print {
+  html:has(.report-print) {
+    font-size: 70%;
+  }
+  .report-print {
+    color: #000;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .report-print thead {
+    display: table-header-group;
+  }
+  .report-print tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .report-print h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

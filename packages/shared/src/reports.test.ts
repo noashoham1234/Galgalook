@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatReportDate, jerusalemDayStart, periodLabel, periodRange, reportFileTitle, reportQuerySchema } from './reports.ts';
+import { formatReportDate, jerusalemDayStart, periodLabel, periodRange, reportFileName, reportFileTitle, reportQuerySchema } from './reports.ts';
 
 describe('report periods (calendar year)', () => {
   it('quarters, halves and the year: first day, the day after, the last day', () => {
@@ -28,6 +28,10 @@ describe('report periods (calendar year)', () => {
     expect(reportQuerySchema.parse({ kind: 'inventory', year: '2026', period: 'q1' })).toEqual({ kind: 'inventory', year: 2026, period: 'q1', departmentId: null });
     expect(reportQuerySchema.safeParse({ kind: 'x', year: '2026', period: 'q1' }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ kind: 'inventory', year: '1999', period: 'q1' }).success).toBe(false);
+  });
+
+  it('the file name has no characters Windows refuses', () => {
+    expect(reportFileName({ title: 'א/ב\\ג:ד', periodLabel: 'שנה שלמה 2026', department: null }, 'xlsx')).toBe('א-ב-ג-ד – שנה שלמה 2026.xlsx');
   });
 
   it('the file / print title', () => {

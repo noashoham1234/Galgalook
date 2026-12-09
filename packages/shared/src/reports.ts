@@ -182,3 +182,42 @@ export function reportFileTitle(view: Pick<ReportView, 'title' | 'periodLabel' |
 export const REPORT_MESSAGES = {
   departmentNotFound: 'המחלקה לא נמצאה.',
 } as const;
+
+/** "08/12/2026 17:12" (Israel time). */
+export function formatReportDateTime(value: string | Date): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(typeof value === 'string' ? new Date(value) : value)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+
+/** A file name without characters Windows refuses: "רכישות – רבעון 2 (אפריל–יוני) 2026.xlsx". */
+export function reportFileName(view: Pick<ReportView, 'title' | 'periodLabel' | 'department'>, extension: string): string {
+  return `${reportFileTitle(view).replace(/[\\/:*?"<>|]+/g, '-')}.${extension}`;
+}
+
+/** The header lines of a report – the same on the screen, in Excel and on paper. */
+export function reportHeaderLines(view: ReportView, institutionName: string | null): { institution: string | null; period: string; department: string; produced: string } {
+  return {
+    institution: institutionName,
+    period: `${view.periodLabel} (${formatReportDate(view.startDate)} – ${formatReportDate(view.lastDate)})`,
+    department: view.department ? `מחלקת ${view.department.name}` : 'כל המחלקות',
+    produced: `הופק ב-${formatReportDateTime(view.producedAt)}${view.producedBy ? ` על ידי ${view.producedBy}` : ''}`,
+  };
+}
+
+export const PARTIAL_PERIOD_NOTE = (asOf: string) => `התקופה עוד לא הסתיימה – המצב "בסוף התקופה" הוא נכון ל-${formatReportDateTime(asOf)}.`;
+
+export const REPORT_EXPORT_FORMATS = ['xlsx', 'print'] as const;
+export type ReportExportFormat = (typeof REPORT_EXPORT_FORMATS)[number];
+
+/** The Excel file, sent as JSON (the login and renewal of `authedRequest` stay the same). */
+export interface ReportExcelFile {
+  fileName: string;
+  /** base64 of the .xlsx bytes. */
+  contentBase64: string;
+}
+
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

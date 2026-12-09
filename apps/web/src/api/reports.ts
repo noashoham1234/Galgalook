@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { ReportKind, ReportPeriod, ReportView } from '@galgalook/shared';
+import { XLSX_MIME, type ReportExcelFile, type ReportKind, type ReportPeriod, type ReportView } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** "דוחות" (Phase 6a) – always the real API. */
@@ -24,4 +24,20 @@ export function useReport(choice: ReportChoice) {
     // Changing a choice keeps the last report on the screen until the new one arrives.
     placeholderData: keepPreviousData,
   });
+}
+
+/** "הורדה לאקסל" (6b): the server builds the file and records the export. */
+export async function downloadReportExcel(choice: ReportChoice): Promise<{ fileName: string; data: Blob }> {
+  const file = await authedRequest<ReportExcelFile>('/reports/excel', { method: 'POST', body: choiceBody(choice) });
+  const bytes = Uint8Array.from(atob(file.contentBase64), (c) => c.charCodeAt(0));
+  return { fileName: file.fileName, data: new Blob([bytes], { type: XLSX_MIME }) };
+}
+
+/** Records "הדפסה / שמירה כ-PDF" in the audit log (6b). */
+export function recordReportPrinted(choice: ReportChoice): Promise<void> {
+  return authedRequest<void>('/reports/printed', { method: 'POST', body: choiceBody(choice) });
+}
+
+function choiceBody(choice: ReportChoice) {
+  return { kind: choice.kind, year: choice.year, period: choice.period, ...(choice.departmentId ? { departmentId: choice.departmentId } : {}) };
 }

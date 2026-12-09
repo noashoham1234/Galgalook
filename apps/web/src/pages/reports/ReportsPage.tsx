@@ -8,15 +8,21 @@ import {
   type ReportKind,
   type ReportPeriod,
 } from '@galgalook/shared';
+import { FileSpreadsheet, Printer } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { fileOutput } from '../../adapters/files.ts';
+import { ApiError } from '../../api/http.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { useInstitutionSettings } from '../../api/institution.ts';
-import { useReport, type ReportChoice } from '../../api/reports.ts';
+import { downloadReportExcel, recordReportPrinted, useReport, type ReportChoice } from '../../api/reports.ts';
 import { Field } from '../../components/Field.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
-import { cardClass, inputClass } from '../../components/ui.ts';
+import { useToast } from '../../components/toast-context.ts';
+import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { ReportDocument } from './ReportDocument.tsx';
+import { ReportPrint } from './ReportPrint.tsx';
 
 /** The quarter we are in (Israel time is close enough for a default). */
 function currentQuarter(now = new Date()): ReportPeriod {
@@ -64,6 +70,28 @@ export function ReportsPage() {
   const thisYear = new Date().getFullYear();
   const years = Array.from({ length: thisYear - REPORT_MIN_YEAR + 1 }, (_, i) => thisYear - i);
   const departments = (catalogs.data?.departments ?? []).filter((d) => d.active !== false);
+  const toast = useToast();
+  const [downloading, setDownloading] = useState(false);
+  const ready = report.data && !report.isPlaceholderData ? report.data : null;
+  const institutionHeader = { name: institution.data?.name ?? null, logo: institution.data?.logo ?? null };
+
+  const downloadExcel = async () => {
+    setDownloading(true);
+    try {
+      const file = await downloadReportExcel(choice);
+      fileOutput.saveFile(file.fileName, file.data);
+      toast.show('קובץ האקסל ירד למחשב', 'success');
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : 'ההורדה נכשלה. נסו שוב.', 'error');
+    } finally {
+      setDownloading(false);
+    }
+  };
+  const print = () => {
+    // Recorded in the audit log; the print window opens at once (browsers block a late one).
+    void recordReportPrinted(choice).catch(() => undefined);
+    fileOutput.printPage();
+  };
 
   return (
     <>
@@ -128,6 +156,16 @@ export function ReportsPage() {
         </div>
       </section>
 
+      <div className="mb-3 flex flex-wrap justify-end gap-2" data-report-actions>
+        <button type="button" className={buttonClass('secondary')} disabled={!ready || downloading} onClick={() => void downloadExcel()}>
+          <FileSpreadsheet aria-hidden="true" className="size-5" />
+          {downloading ? 'מכינים את הקובץ…' : 'הורדה לאקסל'}
+        </button>
+        <button type="button" className={buttonClass('primary')} disabled={!ready} onClick={print}>
+          <Printer aria-hidden="true" className="size-5" />
+          הדפסה / שמירה כ-PDF
+        </button>
+      </div>
       <section className={`${cardClass} p-4 sm:p-6`} aria-live="polite" aria-busy={report.isFetching}>
         {report.isPending ? (
           <LoadingState label="מכינים את הדוח…" />
@@ -135,10 +173,11 @@ export function ReportsPage() {
           <ErrorState onRetry={() => void report.refetch()} />
         ) : (
           <div className={report.isPlaceholderData ? 'opacity-60' : undefined}>
-            <ReportDocument view={report.data} institution={{ name: institution.data?.name ?? null, logo: institution.data?.logo ?? null }} />
+            <ReportDocument view={report.data} institution={institutionHeader} />
           </div>
         )}
       </section>
+      {ready ? <ReportPrint view={ready} institution={institutionHeader} /> : null}
     </>
   );
 }
