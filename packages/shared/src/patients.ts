@@ -104,6 +104,14 @@ export function cleanNameAuto(names: Record<NamePart, string | null>, auto: Name
   };
 }
 
+/** An optional catalog id in a form: "" / null = none, missing = unchanged. */
+const optionalId = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((v) => (v === undefined ? undefined : v ? v : null));
+
 export const patientFormSchema = z
   .object({
   firstName: hebrewNameField('שם פרטי'),
@@ -121,6 +129,12 @@ export const patientFormSchema = z
   nameAuto: nameAutoSchema,
   /** "ציוד נלווה" of the patient (4R-e). Missing = unchanged (a new patient: none). */
   accessoryIds: z.array(z.string().min(1)).max(50).optional(),
+  /**
+   * "מתאים ל…" ("one door", 2026-12-09): the model and the seat size that suit the patient – each
+   * optional ("" = none), only for suggestions. Missing = unchanged.
+   */
+  fitModelId: optionalId,
+  fitSeatSizeId: optionalId,
   /**
    * Same first and last name as a patient who is in the institution: the server
    * answers with a warning first; the user may continue by sending true.
@@ -194,6 +208,23 @@ export interface PatientListItem {
   accessories: Array<{ id: string; name: string; active: boolean }>;
   /** When the patient was added ("נוסף/ה ב-…" tells two patients with the same name apart; "האחרון שנוסף קודם"). */
   createdAt: string;
+  /** "מתאים ל…" – the model and seat size that suit the patient (either may be missing); null = nothing set. */
+  fit: PatientFit | null;
+}
+
+/** "מתאים ל…" (2026-12-09): suggestions only, never a rule. */
+export interface PatientFit {
+  modelId: string | null;
+  modelName: string | null;
+  seatSizeId: string | null;
+  seatSizeLabel: string | null;
+}
+
+/** "ריקליינר 45X40", "ריקליינר", "45X40" – or null when nothing is set. */
+export function fitLabel(fit: PatientFit | null): string | null {
+  if (!fit) return null;
+  const text = [fit.modelName, fit.seatSizeLabel].filter(Boolean).join(' ');
+  return text || null;
 }
 
 /** Patient lists (2026-12-07): by name (last name, then first name) – the default – or the newest first. */

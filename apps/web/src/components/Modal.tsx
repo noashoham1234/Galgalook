@@ -10,6 +10,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 /**
  * Accessible modal: traps Tab focus, closes on Escape, restores focus on close.
  * `placement="side"` renders a drawer from the start (right) edge for mobile menus.
+ * `placement="panel"` ("one door", 2026-12-09): on a computer a panel on the LEFT (end) edge with a
+ * light backdrop, so the list on the right stays in view; on a phone a sheet that rises from the bottom.
  */
 export function Modal({
   open,
@@ -26,7 +28,7 @@ export function Modal({
   title: string;
   children: ReactNode;
   role?: 'dialog' | 'alertdialog';
-  placement?: 'center' | 'side';
+  placement?: 'center' | 'side' | 'panel';
   /** 'lg' for dialogs with lists or choices side by side (computers); phones always use the full width. */
   size?: 'md' | 'lg';
   /**
@@ -86,7 +88,9 @@ export function Modal({
   if (!open) return null;
 
   const panelClass =
-    placement === 'side'
+    placement === 'panel'
+      ? 'fixed inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white shadow-2xl lg:inset-x-auto lg:inset-y-0 lg:end-0 lg:max-h-none lg:w-[32rem] lg:rounded-none'
+      : placement === 'side'
       ? // The side menu: from the right (RTL start), navy for its full height, scrolls inside.
         'fixed inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-navy-900 shadow-xl'
       : // Never taller than the screen. The title and the ModalFooter buttons stay in view;
@@ -95,7 +99,7 @@ export function Modal({
 
   return createPortal(
     <div className={`fixed inset-0 z-50 ${placement === 'center' ? 'flex items-center justify-center p-4' : ''}`}>
-      <div aria-hidden="true" className="fixed inset-0 bg-navy-950/50" onClick={onClose} />
+      <div aria-hidden="true" className={`fixed inset-0 ${placement === 'panel' ? 'bg-navy-950/40 lg:bg-navy-950/15' : 'bg-navy-950/50'}`} onClick={onClose} />
       <div
         ref={panelRef}
         role={role}

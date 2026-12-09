@@ -33,6 +33,8 @@ export const PATIENT_MESSAGES = {
   notFound: 'המטופל/ת לא נמצא/ה.',
   departmentMissing: 'יש לבחור מחלקה פעילה מהרשימה.',
   accessoryMissing: 'יש לבחור ציוד נלווה מהרשימה.',
+  fitModelMissing: 'יש לבחור דגם מהרשימה.',
+  fitSeatSizeMissing: 'יש לבחור מידה מהרשימה.',
 } as const;
 
 const fieldError = (path: string, message: string) => new BadRequestException({ statusCode: 400, message, errors: [{ path, message }] });
@@ -53,6 +55,8 @@ const patientInclude = {
   },
   chairRequests: { where: activeRequestWhere, include: activeRequestInclude, take: 1 },
   accessories: { include: { accessoryType: true } },
+  fitModel: { select: { id: true, name: true } },
+  fitSeatSize: { select: { id: true, widthCm: true, depthCm: true } },
 } satisfies Prisma.PatientInclude;
 type PatientRow = Prisma.PatientGetPayload<{ include: typeof patientInclude }>;
 
@@ -90,6 +94,15 @@ function toListItem(p: PatientRow): PatientListItem {
       .map((a) => ({ id: a.accessoryType.id, name: a.accessoryType.name, active: a.accessoryType.active }))
       .sort((a, b) => a.name.localeCompare(b.name, 'he')),
     createdAt: p.createdAt.toISOString(),
+    fit:
+      p.fitModel || p.fitSeatSize
+        ? {
+            modelId: p.fitModel?.id ?? null,
+            modelName: p.fitModel?.name ?? null,
+            seatSizeId: p.fitSeatSize?.id ?? null,
+            seatSizeLabel: p.fitSeatSize ? formatSeatSize(p.fitSeatSize) : null,
+          }
+        : null,
   };
 }
 
@@ -232,6 +245,35 @@ export class PatientsService {
   }
 
   /**
+   * "מתאים ל…" (2026-12-09): sets the model / seat size sent (undefined = unchanged, null = none).
+   * Only active catalog rows, or the ones the patient already has. Returns the names before / after
+   * for the audit log, or null when nothing changed.
+   */
+  private async setFit(
+    tx: Tx,
+    patientId: string,
+    current: { fitModelId: string | null; fitSeatSizeId: string | null },
+    wanted: { fitModelId?: string | null; fitSeatSizeId?: string | null },
+  ): Promise<{ before: { model: string | null; seatSize: string | null }; after: { model: string | null; seatSize: string | null } } | null> {
+    const modelId = wanted.fitModelId === undefined ? current.fitModelId : wanted.fitModelId;
+    const seatSizeId = wanted.fitSeatSizeId === undefined ? current.fitSeatSizeId : wanted.fitSeatSizeId;
+    if (modelId === current.fitModelId && seatSizeId === current.fitSeatSizeId) return null;
+    const ids = (x: Array<string | null>) => x.filter((v): v is string => isUuid(v ?? undefined));
+    const models = await tx.wheelchairModel.findMany({ where: { id: { in: ids([modelId, current.fitModelId]) } } });
+    const sizes = await tx.seatSize.findMany({ where: { id: { in: ids([seatSizeId, current.fitSeatSizeId]) } } });
+    const model = models.find((m) => m.id === modelId);
+    const size = sizes.find((z) => z.id === seatSizeId);
+    if (modelId && (!model || (!model.active && modelId !== current.fitModelId))) throw fieldError('fitModelId', PATIENT_MESSAGES.fitModelMissing);
+    if (seatSizeId && (!size || (!size.active && seatSizeId !== current.fitSeatSizeId))) throw fieldError('fitSeatSizeId', PATIENT_MESSAGES.fitSeatSizeMissing);
+    await tx.patient.update({ where: { id: patientId }, data: { fitModelId: modelId, fitSeatSizeId: seatSizeId } });
+    const label = (m: string | null, z: string | null) => ({
+      model: m ? (models.find((x) => x.id === m)?.name ?? null) : null,
+      seatSize: z ? ((v) => (v ? formatSeatSize(v) : null))(sizes.find((x) => x.id === z)) : null,
+    });
+    return { before: label(current.fitModelId, current.fitSeatSizeId), after: label(modelId, seatSizeId) };
+  }
+
+  /**
    * Same first + last name as another patient who is in the institution: a
    * warning (409, code DUPLICATE_PATIENT_NAME) unless the user chose to continue.
    */
@@ -326,12 +368,13 @@ export class PatientsService {
       await this.warnSameName(tx, values);
       const created = await tx.patient.create({ data: snapshot(values) });
       const accessories = await this.setAccessories(tx, created.id, values.accessoryIds ?? []);
+      const fit = await this.setFit(tx, created.id, { fitModelId: null, fitSeatSizeId: null }, values);
       await writeAudit(tx, {
         actorId,
         action: 'patient.created',
         entityType: 'patient',
         entityId: created.id,
-        after: { ...snapshot(values), ...(accessories ? { accessories: accessories.after } : {}) },
+        after: { ...snapshot(values), ...(accessories ? { accessories: accessories.after } : {}), ...(fit ? { fit: fit.after } : {}) },
       });
       return created.id;
     });
@@ -358,7 +401,9 @@ export class PatientsService {
       const changed = (Object.keys(after) as Array<keyof Snapshot>).filter((k) => before[k] !== after[k]);
       // "ציוד נלווה" (4R-e): sent = replace the set; missing = unchanged.
       const accessories = values.accessoryIds === undefined ? null : await this.setAccessories(tx, id, values.accessoryIds);
-      if (changed.length === 0 && !accessories) return;
+      // "מתאים ל…": sent = set; missing = unchanged.
+      const fit = await this.setFit(tx, id, current, values);
+      if (changed.length === 0 && !accessories && !fit) return;
 
       if (changed.length) await tx.patient.update({ where: { id }, data: after });
       await writeAudit(tx, {
@@ -366,8 +411,16 @@ export class PatientsService {
         action: 'patient.updated',
         entityType: 'patient',
         entityId: id,
-        before: { ...Object.fromEntries(changed.map((k) => [k, before[k]])), ...(accessories ? { accessories: accessories.before } : {}) },
-        after: { ...Object.fromEntries(changed.map((k) => [k, after[k]])), ...(accessories ? { accessories: accessories.after } : {}) },
+        before: {
+          ...Object.fromEntries(changed.map((k) => [k, before[k]])),
+          ...(accessories ? { accessories: accessories.before } : {}),
+          ...(fit ? { fit: fit.before } : {}),
+        },
+        after: {
+          ...Object.fromEntries(changed.map((k) => [k, after[k]])),
+          ...(accessories ? { accessories: accessories.after } : {}),
+          ...(fit ? { fit: fit.after } : {}),
+        },
       });
 
       // Left the institution with a PRIVATE chair: the chair leaves with them (4R-e) – the

@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  formatSeatSize,
   DUPLICATE_PATIENT_NAME,
   NO_AUTO_NAMES,
   PATIENT_PRESENCES,
@@ -58,6 +59,21 @@ export function PatientDialog({
     ...(catalogs.data?.accessories ?? []),
     ...(patient?.accessories ?? []).filter((a) => !a.active && !(catalogs.data?.accessories ?? []).some((c) => c.id === a.id)),
   ];
+  // "מתאים ל…" ("one door", 2026-12-09): optional model + seat size, only for suggestions.
+  const [fitModelId, setFitModelId] = useState(patient?.fit?.modelId ?? '');
+  const [fitSeatSizeId, setFitSeatSizeId] = useState(patient?.fit?.seatSizeId ?? '');
+  const fitModels = [
+    ...(catalogs.data?.models ?? []).map((m) => ({ id: m.id, name: m.name })),
+    ...(patient?.fit?.modelId && !(catalogs.data?.models ?? []).some((m) => m.id === patient.fit!.modelId)
+      ? [{ id: patient.fit.modelId, name: patient.fit.modelName ?? '' }]
+      : []),
+  ];
+  const fitSizes = [
+    ...(catalogs.data?.seatSizes ?? []).map((z) => ({ id: z.id, name: formatSeatSize(z) })),
+    ...(patient?.fit?.seatSizeId && !(catalogs.data?.seatSizes ?? []).some((z) => z.id === patient.fit!.seatSizeId)
+      ? [{ id: patient.fit.seatSizeId, name: patient.fit.seatSizeLabel ?? '' }]
+      : []),
+  ];
   const save = useSavePatient();
   const toast = useToast();
   const [formError, setFormError] = useState<string | null>(null);
@@ -94,7 +110,7 @@ export function PatientDialog({
   const submit = async (values: PatientFormValues, allowDuplicateName: boolean) => {
     setFormError(null);
     try {
-      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName, accessoryIds } });
+      const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName, accessoryIds, fitModelId, fitSeatSizeId } });
       if (moving && patient?.currentChair) {
         toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
         onMovedWithChair?.(saved);
@@ -290,6 +306,38 @@ export function PatientDialog({
               ))}
             </div>
           )}
+        </fieldset>
+        <fieldset data-patient-fit>
+          <legend className="mb-1 font-medium text-navy-900">מתאים ל…</legend>
+          <p id="patient-fit-hint" className="mb-2 text-sm text-navy-600">
+            רשות. מתמלא לבד מהכיסא הראשון, ועוזר להציע כיסא מתאים. לא חוסם שום דבר.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="דגם">
+              {(props) => (
+                <select {...props} aria-describedby="patient-fit-hint" className={inputClass} value={fitModelId} onChange={(e) => setFitModelId(e.target.value)}>
+                  <option value="">לא נקבע</option>
+                  {fitModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="מידה">
+              {(props) => (
+                <select {...props} aria-describedby="patient-fit-hint" className={inputClass} value={fitSeatSizeId} onChange={(e) => setFitSeatSizeId(e.target.value)}>
+                  <option value="">לא נקבעה</option>
+                  {fitSizes.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
         </fieldset>
         {sameNameWarning ? (
           <div role="alert" className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">

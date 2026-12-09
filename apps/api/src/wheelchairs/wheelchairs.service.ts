@@ -38,6 +38,7 @@ import type { Prisma } from '../generated/prisma/client.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { receiveRequestsForNewChairs } from '../notifications/notify.ts';
 import { openRepairRecord } from '../repairs/repair-records.ts';
+import { fillFitFromChair } from '../patients/patient-fit.ts';
 import {
   assignmentInclude,
   chairInclude,
@@ -378,6 +379,7 @@ export class WheelchairsService {
       });
       if (owner) {
         await tx.assignment.create({ data: { wheelchairId: created.id, patientId: owner.id, startedAt: at, assignedById: actorId } });
+        await fillFitFromChair(tx, owner.id, created.id);
         await tx.patient.update({ where: { id: owner.id }, data: { waitingSince: null } });
         await tx.locationEvent.create({
           data: { wheelchairId: created.id, toLocationId: owner.department.location!.id, at, reason: MOVE_REASONS.privateReceived, actorId },

@@ -114,6 +114,7 @@ model WheelchairModel {
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
   receiptLines  ReceiptLine[]
+  fitPatients   Patient[]      @relation("PatientFitModel")
 
   @@map("wheelchair_models")
 }
@@ -129,6 +130,7 @@ model SeatSize {
   wheelchairs   Wheelchair[]
   chairRequests ChairRequest[]
   receiptLines  ReceiptLine[]
+  fitPatients   Patient[]      @relation("PatientFitSeatSize")
 
   @@unique([widthCm, depthCm])
   @@map("seat_sizes")
@@ -181,6 +183,12 @@ model Patient {
   accessories     PatientAccessory[]
   /// Private chairs this patient owns ("פרטי").
   ownedChairs     Wheelchair[]       @relation("ChairOwner")
+  /// "מתאים ל…" ("one door", 2026-12-09): the model and seat size that suit the patient – suggestions only.
+  /// Filled from the first chair while empty; edited in the patient form.
+  fitModelId      String?            @map("fit_model_id") @db.Uuid
+  fitModel        WheelchairModel?   @relation("PatientFitModel", fields: [fitModelId], references: [id], onDelete: Restrict)
+  fitSeatSizeId   String?            @map("fit_seat_size_id") @db.Uuid
+  fitSeatSize     SeatSize?          @relation("PatientFitSeatSize", fields: [fitSeatSizeId], references: [id], onDelete: Restrict)
 
   @@index([departmentId])
   @@index([lastName, firstName])

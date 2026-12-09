@@ -1,4 +1,4 @@
-import { ASSIGNMENT_MESSAGES } from '@galgalook/shared';
+import { ASSIGNMENT_MESSAGES, fitLabel } from '@galgalook/shared';
 import { ArrowLeftRight, ArrowRight, History, PackageOpen, Pencil, Printer, Accessibility, ClipboardList, ClipboardPlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -142,6 +142,11 @@ export function PatientDetailPage() {
                 ))}
               </ul>
             )}
+          </Section>
+          <Section title="מתאים ל…">
+            <p className="text-navy-800" data-patient-fit-line>
+              {fitLabel(p.fit) ?? 'לא נקבע'}
+            </p>
           </Section>
           <Section title="הכיסא הנוכחי">
             {chair ? (

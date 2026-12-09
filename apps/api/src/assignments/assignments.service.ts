@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service.ts';
 import { PATIENT_MESSAGES } from '../patients/patients.service.ts';
 import { notifyMatchingChair } from '../notifications/notify.ts';
 import { syncRepairWithCondition } from '../repairs/repair-records.ts';
+import { fillFitFromChair } from '../patients/patient-fit.ts';
 import { CHAIR_MESSAGES } from '../wheelchairs/wheelchairs.service.ts';
 
 type Tx = Prisma.TransactionClient;
@@ -130,6 +131,8 @@ export class AssignmentsService {
   /** Starts an assignment (chair leaves its storage room for the patient's department). */
   private static async start(tx: Tx, actorId: string, chair: ChairState, patient: PatientState, note: string | null, reason: string, at: Date, temporary = false) {
     await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: patient.id, startedAt: at, assignedById: actorId, startNote: note, temporary } });
+    // "מתאים ל…" is filled from the patient's own chair while empty (never from a temporary one).
+    if (!temporary) await fillFitFromChair(tx, patient.id, chair.id);
     // Assigned: the location is the patient's department, so the chair keeps no storage room.
     await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
     await tx.locationEvent.create({
@@ -385,6 +388,7 @@ export class AssignmentsService {
         const chair = chairs.get(link.wheelchairId)!;
         const fromId = holderOf(link.wheelchairId);
         await tx.assignment.create({ data: { wheelchairId: chair.id, patientId: patient.id, startedAt: at, assignedById: actorId, startNote: input.note } });
+        await fillFitFromChair(tx, patient.id, chair.id);
         await tx.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
         await tx.locationEvent.create({
           data: {
