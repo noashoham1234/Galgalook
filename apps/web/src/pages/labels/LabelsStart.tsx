@@ -106,7 +106,7 @@ function PickPatients({ onDone, onManual }: { onDone: (ids: string[]) => void; o
       {selected.size > 0 ? (
         <PrintSelectionBar
           countLabel={selected.size === 1 ? 'נבחר/ה מטופל/ת אחד/ת' : `נבחרו ${selected.size} מטופלים`}
-          printLabel="הדפסת מדבקות שם"
+          printLabel="הדפסת שם"
           onPrint={() => onDone([...selected])}
           onClear={() => setSelected(new Set())}
         />
@@ -159,7 +159,7 @@ function PickChairs({ onDone }: { onDone: (ids: string[]) => void }) {
     {selected.size > 0 ? (
       <PrintSelectionBar
         countLabel={selected.size === 1 ? 'נבחר כיסא אחד' : `נבחרו ${selected.size} כיסאות`}
-        printLabel="הדפסת ברקודים"
+        printLabel="הדפסת ברקוד"
         onPrint={() => onDone([...selected])}
         onClear={() => setSelected(new Set())}
       />

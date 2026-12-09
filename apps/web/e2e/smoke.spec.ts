@@ -92,20 +92,44 @@ test('smart search, filter tags and multi-select for QR labels', async ({ page, 
   await page.getByRole('button', { name: 'ניקוי הכול' }).first().click();
   await expect(tag).toHaveCount(0);
 
-  // Select all chairs on the page, then print labels: the print screen gets the selection
-  // (a checkbox by every chair, computer and phone; the bar appears once something is chosen).
-  await expect(page.getByRole('button', { name: 'בחירה להדפסה' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'הדפסת ברקודים' })).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'בחר הכול בעמוד' }).check();
-  await expect(page.getByText('נבחרו 12 כיסאות').first()).toBeVisible();
-  const firstBox = page.getByRole('checkbox', { name: /^בחירת WC-/ }).first();
-  const firstCode = (await firstBox.getAttribute('aria-label'))!.replace('בחירת ', '');
-  await firstBox.uncheck();
-  await expect(page.getByText('נבחרו 11 כיסאות').first()).toBeVisible();
-  await page.getByRole('button', { name: 'הדפסת ברקודים' }).click();
+  // "מצב בחירה" (2026-12-09, no checkboxes): the button (or a long press) starts it; a tap adds / removes.
+  await expect(page.getByRole('checkbox', { name: /^בחירת WC-/ })).toHaveCount(0);
+  await expect(page.locator('[data-print-bar]')).toHaveCount(0);
+  const rows = page.getByRole('list', { name: 'רשימת כיסאות גלגלים' }).getByRole('listitem');
+  let expected: number;
+  let firstCode: string;
+  if (isMobile) {
+    // A long press on a row starts choosing with that chair (the phone way).
+    const first = rows.first();
+    firstCode = /WC-\d+/.exec((await first.textContent())!)![0];
+    await first.scrollIntoViewIfNeeded();
+    const box = (await first.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await expect(first).toHaveAttribute('data-selected', 'on');
+    // Still on the list (the long press did not open the chair).
+    await expect(page).toHaveURL(/\/wheelchairs$/);
+    await rows.nth(1).getByRole('button').click();
+    await rows.nth(2).getByRole('button').click();
+    await expect(page.locator('[data-print-count]')).toHaveText('נבחרו 3 כיסאות');
+    await first.getByRole('button').click();
+    expected = 2;
+  } else {
+    await page.locator('[data-selection-mode]').click();
+    await page.getByRole('button', { name: 'בחירת כל הכיסאות בעמוד' }).click();
+    await expect(page.locator('[data-print-count]')).toHaveText('נבחרו 12 כיסאות');
+    const firstBox = page.getByRole('button', { name: /^בחירת WC-/ }).first();
+    firstCode = (await firstBox.getAttribute('aria-label'))!.replace('בחירת ', '');
+    await firstBox.click();
+    expected = 11;
+  }
+  await expect(page.locator('[data-print-count]')).toHaveText(`נבחרו ${expected} כיסאות`);
+  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת ברקוד' }).click();
   await expect(page).toHaveURL(/\/labels\?chairs=/);
   await expect(page.getByRole('heading', { level: 1, name: 'הדפסת מדבקות' })).toBeVisible();
-  await expect(page.getByText('11 מדבקות')).toBeVisible();
+  await expect(page.getByText(new RegExp(`^${expected} מדבקות`))).toBeVisible();
   await expect(page.getByRole('list', { name: 'הכיסאות שיודפסו' })).not.toContainText(new RegExp(`${firstCode}(?!\\d)`));
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

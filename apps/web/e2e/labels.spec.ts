@@ -62,14 +62,15 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
 test('several chairs from the list; X takes a chair out and the preview updates at once', async ({ page }) => {
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs');
-  // A checkbox by every chair; the print bar appears once one is checked.
-  await expect(page.getByRole('button', { name: 'הדפסת ברקודים' })).toHaveCount(0);
+  // "מצב בחירה" (2026-12-09, no checkboxes); the print bar appears once one is chosen.
+  await expect(page.locator('[data-print-bar]')).toHaveCount(0);
+  await page.locator('[data-selection-mode]').click();
   // The selection stays while searching (newest first: older chairs are found by their code).
   for (const code of ['WC-1', 'WC-2', 'WC-4']) {
     await page.getByLabel('חיפוש', { exact: true }).fill(code);
-    await page.getByRole('checkbox', { name: `בחירת ${code}`, exact: true }).filter({ visible: true }).check();
+    await page.getByRole('button', { name: `בחירת ${code}`, exact: true }).filter({ visible: true }).click();
   }
-  await page.getByRole('button', { name: 'הדפסת ברקודים' }).click();
+  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת ברקוד' }).click();
   const chips = page.getByRole('list', { name: 'הכיסאות שיודפסו' }).getByRole('listitem');
   await expect(chips).toHaveCount(3);
   await expect(page.getByText(/^3 מדבקות ·/)).toBeVisible();
@@ -92,7 +93,7 @@ test('without a choice the print screen offers "מדבקות שם" or "ברקו�
   await expect(page.locator('[data-print-bar]')).toHaveCount(0);
   await page.getByRole('group', { name: 'מחלקה' }).getByRole('button', { name: 'ספיר', exact: true }).click();
   await page.getByRole('checkbox', { name: 'בחירת כל המטופלים במחלקה' }).check();
-  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת מדבקות שם' }).click();
+  await page.locator('[data-print-bar]').getByRole('button', { name: 'הדפסת שם' }).click();
   await expect(page).toHaveURL(/\/labels\?patients=/);
   await expect(page.getByTestId('label-page-preview').getByText('מחלקת ספיר').first()).toBeVisible();
   // Computer (after the 4R review): the list opens under the two buttons on the same screen; the

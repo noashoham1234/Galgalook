@@ -148,7 +148,7 @@ test('management: view-only on chairs (actions not shown), may manage users', as
   await expect(page.getByRole('button', { name: /הוספת כיסא/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /הוספת כיסא/ })).toHaveCount(0);
   // No selection for QR labels either (management cannot print).
-  await expect(page.getByRole('checkbox', { name: /^בחירת WC-/ })).toHaveCount(0);
+  await expect(page.locator('[data-selection-mode]')).toHaveCount(0);
   // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).
   await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
   await page.goto('/wheelchairs/new');

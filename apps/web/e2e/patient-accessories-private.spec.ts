@@ -92,7 +92,12 @@ test('a private chair in repair: a temporary chair with its tag; "חזר מתי�
   await page.getByRole('button', { name: 'חזר מתיקון' }).click();
   const back = page.getByRole('dialog', { name: `החזרת ${spare.assetCode} למחסן` });
   await expect(back.locator('[data-return-intro]')).toContainText('חזר אליו/ה');
-  await back.locator('[data-choice]').first().click();
+  // Check and confirm (a click right after the dialog opened was once lost on a busy test machine).
+  const backStorage = back.getByRole('radio', { name: 'מחסן פיזיותרפיה' });
+  await expect(async () => {
+    await backStorage.check();
+    await expect(backStorage).toBeChecked({ timeout: 1000 });
+  }).toPass();
   await back.getByText('הכיסא תקין').click();
   await back.getByRole('button', { name: 'החזרה' }).click();
   await expect(back).toHaveCount(0);

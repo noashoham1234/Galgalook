@@ -31,6 +31,9 @@ import { useToast } from '../../components/toast-context.ts';
 import { SearchField } from '../../components/SearchField.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
+import { SelectedMark, SelectionModeButton } from '../../components/Selection.tsx';
+import { patientsChosenLabel, selectedFrame } from '../../lib/selection.ts';
+import { useLongPress } from '../../lib/useLongPress.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { PatientSortSelect } from '../../components/PatientFacts.tsx';
 import { useSwipe } from '../../lib/useSwipe.ts';
@@ -146,10 +149,13 @@ function PatientCard({
   close,
   onSwipeRight,
   onSwipeLeft,
-  picked,
+  select,
 }: {
-  /** The name-label checkbox (users who may print; computer and phone). */
-  picked?: { on: boolean; toggle: () => void };
+  /**
+   * Selection for printing name labels (2026-12-09, no checkboxes): `mode` = "מצב בחירה" is on (a tap
+   * adds / removes), `start` = a long press starts it with this patient. Undefined = not selectable.
+   */
+  select?: { mode: boolean; on: boolean; toggle: () => void; start: () => void };
   patient: PatientListItem;
   dragEnabled: boolean;
   dragging: boolean;
@@ -162,8 +168,11 @@ function PatientCard({
   /** Swipe left = print the patient's name label. */
   onSwipeLeft?: () => void;
 }) {
-  const swipe = useSwipe({ right: onSwipeRight?.run, left: onSwipeLeft });
-  const swipeable = Boolean(onSwipeRight || onSwipeLeft);
+  const selecting = Boolean(select?.mode);
+  // No swipes while choosing.
+  const swipe = useSwipe(selecting ? {} : { right: onSwipeRight?.run, left: onSwipeLeft });
+  const swipeable = !selecting && Boolean(onSwipeRight || onSwipeLeft);
+  const longPress = useLongPress(() => select?.start(), Boolean(select) && !selecting);
   const main = useMainAction(patient, open, close);
   const label = `${patient.displayName}${patient.currentChair ? ` (יש כיסא ${patient.currentChair.assetCode})` : ''}`;
   // A patient who left cannot receive a chair: not a drop target.
@@ -188,7 +197,8 @@ function PatientCard({
     if ((e.target as HTMLElement).closest('button, a, input, [data-chair-chip]')) return;
     const d = down.current;
     if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
-    onOpen();
+    if (selecting) select!.toggle();
+    else onOpen();
   };
   return (
     // A mouse / finger shortcut only: the patient's name is the button that does the same (keyboard, screen readers).
@@ -198,8 +208,10 @@ function PatientCard({
       data-patient-card={patient.displayName}
       onPointerDownCapture={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       onClick={onCardClick}
+      {...longPress}
+      data-selected={selecting ? (select!.on ? 'on' : 'off') : undefined}
       // Clipped only while swiping.
-      className={`${cardClass.replace('rounded-xl', 'rounded-2xl')} relative cursor-pointer ${swipe.swiping ? 'overflow-hidden' : ''} transition-colors ${isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
+      className={`${cardClass.replace('rounded-xl', 'rounded-2xl')} relative cursor-pointer ${swipe.swiping ? 'overflow-hidden' : ''} [-webkit-touch-callout:none] transition-colors ${select?.on && selecting ? selectedFrame : isOver ? 'bg-teal-50 ring-2 ring-teal-600' : target ? 'ring-1 ring-teal-200' : ''}`}
     >
       {/* Each side its own color and sign (2026-12-08): pulled right → teal wheelchair on the left; pulled left → violet printer on the right. */}
       {onSwipeRight ? (
@@ -231,18 +243,21 @@ function PatientCard({
         className={`relative flex flex-col gap-3 rounded-2xl bg-inherit p-3 ${swipeable ? 'touch-pan-y select-none' : ''} ${swipe.swiping ? '' : 'transition-transform'}`}
       >
         <div className="flex items-start gap-2">
-          {picked ? (
-            <input
-              type="checkbox"
-              className="mt-1.5 size-5 shrink-0 cursor-pointer accent-teal-700"
-              aria-label={`בחירת ${patient.displayName} להדפסת מדבקת שם`}
-              checked={picked.on}
-              onChange={picked.toggle}
-            />
+          {selecting ? (
+            <span className="mt-0.5">
+              <SelectedMark selected={select!.on} />
+            </span>
           ) : null}
           <div className="min-w-0 flex-1">
             {/* The name opens the patient window (the keyboard way; a click on the card does the same). */}
-            <button type="button" onClick={onOpen} className="rounded text-start text-lg font-bold text-navy-950" data-patient-open>
+            {/* In "מצב בחירה" the name chooses (keyboard, screen readers); otherwise it opens the window. */}
+            <button
+              type="button"
+              onClick={selecting ? select!.toggle : onOpen}
+              aria-pressed={selecting ? select!.on : undefined}
+              className="rounded text-start text-lg font-bold text-navy-950"
+              data-patient-open
+            >
               {patient.displayName}
             </button>
             <p className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -252,7 +267,9 @@ function PatientCard({
           </div>
         </div>
         {chair ? (
-          dragEnabled && patient.currentChair?.ownership !== 'private' ? (
+          selecting ? (
+            <ChairBand p={patient} />
+          ) : dragEnabled && patient.currentChair?.ownership !== 'private' ? (
             <ChairChip chair={chair} draggable band={<ChairBand p={patient} grip={<GripVertical aria-hidden="true" className="mt-1 size-5 shrink-0 text-navy-500" />} />} />
           ) : (
             <Link
@@ -279,7 +296,7 @@ function PatientCard({
             </p>
           </div>
         ) : null}
-        {main ? <MainActionButton action={main} size="md" /> : null}
+        {main && !selecting ? <MainActionButton action={main} size="md" /> : null}
       </div>
     </li>
   );
@@ -328,6 +345,11 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
   // Name labels for several patients of the department (after the 4R review).
   const canPick = useCan('labels.print');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [selecting, setSelecting] = useState(false);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked(new Set());
+  };
   const togglePicked = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -439,6 +461,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
       <div className="flex flex-wrap items-end gap-3">
         <SearchField label="חיפוש מטופל/ת" placeholder="שם משפחה או שם פרטי" value={patientQ} onChange={setPatientQ} className="flex min-w-60 flex-1 flex-col gap-1.5 sm:max-w-sm" />
         <PatientSortSelect value={sort} onChange={setSort} />
+        {canPick ? <SelectionModeButton on={selecting} onChange={(on) => (on ? setSelecting(true) : stopSelecting())} purpose="labels" /> : null}
         {phone && canManage ? (
           <button type="button" className={`${buttonClass('secondary')} min-h-12`} data-board-scan onClick={() => setOpen(<ScanChairDialog onFound={onScanned} onClose={close} />)}>
             <ScanLine aria-hidden="true" className="size-5" />
@@ -471,7 +494,19 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
               close={close}
               onSwipeRight={swipeRightFor(p)}
               onSwipeLeft={swipeLeftFor(p)}
-              picked={canPick && p.active ? { on: picked.has(p.id), toggle: () => togglePicked(p.id) } : undefined}
+              select={
+                canPick && p.active
+                  ? {
+                      mode: selecting,
+                      on: picked.has(p.id),
+                      toggle: () => togglePicked(p.id),
+                      start: () => {
+                        setSelecting(true);
+                        setPicked((prev) => new Set(prev).add(p.id));
+                      },
+                    }
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -548,10 +583,10 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
       </DndContext>
       {picked.size > 0 ? (
         <PrintSelectionBar
-          countLabel={picked.size === 1 ? 'נבחר/ה מטופל/ת אחד/ת' : `נבחרו ${picked.size} מטופלים`}
-          printLabel="הדפסת מדבקות שם"
+          countLabel={patientsChosenLabel(picked.size)}
+          printLabel="הדפסת שם"
           onPrint={() => navigate(`/labels?patients=${[...picked].join(',')}`)}
-          onClear={() => setPicked(new Set())}
+          onClear={stopSelecting}
         />
       ) : null}
       {open}

@@ -1,6 +1,6 @@
 import type { WheelchairQuery } from '@galgalook/shared';
 import { ChevronLeft, Plus, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
 import { GuardedLink } from '../../auth/permissions.tsx';
@@ -18,6 +18,9 @@ import { buildFilterChips } from '../../lib/activeFilters.ts';
 import { CLEAR_ALL_FILTERS, parseWheelchairQuery, toSearchParams } from '../../lib/wheelchairQueryParams.ts';
 import { ChairListFilters } from './WheelchairFilters.tsx';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
+import { SelectedMark, SelectionModeButton } from '../../components/Selection.tsx';
+import { chairsChosenLabel, selectedFrame } from '../../lib/selection.ts';
+import { useLongPress } from '../../lib/useLongPress.ts';
 
 // ---------- Selection (for printing QR labels) ----------
 
@@ -56,42 +59,13 @@ function useSelection(): Selection {
   };
 }
 
-function selectedCountLabel(n: number): string {
-  return n === 1 ? 'נבחר כיסא אחד' : `נבחרו ${n} כיסאות`;
-}
-
-const checkboxClass = 'size-5 cursor-pointer accent-teal-700';
-
-function SelectPageCheckbox({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const onPage = items.filter((i) => selection.selected.has(i.id)).length;
-  const all = items.length > 0 && onPage === items.length;
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = onPage > 0 && !all;
-  }, [onPage, all]);
+/** "בחירת כל הכיסאות בעמוד" (computers, in "מצב בחירה"): all chosen → un-choose them all. */
+function SelectPageButton({ items, selection }: { items: WheelchairListItem[]; selection: Selection }) {
+  const all = items.length > 0 && items.every((i) => selection.selected.has(i.id));
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium text-navy-900">
-      <input
-        ref={ref}
-        type="checkbox"
-        className={checkboxClass}
-        checked={all}
-        onChange={() => selection.setMany(items.map((i) => i.id), !all)}
-      />
-      בחר הכול בעמוד
-    </label>
-  );
-}
-
-function RowCheckbox({ item, selection }: { item: WheelchairListItem; selection: Selection }) {
-  return (
-    <input
-      type="checkbox"
-      className={checkboxClass}
-      aria-label={`בחירת ${item.assetCode}`}
-      checked={selection.selected.has(item.id)}
-      onChange={() => selection.toggle(item.id)}
-    />
+    <button type="button" className={buttonClass('ghost', 'min-h-11')} onClick={() => selection.setMany(items.map((i) => i.id), !all)}>
+      {all ? 'ביטול הבחירה בעמוד' : 'בחירת כל הכיסאות בעמוד'}
+    </button>
   );
 }
 
@@ -103,21 +77,49 @@ function RowCheckbox({ item, selection }: { item: WheelchairListItem; selection:
  * Optional details (manufacturer, age, armrests, accessories, serial number)
  * appear only on the chair page.
  */
-function ResultsList({ items, selection, selectable }: { items: WheelchairListItem[]; selection: Selection; selectable: boolean }) {
+function ResultsList({
+  items,
+  selection,
+  selectable,
+  selecting,
+  onStart,
+}: {
+  items: WheelchairListItem[];
+  selection: Selection;
+  selectable: boolean;
+  /** "מצב בחירה": a tap adds / removes the chair instead of opening it. */
+  selecting: boolean;
+  onStart: (id: string) => void;
+}) {
   return (
     <ul className="divide-y divide-navy-100" aria-label="רשימת כיסאות גלגלים">
       {items.map((item) => (
-        <li key={item.id} className={`flex items-stretch ${selection.selected.has(item.id) ? 'bg-teal-50/70' : ''}`}>
-          {/* Checkbox sits outside the link so clicking it never opens the chair. */}
-          {selectable ? (
-            <div className="flex items-center ps-4">
-              <RowCheckbox item={item} selection={selection} />
-            </div>
-          ) : null}
-          <Link
-            to={`/wheelchairs/${item.id}`}
-            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-4 hover:bg-navy-50/60 active:bg-navy-50"
-          >
+        <ResultRow key={item.id} item={item} selection={selection} selectable={selectable} selecting={selecting} onStart={onStart} />
+      ))}
+    </ul>
+  );
+}
+
+function ResultRow({
+  item,
+  selection,
+  selectable,
+  selecting,
+  onStart,
+}: {
+  item: WheelchairListItem;
+  selection: Selection;
+  selectable: boolean;
+  selecting: boolean;
+  onStart: (id: string) => void;
+}) {
+  // A long press starts "מצב בחירה" with this chair (no checkboxes, 2026-12-09).
+  const longPress = useLongPress(() => onStart(item.id), selectable && !selecting);
+  const on = selection.selected.has(item.id);
+  const rowClass = "flex min-w-0 flex-1 items-center gap-3 px-3 py-4 text-start hover:bg-navy-50/60 active:bg-navy-50";
+  const content = (
+    <>
+      {selecting ? <SelectedMark selected={on} /> : null}
             <div className="min-w-0 flex-1 space-y-1.5">
               <p className="text-lg font-bold text-navy-950 sm:text-xl">
                 <ChairTitle chair={item} />
@@ -143,11 +145,21 @@ function ResultsList({ items, selection, selectable }: { items: WheelchairListIt
                 </span>
               </p>
             </div>
-            <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />
-          </Link>
-        </li>
-      ))}
-    </ul>
+      {selecting ? null : <ChevronLeft aria-hidden="true" className="size-5 shrink-0 text-navy-400" />}
+    </>
+  );
+  return (
+    <li {...longPress} data-selected={selecting ? (on ? 'on' : 'off') : undefined} className={`flex items-stretch [-webkit-touch-callout:none] ${selecting && on ? `${selectedFrame} bg-teal-50/70` : ''}`}>
+      {selecting ? (
+        <button type="button" aria-pressed={on} aria-label={`בחירת ${item.assetCode}`} onClick={() => selection.toggle(item.id)} className={rowClass}>
+          {content}
+        </button>
+      ) : (
+        <Link to={`/wheelchairs/${item.id}`} className={rowClass}>
+          {content}
+        </Link>
+      )}
+    </li>
   );
 }
 
@@ -162,6 +174,11 @@ export function WheelchairListPage() {
   // review, computer and phone); the print bar appears once something is chosen.
   const phone = useIsPhone();
   const selectable = useCan('labels.print');
+  const [selecting, setSelecting] = useState(false);
+  const stopSelecting = () => {
+    setSelecting(false);
+    selection.clear();
+  };
 
   const catalogs = useCatalogs();
   // Always the newest chair first (no sort choice), without retired chairs (found by their code).
@@ -250,12 +267,28 @@ export function WheelchairListPage() {
         ) : (
           <div className={list.isPlaceholderData ? 'opacity-60 transition-opacity' : ''}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-1">
-              {selectable ? <SelectPageCheckbox items={list.data.items} selection={selection} /> : <span />}
+              {selectable ? (
+                <div className="flex flex-wrap items-center gap-2 py-1">
+                  <SelectionModeButton on={selecting} onChange={(on) => (on ? setSelecting(true) : stopSelecting())} purpose="barcodes" />
+                  {selecting && !phone ? <SelectPageButton items={list.data.items} selection={selection} /> : null}
+                </div>
+              ) : (
+                <span />
+              )}
               <p className="text-sm text-navy-600" aria-live="polite">
-                {selection.selected.size > 0 ? selectedCountLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
+                {selection.selected.size > 0 ? chairsChosenLabel(selection.selected.size) : list.data.total === 1 ? 'כיסא אחד' : `${list.data.total} כיסאות`}
               </p>
             </div>
-            <ResultsList items={list.data.items} selection={selection} selectable={selectable} />
+            <ResultsList
+              items={list.data.items}
+              selection={selection}
+              selectable={selectable}
+              selecting={selecting}
+              onStart={(id) => {
+                setSelecting(true);
+                selection.setMany([id], true);
+              }}
+            />
             <div className="border-t border-navy-100 px-4 pb-4">
               <Pagination
                 page={list.data.page}
@@ -273,10 +306,10 @@ export function WheelchairListPage() {
 
       {selectable && selection.selected.size > 0 ? (
         <PrintSelectionBar
-          countLabel={selectedCountLabel(selection.selected.size)}
-          printLabel="הדפסת ברקודים"
+          countLabel={chairsChosenLabel(selection.selected.size)}
+          printLabel="הדפסת ברקוד"
           onPrint={() => navigate(`/labels?chairs=${[...selection.selected].join(',')}`)}
-          onClear={selection.clear}
+          onClear={stopSelecting}
         />
       ) : null}
     </>
