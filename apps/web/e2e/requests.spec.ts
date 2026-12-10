@@ -58,8 +58,10 @@ async function api(page: Page, testInfo: TestInfo, user = PHYSIO) {
 
 const unique = (testInfo: TestInfo, word: string) => `${word} ${testInfo.project.name === 'phone' ? 'טלפון' : 'מחשב'} ${Date.now() % 100000}`;
 
+/** Closes every message – always the first one still there (a message may close by itself meanwhile). */
 async function closeToasts(page: Page) {
-  for (const x of await page.getByTestId('toasts').getByRole('button', { name: 'סגירת הודעה' }).all()) await x.click();
+  const close = page.getByTestId('toasts').getByRole('button', { name: 'סגירת הודעה' });
+  for (let i = 0; i < 10 && (await close.count()) > 0; i += 1) await close.first().click({ timeout: 2000 }).catch(() => undefined);
 }
 
 /** Opens the bell list. */

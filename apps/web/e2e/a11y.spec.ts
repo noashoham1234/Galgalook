@@ -298,3 +298,125 @@ test('"one door" (2026-12-09): no WCAG 2.0 AA violations in the patient window, 
   await cancel();
   report(found, testInfo);
 });
+
+test('review 2026-12-09: no WCAG 2.0 AA violations in selection mode, the print bar, the request dialog, a choice sheet and the main header buttons', async ({ page, isMobile }, testInfo) => {
+  const { departmentId } = await ids(page);
+  await loginViaApi(page, ADMIN);
+  const found: Found[] = [];
+  const closeAll = async () => {
+    for (let i = 0; i < 3 && (await page.getByRole('dialog').count()) > 0; i += 1) await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+
+  // The department page in "מצב בחירה" with one patient chosen: the frame, the ✓ and the print bar.
+  await page.goto(`/locations/department/${departmentId}`);
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  await page.locator('[data-selection-mode]').click();
+  await page.locator('[data-patient-open]').first().click();
+  await expect(page.locator('[data-print-bar]')).toBeVisible();
+  await scan(page, 'דף מחלקה – מצב בחירה', found);
+
+  // The chair list in "מצב בחירה" with one chair chosen.
+  await page.goto('/wheelchairs');
+  await page.locator('[data-selection-mode]').click();
+  await page.getByRole('button', { name: /^בחירת WC-/ }).first().click();
+  await expect(page.locator('[data-print-bar]')).toBeVisible();
+  await scan(page, 'כיסאות – מצב בחירה', found);
+
+  // The request dialog: step 1 (the patient), step 2 (the chair) and, on a phone, the model sheet.
+  await page.goto('/requests');
+  await page.locator('[data-header-main]').getByRole('button', { name: 'בקשה חדשה' }).click();
+  await expect(page.locator('[data-patient-choice]').first()).toBeVisible();
+  await scan(page, 'בקשה לכיסא – שלב 1', found);
+  await page.locator('[data-patient-choice]').first().click();
+  await page.locator('[data-request-next]').click();
+  await expect(page.locator('[data-request-patient]')).toBeVisible();
+  await scan(page, 'בקשה לכיסא – שלב 2', found);
+  const sheet = page.locator('[data-app-select="sheet"]').first();
+  if (isMobile && (await sheet.count())) {
+    await sheet.click();
+    await expect(page.locator('[data-sheet-option]').first()).toBeVisible();
+    await scan(page, 'רשימת בחירה (גיליון)', found);
+  }
+  await closeAll();
+
+  // "ספירה חדשה" (the place choice).
+  await page.goto('/stocktake');
+  await page.locator('[data-header-main]').getByRole('button', { name: 'ספירה חדשה' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await scan(page, 'ספירה חדשה', found);
+  await closeAll();
+  report(found, testInfo);
+});
+
+test('review 2026-12-09: at phone width every dialog stays inside the screen (a sheet from the bottom)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone width');
+  const { departmentId } = await ids(page);
+  await loginViaApi(page, ADMIN);
+  const viewport = page.viewportSize()!;
+  const inside = async (name: string) => {
+    // The top-most dialog (a choice sheet may sit on top of a dialog).
+    const dialog = page.getByRole('dialog').last();
+    await expect(dialog, name).toBeVisible();
+    await page.waitForTimeout(350); // the sheet's slide-in
+    const box = (await dialog.boundingBox())!;
+    expect(box.x, `${name}: left`).toBeGreaterThanOrEqual(-1);
+    expect(box.y, `${name}: top`).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width, `${name}: right`).toBeLessThanOrEqual(viewport.width + 1);
+    expect(box.y + box.height, `${name}: bottom`).toBeLessThanOrEqual(viewport.height + 1);
+    // Its buttons are reachable: every button in the footer is inside the screen.
+    const buttons = await dialog.locator('button:visible').evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { left: r.left, right: r.right };
+      }),
+    );
+    for (const b of buttons) {
+      expect(b.left, `${name}: a button sticks out`).toBeGreaterThanOrEqual(-1);
+      expect(b.right, `${name}: a button sticks out`).toBeLessThanOrEqual(viewport.width + 1);
+    }
+  };
+  const closeAll = async () => {
+    for (let i = 0; i < 3 && (await page.getByRole('dialog').count()) > 0; i += 1) await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+
+  await page.goto(`/locations/department/${departmentId}`);
+  await expect(page.locator('[data-patient-card]').first()).toBeVisible();
+  await page.locator('[data-patient-open]').first().click();
+  await inside('חלון המטופל/ת');
+  await closeAll();
+
+  const main = page.locator('[data-main-action="assign"], [data-main-action="replace"]').first();
+  await main.click();
+  await inside('שיוך / החלפה');
+  await closeAll();
+
+  await page.locator('[data-banner-action]').click();
+  await inside('הוספת מטופל/ת');
+  const sheet = page.getByRole('dialog').locator('[data-app-select="sheet"]').first();
+  if (await sheet.count()) {
+    await sheet.click();
+    await inside('רשימת בחירה מעל חלון');
+  }
+  await closeAll();
+
+  await page.goto('/requests');
+  await page.locator('[data-header-main]').getByRole('button', { name: 'בקשה חדשה' }).click();
+  await inside('בקשה לכיסא – שלב 1');
+  await page.locator('[data-patient-choice]').first().click();
+  await page.locator('[data-request-next]').click();
+  await inside('בקשה לכיסא – שלב 2');
+  await closeAll();
+
+  await page.goto('/stocktake');
+  await page.locator('[data-header-main]').getByRole('button', { name: 'ספירה חדשה' }).click();
+  await inside('ספירה חדשה');
+  await closeAll();
+
+  await page.goto('/labels');
+  await page.getByRole('button', { name: /^מדבקות שם/ }).click();
+  await page.locator('[data-manual-start]').click();
+  await inside('מדבקה ידנית');
+  await closeAll();
+});

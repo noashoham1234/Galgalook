@@ -54,9 +54,12 @@ test('every phone form can be scrolled to its end above the bottom bar (2026-12-
   ] as const) {
     await page.goto(path);
     await expect(last).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const l = await box(last);
-    const n = await box(nav);
-    expect(l.y + l.height, path).toBeLessThanOrEqual(n.y);
+    // Scroll again until the page has settled (under load the form may still grow after the first scroll).
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const l = await box(last);
+      const n = await box(nav);
+      expect(l.y + l.height, path).toBeLessThanOrEqual(n.y);
+    }).toPass({ timeout: 10_000 });
   }
 });
