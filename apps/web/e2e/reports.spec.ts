@@ -107,7 +107,7 @@ test('6b: "הורדה לאקסל" downloads the report; "הדפסה" prints only
   const xml = strFromU8(zip['xl/worksheets/sheet1.xml']!) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
   expect(xml).toContain('rightToLeft="1"');
   for (const text of ['כל כיסאות המוסד בסוף התקופה', 'כל המחלקות', 'לפי מקום', 'רשימת הכיסאות', 'סה״כ']) expect(xml, text).toContain(text);
-  await expect(page.getByTestId('toasts')).toContainText('קובץ האקסל ירד למחשב');
+  await expect(page.getByTestId('toasts')).toContainText('קובץ האקסל ירד.');
 
   // Print: the window opens (stubbed), and in print only the report is visible.
   await page.evaluate(() => {
@@ -192,7 +192,7 @@ test('user 2026-12-09: "תצוגה מקדימה", three buttons of one size unde
   const pdf = readFileSync((await download.path())!).toString('latin1');
   expect(pdf.startsWith('%PDF-')).toBe(true);
   expect(new Set([...pdf.matchAll(/\/MediaBox \[([^\]]*)\]/g)].map((m) => m[1]!.split(' ').slice(2).map((n) => Math.round(Number(n))).join('x')))).toEqual(new Set(['595x842']));
-  await expect(page.getByTestId('toasts')).toContainText('קובץ ה-PDF ירד למחשב');
+  await expect(page.getByTestId('toasts')).toContainText('קובץ ה-PDF ירד.');
 });
 
 test('user 2026-12-09: "כולל שמות מטופלים" adds a "מטופל/ת" column and the warning – on the screen, in print and in Excel', async ({ page, isMobile }) => {

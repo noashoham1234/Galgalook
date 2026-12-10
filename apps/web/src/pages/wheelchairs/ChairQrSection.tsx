@@ -26,7 +26,7 @@ export function ChairQrSection({ chairId, assetCode, qrToken }: { chairId: strin
     if (rotate.isPending) return;
     try {
       await rotate.mutateAsync();
-      toast.show(`הברקוד של ${assetCode} הוחלף. המדבקה הישנה כבר לא פועלת – יש להדפיס מדבקה חדשה.`, 'success');
+      toast.show('הברקוד הוחלף. להדפיס מדבקה חדשה.', 'success');
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'ההחלפה נכשלה. נסו שוב.', 'error');
     } finally {

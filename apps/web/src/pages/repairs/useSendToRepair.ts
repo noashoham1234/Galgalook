@@ -41,11 +41,11 @@ export function useSendToRepair() {
         const { repairId } = await start.mutateAsync({ wheelchairId: chair.id, note: null });
         const message = formUrl
           ? (await copied)
-            ? `${chair.assetCode} סומן "בתיקון". טופס התחזוקה נפתח והקוד הועתק.`
-            : `${chair.assetCode} סומן "בתיקון". טופס התחזוקה נפתח. כדאי להעתיק את הקוד לטופס.`
-          : `${chair.assetCode} סומן "בתיקון".`;
+            ? `${chair.assetCode} נשלח לתיקון. הקוד הועתק.`
+            : `${chair.assetCode} נשלח לתיקון.`
+          : `${chair.assetCode} נשלח לתיקון.`;
         toast.show(message, 'success', {
-          details: !formUrl && canEditSettings ? 'אין קישור לטופס התחזוקה – אפשר להוסיף אותו ב"הגדרות מוסד".' : undefined,
+          details: !formUrl && canEditSettings ? 'אין קישור לטופס התחזוקה (הגדרות מוסד).' : undefined,
           durationMs: SEND_TO_REPAIR_TOAST_MS,
           action: {
             label: 'ביטול',
@@ -55,7 +55,7 @@ export function useSendToRepair() {
               undo.mutate(
                 { wheelchairId: chair.id, repairId },
                 {
-                  onSuccess: () => toast.show(`השליחה לתיקון בוטלה – ${chair.assetCode} תקין`, 'success'),
+                  onSuccess: () => toast.show('השליחה לתיקון בוטלה.', 'success'),
                   onError: (e) => toast.show(errorText(e), 'error'),
                 },
               );

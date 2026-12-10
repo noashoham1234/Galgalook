@@ -67,7 +67,7 @@ test('a temporary password must be changed before using the app', async ({ page 
   await page.getByLabel('הקלדה חוזרת של הסיסמה החדשה').fill('my-new-password-1');
   await page.getByRole('button', { name: 'שמירת הסיסמה' }).click();
   await expect(homeHeading(page)).toBeVisible();
-  await expect(page.getByText('הסיסמה הוחלפה בהצלחה')).toBeVisible();
+  await expect(page.getByText('הסיסמה הוחלפה.')).toBeVisible();
 });
 
 test('login fields: right-aligned text, eye on the left inside the password field', async ({ page }) => {

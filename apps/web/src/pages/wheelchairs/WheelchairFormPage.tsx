@@ -118,7 +118,7 @@ function WheelchairForm({
   const onSubmit = handleSubmit(async (values) => {
     try {
       const saved = await save.mutateAsync(values);
-      toast.show(wheelchairId ? `השינויים בכיסא ${saved.assetCode} נשמרו` : `כיסא חדש נוצר: ${saved.assetCode}`, 'success');
+      toast.show(wheelchairId ? 'נשמר.' : `${saved.assetCode} נוסף.`, 'success');
       navigate(`/wheelchairs/${saved.id}`);
     } catch (error) {
       // Field problems found by the server are shown next to the fields, like the browser's own checks.

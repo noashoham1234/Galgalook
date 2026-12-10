@@ -80,7 +80,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await row.getByRole('button', { name: `פעולות עבור ${fullName}` }).click();
   await page.locator('[data-action-menu]').getByRole('button', { name: 'השבתה' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'השבתה' }).click();
-  await expect(page.getByText(`${fullName} הושבת/ה ונותק/ה מכל המכשירים`)).toBeVisible();
+  await expect(page.getByText(`${fullName} הושבת/ה.`)).toBeVisible();
   await choose(page, 'סטטוס', 'מושבתים');
   await expect(page.getByRole('listitem').filter({ hasText: fullName })).toContainText('מושבת/ת');
 
@@ -100,7 +100,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await page.getByRole('listitem').filter({ hasText: fullName }).getByRole('button', { name: `פעולות עבור ${fullName}` }).click();
   await page.locator('[data-action-menu]').getByRole('button', { name: 'מחיקה' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'מחיקה' }).click();
-  await expect(page.getByText(`${fullName} נמחק/ה`)).toBeVisible();
+  await expect(page.getByText(`${fullName} נמחק/ה.`)).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: fullName })).toHaveCount(0);
   await page.getByRole('tab', { name: 'יומן שינויים' }).click();
   await expect(log).toContainText(`${ADMIN.fullName} מחק/ה את ${fullName}`);
@@ -217,7 +217,7 @@ test('"שכחתי סיסמה": the same answer for any name; the manager gets a 
     await expect(shown.getByRole('button', { name: 'העתקה' })).toHaveCount(0);
     await expect(shown.getByText('לחיצה להעתקה')).toBeVisible();
     await shown.getByRole('button', { name: /^העתקת הסיסמה / }).click();
-    await expect(manager.getByText('הסיסמה הועתקה')).toBeVisible();
+    await expect(manager.getByText('הסיסמה הועתקה.')).toBeVisible();
     // The password on one line; the two "שליחה" buttons side by side.
     const password = (await shown.getByTestId('temporary-password').boundingBox())!;
     expect(password.height).toBeLessThan(40);

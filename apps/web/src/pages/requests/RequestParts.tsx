@@ -137,7 +137,7 @@ export function RequestDialog({
     setError(null);
     try {
       await create.mutateAsync({ patientId: picked.id, modelId, seatSizeId, urgency, note });
-      toast.show(`הבקשה לכיסא עבור ${picked.displayName} נשלחה`, 'success');
+      toast.show('הבקשה נשלחה.', 'success');
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.');
@@ -235,9 +235,9 @@ export function RequestDialog({
 }
 
 const ACTION_WORDS: Record<Exclude<ChairRequestStatus, 'open'>, { label: string; done: string }> = {
-  ordered: { label: 'סימון "הוזמן"', done: 'הבקשה סומנה "הוזמן"' },
-  received: { label: 'סימון "התקבל"', done: 'הבקשה סומנה "התקבל"' },
-  cancelled: { label: 'ביטול הבקשה', done: 'הבקשה בוטלה' },
+  ordered: { label: 'סימון "הוזמן"', done: 'סומן "הוזמן".' },
+  received: { label: 'סימון "התקבל"', done: 'סומן "התקבל".' },
+  cancelled: { label: 'ביטול הבקשה', done: 'הבקשה בוטלה.' },
 };
 
 /** May the current user cancel this request? The physio manager, or the physiotherapist who asked. */

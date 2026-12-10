@@ -212,3 +212,30 @@ export interface AssignmentResult {
   /** The chair that went back to storage (return / replacement). */
   returned: { wheelchairId: string; assetCode: string; storageName: string; condition: Condition } | null;
 }
+
+/**
+ * The message after saving a chain (user, 2026-12-10): at most two short lines – what happened, then
+ * what to do with the name label. Nothing the user already sees on the screen is repeated.
+ *   "WC-31 שויך לכהן רחל." / "להעביר את מדבקת השם."
+ */
+export function chainToastText(result: ChainResult): { message: string; details: string } {
+  const first = result.steps[0]!;
+  let message: string;
+  if (result.steps.length > 1) message = `בוצעו ${result.steps.length} העברות.`;
+  else if (first.fromPatient) message = `${first.assetCode} עבר מ${first.fromPatient.displayName} ל${first.patientDisplayName}.`;
+  else if (first.previousAssetCode) message = `${first.assetCode} שויך ל${first.patientDisplayName} במקום ${first.previousAssetCode}.`;
+  else message = `${first.assetCode} שויך ל${first.patientDisplayName}.`;
+  if (result.waiting) message += ` ${result.waiting.displayName} מחכה לכיסא.`;
+  const details =
+    result.steps.length > 1 || first.fromPatient
+      ? 'להחליף את מדבקות השם.'
+      : first.firstChair
+        ? 'אין עדיין מדבקת שם.'
+        : 'להעביר את מדבקת השם.';
+  return { message, details };
+}
+
+/** After a return (user, 2026-12-10): "WC-6 הוחזר למחסן מבואה." / "להסיר את מדבקת השם." */
+export function returnToastText(returned: { assetCode: string; storageName: string }): { message: string; details: string } {
+  return { message: `${returned.assetCode} הוחזר ל${returned.storageName}.`, details: 'להסיר את מדבקת השם.' };
+}

@@ -113,10 +113,10 @@ export function PatientDialog({
     try {
       const saved = await save.mutateAsync({ id: patient?.id, values: { ...values, nameAuto: auto, allowDuplicateName, accessoryIds, fitModelId, fitSeatSizeId } });
       if (moving && patient?.currentChair) {
-        toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName}. הכיסא ${patient.currentChair.assetCode} עבר יחד איתו/ה.`, 'success');
+        toast.show(`${saved.displayName} הועבר/ה למחלקת ${saved.departmentName} עם ${patient.currentChair.assetCode}.`, 'success');
         onMovedWithChair?.(saved);
       } else {
-        toast.show(patient ? `הפרטים של ${saved.displayName} נשמרו` : `${saved.displayName} נוסף/ה`, 'success');
+        toast.show(patient ? 'נשמר.' : `${saved.displayName} נוסף/ה.`, 'success');
       }
       onClose();
     } catch (error) {

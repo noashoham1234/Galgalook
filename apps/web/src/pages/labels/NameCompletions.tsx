@@ -30,7 +30,7 @@ function CompletionRow({
     const names = Object.fromEntries(parts.map((p) => [p, done[p] ?? ''])) as Partial<NameValues>;
     try {
       await save.mutateAsync({ id: patient.id, names });
-      toast.show(`השם של ${done.displayName} נשמר`, 'success');
+      toast.show('נשמר.', 'success');
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.', 'error');
     }

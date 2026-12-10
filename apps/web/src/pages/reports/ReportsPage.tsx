@@ -85,7 +85,7 @@ export function ReportsPage() {
     try {
       const file = format === 'xlsx' ? await downloadReportExcel(choice) : await downloadReportPdf(choice);
       fileOutput.saveFile(file.fileName, file.data);
-      toast.show(format === 'xlsx' ? 'קובץ האקסל ירד למחשב' : 'קובץ ה-PDF ירד למחשב', 'success');
+      toast.show(format === 'xlsx' ? 'קובץ האקסל ירד.' : 'קובץ ה-PDF ירד.', 'success');
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'ההורדה נכשלה. נסו שוב.', 'error');
     } finally {

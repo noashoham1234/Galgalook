@@ -40,7 +40,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (message: string, kind: ToastKind = 'success', options: ToastOptions = {}) => {
       const id = nextId++;
-      setToasts((list) => [...list, { id, message, kind, ...options }]);
+      // One message at a time (user, 2026-12-10): a new one replaces the previous at once – except an
+      // error, which is never replaced by an ordinary message (and never closes by itself).
+      setToasts((list) => (kind === 'error' ? [{ id, message, kind, ...options }] : [...list.filter((t) => t.kind === 'error'), { id, message, kind, ...options }]));
       // Information and success disappear by themselves (5 s, or longer when asked); an error stays until it is closed.
       if (kind !== 'error') window.setTimeout(() => dismiss(id), options.durationMs ?? 5000);
     },
@@ -67,9 +69,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               data-toast
               className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border px-4 py-3 shadow-lg ${kindStyles[t.kind]}`}
             >
+              {/* X first = the top right corner (RTL, user 2026-12-10). */}
+              <button type="button" onClick={() => dismiss(t.id)} className="-ms-1 -mt-0.5 shrink-0 rounded p-1 hover:bg-black/5" aria-label="סגירת הודעה" data-toast-close>
+                <X aria-hidden="true" className="size-4" />
+              </button>
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className={`whitespace-pre-line ${t.details ? 'font-semibold' : ''}`}>
+                <p className="whitespace-pre-line font-medium">
                   <CodeText text={t.message} />
                 </p>
                 {t.details ? (
@@ -92,9 +98,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   </button>
                 ) : null}
               </div>
-              <button type="button" onClick={() => dismiss(t.id)} className="rounded p-1 hover:bg-black/5" aria-label="סגירת הודעה">
-                <X aria-hidden="true" className="size-4" />
-              </button>
             </div>
           );
         })}

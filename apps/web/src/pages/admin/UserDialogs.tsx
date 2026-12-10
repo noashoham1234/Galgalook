@@ -195,7 +195,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: ManagedUser; isSelf: bo
     setFormError(null);
     try {
       await update.mutateAsync({ id: user.id, ...values, role: isSelf ? undefined : values.role });
-      toast.show(`הפרטים של ${values.fullName ?? user.fullName} נשמרו`, 'success');
+      toast.show('נשמר.', 'success');
       onClose();
     } catch (error) {
       setFormError(applyServerErrors(error, ['fullName', 'role', 'mobilePhone'], setError));
@@ -259,7 +259,7 @@ export function TemporaryPasswordDialog({
     try {
       await navigator.clipboard.writeText(result.temporaryPassword);
       setCopied(true);
-      toast.show('הסיסמה הועתקה', 'success');
+      toast.show('הסיסמה הועתקה.', 'success');
     } catch {
       setCopied(false);
     }

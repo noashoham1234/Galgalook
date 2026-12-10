@@ -24,7 +24,7 @@ test('a patient is added on the department page (department fixed, may be expect
   };
 
   await add('ספיר');
-  await expect(page.getByText(`כהן ${firstName} נוסף/ה`)).toBeVisible();
+  await expect(page.getByText(`כהן ${firstName} נוסף/ה.`)).toBeVisible();
   const card = page.locator(`[data-patient-card="כהן ${firstName}"]`);
   await expect(card).toContainText('אין כיסא');
   // "פעיל/ה" is never shown; a patient in the institution has no state tag.
@@ -65,7 +65,7 @@ test('moving a patient to another department moves their chair', async ({ page, 
   await choose(dialog, 'מחלקה', 'ענבר');
   await expect(dialog.getByText(`הכיסא ${chairCode} יעבור יחד איתו/ה`)).toBeVisible();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר עם ${chairCode}`))).toBeVisible();
 
   // The name label on the chair is now out of date: on a computer the app offers a new one.
   const offer = page.getByRole('dialog', { name: 'להדפיס מדבקת שם חדשה?' });
@@ -236,7 +236,7 @@ test('stars: a physiotherapist marks own departments; they come first and "המ�
   await expect(page.getByRole('group', { name: 'אילו מחלקות להציג' })).toHaveCount(0);
 
   await star('שוהם').click();
-  await expect(page.getByText('שוהם סומנה כמחלקה שלך')).toBeVisible();
+  await expect(page.getByText('שוהם נוספה למחלקות שלך.')).toBeVisible();
   // "המחלקות שלי" is on by default: only the starred department, and the storage rooms.
   await expect(page.getByRole('button', { name: 'המחלקות שלי', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(cards.getByRole('heading', { level: 3 })).toHaveText(['שוהם']);

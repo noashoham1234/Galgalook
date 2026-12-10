@@ -178,7 +178,7 @@ function SettingsForm({ settings }: { settings: InstitutionSettings }) {
         ...(logo !== settings.logo ? { logo } : {}),
         ...(background !== settings.background ? { background } : {}),
       });
-      toast.show('הגדרות המוסד נשמרו', 'success');
+      toast.show('נשמר.', 'success');
     } catch (error) {
       if (!(error instanceof ApiError)) return setFormError('השמירה נכשלה. נסו שוב.');
       if (error.fieldErrors.length) setErrors(Object.fromEntries(error.fieldErrors.map((e) => [e.path, e.message])));

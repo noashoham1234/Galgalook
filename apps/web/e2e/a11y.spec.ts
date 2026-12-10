@@ -163,7 +163,7 @@ test('"הצהרת נגישות" is public, linked from the login screen and the 
   await expect(card.getByText('כתובת דוא"ל לא תקינה')).toBeVisible();
   await card.getByLabel('דוא"ל').fill('access@example.org');
   await page.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByTestId('toasts')).toContainText('הגדרות המוסד נשמרו');
+  await expect(page.getByTestId('toasts')).toContainText('נשמר.');
 
   // From the side menu.
   await page.goto('/wheelchairs');
@@ -177,7 +177,7 @@ test('"הצהרת נגישות" is public, linked from the login screen and the 
   await page.goto('/admin/institution');
   for (const label of ['שם רכז/ת הנגישות', 'טלפון', 'דוא"ל']) await card.getByLabel(label).fill('');
   await page.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByTestId('toasts')).toContainText('הגדרות המוסד נשמרו');
+  await expect(page.getByTestId('toasts')).toContainText('נשמר.');
   await page.goto('/accessibility');
   await expect(page.locator('[data-no-coordinator]')).toBeVisible();
 });

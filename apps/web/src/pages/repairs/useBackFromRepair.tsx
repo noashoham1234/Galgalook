@@ -22,7 +22,7 @@ export function useBackFromRepair(): { pending: boolean; run: (chair: { id: stri
     run: async (chair) => {
       try {
         const result = await finish.mutateAsync({ wheelchairId: chair.id });
-        toast.show(`הכיסא ${chair.assetCode} חזר מתיקון ומסומן "תקין"`, 'success');
+        toast.show(`${chair.assetCode} חזר מתיקון.`, 'success');
         if (result.temporaryChair) setTemporary(result.temporaryChair);
       } catch (e) {
         toast.show(errorText(e), 'error');

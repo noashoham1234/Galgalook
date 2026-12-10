@@ -114,7 +114,7 @@ test('B: a replacement – the best match first, the old chair to a patient who 
   await expect(flow.locator('[data-flow-labels]')).toContainText(`ולתלות במקומה את המדבקה של ${x.displayName}`);
   await shot(page, testInfo, '3-review');
   await flow.getByRole('button', { name: 'שמירה', exact: true }).click();
-  await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
+  await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות.', { timeout: 20_000 });
   await page.goto(`/patients/${x.id}`);
   await expect(page.getByRole('link', { name: new RegExp(`\\(${old.assetCode}\\)`) })).toBeVisible();
 });
@@ -138,7 +138,7 @@ test("B: someone else's chair → \"החלפה ביניהם\" in one choice", as
   await flow.locator('[data-flow-choice="swap"]').click();
   await expect(flow.locator(`[data-flow-review-row="${h.displayName}"] [data-flow-after]`)).toContainText(mine.assetCode);
   await flow.getByRole('button', { name: 'שמירה', exact: true }).click();
-  await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
+  await expect(page.getByTestId('toasts')).toContainText('בוצעו 2 העברות.', { timeout: 20_000 });
   await page.goto(`/patients/${h.id}`);
   await expect(page.getByRole('link', { name: new RegExp(`\\(${mine.assetCode}\\)`) })).toBeVisible();
 });

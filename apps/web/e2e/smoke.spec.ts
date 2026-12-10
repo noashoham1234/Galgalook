@@ -203,7 +203,7 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
     await expect(page.locator('[data-chair-details]')).toContainText('תאריך רכישה');
     await expect(page.locator('[data-chair-details]')).not.toContainText('יצרן');
   }
-  await expect(page.getByText(/כיסא חדש נוצר: WC-\d+/)).toBeVisible();
+  await expect(page.getByTestId('toasts').getByText(/WC-\d+ נוסף\./)).toBeVisible();
 
   // Saved in the database: still there after a refresh.
   const title = await heading.textContent();

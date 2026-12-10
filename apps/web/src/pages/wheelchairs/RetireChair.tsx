@@ -48,7 +48,7 @@ export function RetireDialog({ chair, onClose }: { chair: Wheelchair; onClose: (
     }
     try {
       await retire.mutateAsync(reason.trim());
-      toast.show(`הכיסא ${chair.assetCode} הוצא משימוש`, 'success');
+      toast.show(`${chair.assetCode} הוצא משימוש.`, 'success');
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.');

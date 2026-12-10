@@ -38,7 +38,7 @@ test('"שליחה לתיקון" in one click with "ביטול"; then again, and 
   await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const toasts = page.getByTestId('toasts');
-  await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון"`);
+  await expect(toasts).toContainText(`${chair.assetCode} נשלח לתיקון.`);
   await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
   // "ביטול" in the message: light with a border and an undo arrow – never the printer (review 2026-12-09).
   const undo = toasts.getByRole('button', { name: 'ביטול' });
@@ -46,7 +46,7 @@ test('"שליחה לתיקון" in one click with "ביטול"; then again, and 
   await expect(undo.locator('[data-toast-icon="undo"]')).toHaveCount(1);
   await expect(undo.locator('[data-toast-icon="print"]')).toHaveCount(0);
   await undo.click();
-  await expect(toasts).toContainText(`השליחה לתיקון בוטלה – ${chair.assetCode} תקין`);
+  await expect(toasts).toContainText('השליחה לתיקון בוטלה.');
   await expect(page.getByRole('button', { name: 'שליחה לתיקון' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי – מחסן מבואה`);
 
@@ -81,7 +81,7 @@ test('the maintenance form: without a link only the mark; with a link it opens a
   const toasts = page.getByTestId('toasts');
   await page.goto(`/wheelchairs/${chair.id}`);
   await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
-  await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון"`);
+  await expect(toasts).toContainText(`${chair.assetCode} נשלח לתיקון.`);
   await expect(toasts).toContainText('אין קישור לטופס התחזוקה');
   await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual([]);
@@ -95,11 +95,11 @@ test('the maintenance form: without a link only the mark; with a link it opens a
   await expect(page.getByText('יש להזין קישור מלא שמתחיל ב-https://')).toBeVisible();
   await field.fill('https://forms.example/maintenance');
   await page.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+  await expect(page.getByTestId('toasts').getByText('נשמר.')).toBeVisible();
   try {
     await page.goto(`/wheelchairs/${chair.id}`);
     await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
-    await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון". טופס התחזוקה נפתח והקוד הועתק.`);
+    await expect(toasts).toContainText(`${chair.assetCode} נשלח לתיקון. הקוד הועתק.`);
     await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual(['https://forms.example/maintenance']);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(chair.assetCode);
@@ -108,7 +108,7 @@ test('the maintenance form: without a link only the mark; with a link it opens a
     await page.goto('/admin/institution');
     await page.getByLabel('קישור לטופס התחזוקה').fill('');
     await page.getByRole('button', { name: 'שמירה' }).click();
-    await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+    await expect(page.getByTestId('toasts').getByText('נשמר.')).toBeVisible();
   }
 });
 

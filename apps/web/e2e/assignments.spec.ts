@@ -92,11 +92,11 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
   // One temporary message, no extra window. The patient's FIRST chair: printing a name label is offered (computers only).
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
-  const done = toastWith(page, `הכיסא שויך: ${chair.assetCode} – `);
+  const done = toastWith(page, `${chair.assetCode} שויך ל${patient.displayName}.`);
   await expect(done).toBeVisible();
   if (isMobile) await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   else {
-    await expect(done).toContainText('עדיין אין מדבקת שם');
+    await expect(done).toContainText('אין עדיין מדבקת שם.');
     await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toBeVisible();
     await done.getByRole('button', { name: 'סגירת הודעה' }).click();
     await expect(done).toHaveCount(0);
@@ -120,8 +120,8 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await back.getByLabel('מה צריך לתקן?').fill('הבלם השמאלי רופף');
   await back.getByRole('button', { name: 'החזרה', exact: true }).click();
 
-  const reminder = toastWith(page, `יש להסיר את מדבקת השם של ${patient.displayName} מהכיסא ${chair.assetCode}.`);
-  await expect(reminder).toContainText(`הכיסא ${chair.assetCode} הוחזר למחסן מבואה`);
+  const reminder = toastWith(page, `${chair.assetCode} הוחזר למחסן מבואה.`);
+  await expect(reminder).toContainText('להסיר את מדבקת השם.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('[data-chair-band="none"]')).toHaveText('אין כיסא');
   await expect(page.getByText('הוחזר – צריך תיקון', { exact: false })).toBeVisible();
@@ -132,8 +132,8 @@ test('patient page: assign a chair with a note, then return it for repair with t
   await page.getByRole('button', { name: 'שיוך כיסא' }).click();
   await pickChair(page, another.assetCode);
   await page.getByRole('dialog').getByRole('button', { name: 'שמירה', exact: true }).click();
-  const again = toastWith(page, `להדביק את מדבקת השם של ${patient.displayName} על הכיסא ${another.assetCode}.`);
-  await expect(again).toContainText(`הכיסא שויך: ${another.assetCode} – `);
+  const again = toastWith(page, `${another.assetCode} שויך ל${patient.displayName}.`);
+  await expect(again).toContainText('להעביר את מדבקת השם.');
   await expect(again.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   await expect(again.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(isMobile ? 0 : 1);
   // The message closes by itself after 8 seconds.
@@ -179,20 +179,20 @@ test('chair page: assign to a patient, then replace the chair (old one back to s
   await replace.getByRole('button', { name: 'שמירה', exact: true }).click();
 
   // The name label moves with the patient: no new label, a reminder to move it.
-  const done = toastWith(page, `להעביר את מדבקת השם של ${patient.displayName} מהכיסא ${first.assetCode} לכיסא ${second.assetCode}.`);
+  const done = toastWith(page, `${second.assetCode} שויך ל${patient.displayName} במקום ${first.assetCode}.`);
   await expect(done).toBeVisible();
   await expect(done.getByRole('button', { name: 'הדפסת מדבקת שם' })).toHaveCount(0);
   if (isMobile) await expect(done.getByRole('button', { name: /המדבקה אבדה/ })).toHaveCount(0);
   else {
     // "המדבקה אבדה?" opens the print screen for this patient.
-    await done.getByRole('button', { name: 'המדבקה אבדה? הדפסת מדבקה חדשה' }).click();
+    await done.getByRole('button', { name: 'המדבקה אבדה? הדפסה' }).click();
     await expect(page).toHaveURL(new RegExp(`/labels\\?patients=${patient.id}`));
     await page.goBack();
   }
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – פנוי – מחסן קומת כניסה`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${first.assetCode} – פנוי – מחסן קומת כניסה`, { timeout: 15_000 });
   await page.goto(`/wheelchairs/${second.id}`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${second.assetCode} – ${patient.displayName} – ברקת`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${second.assetCode} – ${patient.displayName} – ברקת`, { timeout: 15_000 });
 });
 
 test('management sees no assignment buttons and no permission hints', async ({ page }) => {

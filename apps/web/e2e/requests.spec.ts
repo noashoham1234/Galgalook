@@ -91,7 +91,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('צריך עם משענות רגליים');
   await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
-  await expect(page.getByTestId('toasts')).toContainText(`הבקשה לכיסא עבור ${patient.displayName} נשלחה`);
+  await expect(page.getByTestId('toasts')).toContainText('הבקשה נשלחה.');
   const onPatient = page.locator('[data-request-row]').first();
   await expect(onPatient).toContainText('דחיפות 9');
   await expect(onPatient).toContainText('פתוחה');
@@ -121,7 +121,7 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(assign.getByRole('checkbox')).toHaveCount(0);
   await expect(assign.getByText('הדגם או המידה של הכיסא שנבחר שונים מהבקשה')).toHaveCount(0);
   await assign.getByRole('button', { name: 'שמירה', exact: true }).click();
-  await expect(page.getByTestId('toasts')).toContainText(`הכיסא שויך: ${chair.assetCode} – `, { timeout: 10_000 });
+  await expect(page.getByTestId('toasts')).toContainText(`${chair.assetCode} שויך ל`, { timeout: 10_000 });
 
   await page.goto(`/patients/${patient.id}`);
   await expect(page.locator('[data-request-row]').first()).toContainText('פתוחה');
@@ -264,7 +264,7 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   const assign = flowDialog(physioPage);
   await expect(assign.locator('[data-flow-review]')).toContainText(code);
   await assign.getByRole('button', { name: 'שמירה', exact: true }).click();
-  await expect(physioPage.getByTestId('toasts')).toContainText(`הכיסא שויך: ${code} – `, { timeout: 20_000 });
+  await expect(physioPage.getByTestId('toasts')).toContainText(`${code} שויך ל`, { timeout: 20_000 });
   await other.close();
 });
 

@@ -71,7 +71,7 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   await expect(preview.locator('rect[fill="#1b3354"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+  await expect(page.getByTestId('toasts').getByText('נשמר.')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('שם המוסד')).toHaveValue('בית אבות הדגמה');
   await expect(page.getByRole('img', { name: 'לוגו – תצוגה' })).toBeVisible();
@@ -79,7 +79,7 @@ test('physio manager: institution settings – name, logo, colors, with a live n
   // Back to the sample colors (other tests do not depend on them, but keep the data tidy).
   await page.getByRole('button', { name: 'חזרה לצבע המקורי' }).click();
   await page.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText('הגדרות המוסד נשמרו')).toBeVisible();
+  await expect(page.getByTestId('toasts').getByText('נשמר.')).toBeVisible();
 });
 
 test('accessories catalog: the physio manager adds and deactivates; a physiotherapist may add too; no institution settings for them', async ({ page }, testInfo) => {
@@ -150,7 +150,7 @@ test('patient form: a name typed in one language is suggested in the other, mark
   await expect(dialog.getByLabel('שם פרטי באנגלית')).toHaveValue('Noah');
   await dialog.getByLabel('שם פרטי באנגלית').fill('Danna');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText(`${lastHe} דנה נוסף/ה`)).toBeVisible();
+  await expect(page.getByText(`${lastHe} דנה נוסף/ה.`)).toBeVisible();
 });
 
 test('name labels: a missing English name is completed before printing (editable, can be saved); preview and print', async ({ page, isMobile }, testInfo) => {
@@ -166,7 +166,7 @@ test('name labels: a missing English name is completed before printing (editable
   await dialog.getByLabel('שם משפחה באנגלית').fill('');
   await dialog.getByLabel('שם פרטי באנגלית').fill('');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
-  await expect(page.getByText('נשמרו')).toBeVisible();
+  await expect(page.getByTestId('toasts').getByText('נשמר.')).toBeVisible();
 
   await patientMenu(page, 'מדבקת שם');
   await expect(page).toHaveURL(/\/labels\?patients=/);

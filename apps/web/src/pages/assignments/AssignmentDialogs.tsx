@@ -1,4 +1,4 @@
-import { attachNameLabelReminder, removeNameLabelReminder, type AssignmentResult, type Condition } from '@galgalook/shared';
+import { returnToastText, type AssignmentResult, type Condition } from '@galgalook/shared';
 import { ArrowRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -45,20 +45,21 @@ function useDoneToast() {
   return (flow: Flow, r: AssignmentResult) => {
     const name = r.patientDisplayName;
     const printLabel = () => navigate(`/labels?patients=${r.patientId}`);
-    const lost = canPrint ? { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: printLabel, variant: 'link' as const, icon: 'print' as const } : undefined;
+    const lost = canPrint ? { label: 'המדבקה אבדה? הדפסה', onClick: printLabel, variant: 'link' as const, icon: 'print' as const } : undefined;
     if (flow === 'assign') {
-      const message = `הכיסא ${r.assetCode} שויך ל${name}`;
-      if (!r.firstChair) toast.show(message, 'success', { details: attachNameLabelReminder(name, r.assetCode!), action: lost, durationMs: LABEL_TOAST_MS });
+      const message = `${r.assetCode} שויך ל${name}.`;
+      if (!r.firstChair) toast.show(message, 'success', { details: 'להעביר את מדבקת השם.', action: lost, durationMs: LABEL_TOAST_MS });
       else if (canPrint)
         toast.show(message, 'success', {
-          details: `ל${name} עדיין אין מדבקת שם.`,
+          details: 'אין עדיין מדבקת שם.',
           action: { label: 'הדפסת מדבקת שם', onClick: printLabel, variant: 'button', icon: 'print' },
           durationMs: LABEL_TOAST_MS,
         });
       else toast.show(message, 'success');
     } else if (flow === 'return' && r.returned) {
-      toast.show(`הכיסא ${r.returned.assetCode} הוחזר ל${r.returned.storageName}`, 'success', {
-        details: removeNameLabelReminder(name, r.returned.assetCode),
+      const text = returnToastText(r.returned);
+      toast.show(text.message, 'success', {
+        details: text.details,
         // "צריך תיקון": the maintenance team's form (4R-d), when its link is set.
         action:
           r.returned.condition === 'in_repair' && formUrl
@@ -101,9 +102,7 @@ export function TemporaryChairDialog({ patient, onClose }: { patient: PickedPati
     setError(null);
     try {
       await assign.mutateAsync({ wheelchairId: chair.id, patientId: patient.id, note });
-      toast.show(`הכיסא ${chair.assetCode} שויך ל${patient.displayName} ככיסא זמני`, 'success', {
-        details: 'כשהכיסא הפרטי יחזור מתיקון, יוצע להחזיר את הכיסא הזמני למחסן.',
-      });
+      toast.show(`${chair.assetCode} שויך ל${patient.displayName} ככיסא זמני.`, 'success');
       onClose();
     } catch (e) {
       setError(errorText(e));

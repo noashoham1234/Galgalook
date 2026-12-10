@@ -44,7 +44,7 @@ export function ChangePasswordPage() {
     setServerError(null);
     try {
       await changePassword(values);
-      toast.show('הסיסמה הוחלפה בהצלחה', 'success');
+      toast.show('הסיסמה הוחלפה.', 'success');
       navigate('/', { replace: true });
     } catch (error) {
       if (!(error instanceof ApiError)) {

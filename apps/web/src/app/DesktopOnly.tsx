@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { useToast } from '../components/toast-context.ts';
 import { useIsPhone } from '../lib/device.ts';
 
-export const DESKTOP_ONLY_MESSAGE = 'המסך הזה זמין רק במחשב';
+export const DESKTOP_ONLY_MESSAGE = 'המסך הזה זמין רק במחשב.';
 
 /**
  * Shows its content on computers only; a phone is sent to `fallback` with a

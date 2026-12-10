@@ -256,7 +256,7 @@ export function PatientActions({
         label="לא צריך/ה כיסא"
         onClick={() =>
           void clearWaiting.mutateAsync(p.id).then(
-            () => toast.show(`${p.displayName} כבר לא מחכה לכיסא`, 'success'),
+            () => toast.show(`${p.displayName} כבר לא מחכה לכיסא.`, 'success'),
             () => toast.show('הפעולה נכשלה. נסו שוב.', 'error'),
           )
         }

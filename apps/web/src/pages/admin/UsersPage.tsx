@@ -74,17 +74,17 @@ function UsersTab({ myId, adding, setAdding }: { myId: string; adding: boolean; 
     try {
       if (kind === 'deactivate') {
         await setActive.mutateAsync({ id: user.id, active: false });
-        toast.show(`${user.fullName} הושבת/ה ונותק/ה מכל המכשירים`, 'success');
+        toast.show(`${user.fullName} הושבת/ה.`, 'success');
       } else if (kind === 'delete') {
         await removeUser.mutateAsync(user.id);
-        toast.show(`${user.fullName} נמחק/ה. השם נשמר בהיסטוריה וביומן השינויים.`, 'success');
+        toast.show(`${user.fullName} נמחק/ה.`, 'success');
       } else if (kind === 'reset') {
         setPassword({ result: await reset.mutateAsync(user.id), kind: 'reset' });
         void refreshBell();
       } else {
         const { sessionsEnded } = await revoke.mutateAsync(user.id);
         toast.show(
-          sessionsEnded === 0 ? `ל${user.fullName} לא היו חיבורים פעילים` : `${user.fullName} נותק/ה מכל המכשירים`,
+          sessionsEnded === 0 ? `ל${user.fullName} לא היו חיבורים פעילים.` : `${user.fullName} נותק/ה מכל המכשירים.`,
           'success',
         );
       }
@@ -96,7 +96,7 @@ function UsersTab({ myId, adding, setAdding }: { myId: string; adding: boolean; 
   const reactivate = async (user: ManagedUser) => {
     try {
       await setActive.mutateAsync({ id: user.id, active: true });
-      toast.show(`${user.fullName} הופעל/ה מחדש`, 'success');
+      toast.show(`${user.fullName} הופעל/ה.`, 'success');
     } catch (error) {
       fail(error);
     }

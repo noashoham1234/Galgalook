@@ -96,7 +96,7 @@ test('the physio manager replaces a QR code; the old label stops working', async
 
   await page.getByRole('button', { name: 'החלפת ברקוד' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'החלפת הקוד' }).click();
-  await expect(page.getByText('המדבקה הישנה כבר לא פועלת', { exact: false })).toBeVisible();
+  await expect(page.getByText('להדפיס מדבקה חדשה', { exact: false })).toBeVisible();
   await expect(qr).not.toHaveAttribute('data-qr-value', oldLink!);
   const newLink = await qr.getAttribute('data-qr-value');
 

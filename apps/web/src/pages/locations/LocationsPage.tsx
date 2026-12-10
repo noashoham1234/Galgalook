@@ -56,7 +56,7 @@ function PlaceDialog({ editing, usedColors, onClose }: { editing: NonNullable<Ed
     try {
       if (editing.id) await update.mutateAsync({ kind: editing.kind, id: editing.id, input });
       else await add.mutateAsync({ kind: editing.kind, input });
-      toast.show(editing.id ? `"${values.name}" נשמר/ה` : `${word} "${values.name}" נוספ${editing.kind === 'departments' ? 'ה' : ''}`, 'success');
+      toast.show(editing.id ? 'נשמר.' : `${word} "${values.name}" נוספ${editing.kind === 'departments' ? 'ה' : ''}.`, 'success');
       onClose();
     } catch (error) {
       setError('name', { message: error instanceof ApiError ? error.message : 'השמירה נכשלה. נסו שוב.' });
@@ -188,7 +188,7 @@ export function LocationsPage() {
     const next = starred.has(id) ? myDepartments.starred.filter((d) => d !== id) : [...myDepartments.starred, id];
     try {
       await setMyDepartments(next);
-      toast.show(starred.has(id) ? `${name} הוסרה מהמחלקות שלך` : `${name} סומנה כמחלקה שלך`, 'success');
+      toast.show(starred.has(id) ? `${name} הוסרה מהמחלקות שלך.` : `${name} נוספה למחלקות שלך.`, 'success');
     } catch (error) {
       toast.show(error instanceof ApiError ? error.message : 'השמירה נכשלה. נסו שוב.', 'error');
     }
@@ -197,7 +197,7 @@ export function LocationsPage() {
   const setActive = async (kind: Kind, id: string, name: string, active: boolean) => {
     try {
       await update.mutateAsync({ kind, id, input: { active } });
-      toast.show(active ? `"${name}" הופעל/ה מחדש` : `"${name}" הושבת/ה`, 'success');
+      toast.show(active ? `"${name}" הופעל/ה.` : `"${name}" הושבת/ה.`, 'success');
     } catch (error) {
       toast.show(error instanceof ApiError ? error.message : 'הפעולה נכשלה. נסו שוב.', 'error');
     }

@@ -32,7 +32,7 @@ function AccessoryDialog({ row, onClose }: { row: AccessoryRow | null; onClose: 
     try {
       if (row) await update.mutateAsync({ id: row.id, input: { name: parsed.data } });
       else await add.mutateAsync(parsed.data);
-      toast.show(row ? `השם עודכן ל"${parsed.data}"` : `"${parsed.data}" נוסף לרשימה`, 'success');
+      toast.show(row ? 'נשמר.' : `"${parsed.data}" נוסף.`, 'success');
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'השמירה נכשלה. נסו שוב.');
@@ -87,7 +87,7 @@ export function AccessoriesPage() {
   const setActive = async (row: AccessoryRow, active: boolean) => {
     try {
       await update.mutateAsync({ id: row.id, input: { active } });
-      toast.show(active ? `"${row.name}" הופעל מחדש` : `"${row.name}" הושבת. הוא נשאר בכיסאות שכבר יש להם אותו, אבל לא יוצע לכיסאות חדשים.`, 'success');
+      toast.show(active ? `"${row.name}" הופעל.` : `"${row.name}" הושבת.`, 'success');
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.', 'error');
     }

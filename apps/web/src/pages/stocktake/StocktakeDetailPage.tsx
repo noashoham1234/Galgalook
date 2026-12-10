@@ -293,7 +293,7 @@ function CloseDialog({
   const submit = async () => {
     try {
       await close.mutateAsync(note);
-      toast.show('הספירה נסגרה והסיכום נשמר בהיסטוריה', 'success');
+      toast.show('הספירה נסגרה.', 'success');
       onClose();
     } catch (e) {
       toast.show(errorText(e), 'error');
