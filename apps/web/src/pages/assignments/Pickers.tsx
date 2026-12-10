@@ -16,9 +16,10 @@ import { usePatients } from '../../api/patients.ts';
 import { PlaceDot } from '../../components/PlaceColor.tsx';
 import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { buttonClass, inputClass } from '../../components/ui.ts';
+import { buttonClass } from '../../components/ui.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import { ScanChairDialog } from './ScanChairDialog.tsx';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 /** A chair chosen in a picker (from the list or by scanning its label). */
 export interface PickedChair {
@@ -217,27 +218,25 @@ export function ChairPicker({
           <label htmlFor={modelSelectId} className="font-medium text-navy-900">
             דגם
           </label>
-          <select id={modelSelectId} className={inputClass} value={modelId} onChange={(e) => setModelId(e.target.value)}>
-            <option value="">כל הדגמים</option>
-            {catalogs.data?.models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+          <AppSelect
+            id={modelSelectId}
+            value={modelId}
+            onChange={setModelId}
+            emptyLabel="כל הדגמים"
+            options={(catalogs.data?.models ?? []).map((m) => ({ value: m.id, label: m.name }))}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={sizeSelectId} className="font-medium text-navy-900">
             מידה
           </label>
-          <select id={sizeSelectId} className={inputClass} value={seatSizeId} onChange={(e) => setSeatSizeId(e.target.value)}>
-            <option value="">כל המידות</option>
-            {catalogs.data?.seatSizes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {formatSeatSize(s)}
-              </option>
-            ))}
-          </select>
+          <AppSelect
+            id={sizeSelectId}
+            value={seatSizeId}
+            onChange={setSeatSizeId}
+            emptyLabel="כל המידות"
+            options={(catalogs.data?.seatSizes ?? []).map((s) => ({ value: s.id, label: formatSeatSize(s) }))}
+          />
         </div>
       </div>
       {top}
@@ -394,14 +393,13 @@ export function PatientPicker({
           <label htmlFor={departmentSelectId} className="font-medium text-navy-900">
             מחלקה
           </label>
-          <select id={departmentSelectId} className={inputClass} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-            <option value="">כל המחלקות</option>
-            {catalogs.data?.departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          <AppSelect
+            id={departmentSelectId}
+            value={departmentId}
+            onChange={setDepartmentId}
+            emptyLabel="כל המחלקות"
+            options={(catalogs.data?.departments ?? []).map((d) => ({ value: d.id, label: d.name }))}
+          />
         </div>
       </div>
       <p className="text-sm text-navy-600">

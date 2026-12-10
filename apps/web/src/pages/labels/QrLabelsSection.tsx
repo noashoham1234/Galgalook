@@ -7,10 +7,11 @@ import { useQrLabelChairs } from '../../api/hooks.ts';
 import { useQrLinkBase } from '../../api/settings.ts';
 import { Field } from '../../components/Field.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
+import { buttonClass, cardClass } from '../../components/ui.ts';
 import { PagePreview } from '../../labels/PagePreview.tsx';
 import { PrintPages } from '../../labels/PrintPages.tsx';
 import { layoutQrLabels, QR_LABEL_TEMPLATES, qrTemplateById } from '../../labels/qrLabels.ts';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 /** QR labels for the chairs in the address (?chairs=id,id…). */
 export function QrLabelsSection({
@@ -106,13 +107,7 @@ export function QrLabelsSection({
 
           <Field label="תבנית הדפסה" hint={template.description}>
             {(props) => (
-              <select {...props} className={inputClass} value={template.id} onChange={(e) => onTemplateChange(e.target.value)}>
-                {QR_LABEL_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <AppSelect {...props} value={template.id} onChange={onTemplateChange} options={QR_LABEL_TEMPLATES.map((t) => ({ value: t.id, label: t.name }))} />
             )}
           </Field>
 

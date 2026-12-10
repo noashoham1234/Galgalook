@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { BOARD, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
+import { BOARD, loginViaApi, phoneMenuButton, PHYSIO, choose } from './fixtures.ts';
 
 /**
  * Phase 6a – "דוחות": computers only, all three roles. The numbers themselves are checked in
@@ -43,11 +43,11 @@ test('a physiotherapist opens "דוחות" from the menu: purchases of a past qu
   // The default: "כל כיסאות המוסד", the current quarter.
   await expect(page.getByRole('heading', { level: 2, name: 'כל כיסאות המוסד בסוף התקופה' })).toBeVisible();
 
-  await page.getByLabel('דוח', { exact: true }).selectOption({ label: 'רכישות' });
+  await choose(page, 'דוח', 'רכישות', { exact: true });
   // The line under the list explains the chosen report.
   await expect(page.getByText('כיסאות שתאריך הרכישה שלהם בתקופה, לפי דגם ומידה')).toBeVisible();
   await page.getByLabel('שנה', { exact: true }).selectOption('2021');
-  await page.getByLabel('תקופה', { exact: true }).selectOption({ label: 'רבעון 2 (אפריל–יוני)' });
+  await choose(page, 'תקופה', 'רבעון 2 (אפריל–יוני)', { exact: true });
   await expect(page).toHaveURL(/kind=purchases/);
   await expect(page).toHaveURL(/year=2021/);
   await expect(page.locator('main [data-report-period]')).toContainText('רבעון 2 (אפריל–יוני) 2021');
@@ -58,7 +58,7 @@ test('a physiotherapist opens "דוחות" from the menu: purchases of a past qu
   await expect(page.locator('main [data-report-table="לפי דגם ומידה"] [data-report-totals]')).toBeVisible();
 
   // A department: the chair is in a storage room, so it is not in that department's purchases.
-  await page.getByLabel('מחלקה', { exact: true }).selectOption({ label: 'ספיר' });
+  await choose(page, 'מחלקה', 'ספיר', { exact: true });
   await expect(page.locator('main [data-report-department]')).toHaveText('מחלקת ספיר');
   await expect(page.locator('main [data-report-table="רשימת הכיסאות"]')).not.toContainText(chair.assetCode);
 
@@ -73,7 +73,7 @@ test('management sees reports too; every report kind opens', async ({ page, isMo
   await loginViaApi(page, BOARD);
   await page.goto('/reports?kind=inventory&year=2026&period=year');
   for (const heading of ['רכישות', 'כיסאות שהוצאו משימוש', 'כיסאות פרטיים', 'בקשות לכיסאות', 'כל כיסאות המוסד בסוף התקופה']) {
-    await page.getByLabel('דוח', { exact: true }).selectOption({ label: heading });
+    await choose(page, 'דוח', heading, { exact: true });
     await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
     await expect(page.locator('main [data-report-table]').first()).toBeVisible();
   }

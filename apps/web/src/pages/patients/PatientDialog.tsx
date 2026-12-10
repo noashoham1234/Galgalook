@@ -26,6 +26,7 @@ import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 const FORM_FIELDS = ['firstName', 'lastName', 'firstNameEn', 'lastNameEn', 'departmentId', 'presence'] as const;
 
@@ -239,14 +240,13 @@ export function PatientDialog({
         {fixedDepartmentId ? null : (
           <Field label="מחלקה" required error={errors.departmentId?.message}>
             {(p) => (
-              <select {...p} {...register('departmentId')} className={inputClass}>
-                <option value="">בחרו מחלקה</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+              <AppSelect
+                {...p}
+                value={departmentId ?? ''}
+                onChange={(v) => setValue('departmentId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+                placeholder="בחרו מחלקה"
+                options={departments.map((d) => ({ value: d.id, label: d.name }))}
+              />
             )}
           </Field>
         )}
@@ -315,26 +315,26 @@ export function PatientDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="דגם">
               {(props) => (
-                <select {...props} aria-describedby="patient-fit-hint" className={inputClass} value={fitModelId} onChange={(e) => setFitModelId(e.target.value)}>
-                  <option value="">לא נקבע</option>
-                  {fitModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+                <AppSelect
+                  {...props}
+                  aria-describedby="patient-fit-hint"
+                  value={fitModelId}
+                  onChange={setFitModelId}
+                  emptyLabel="לא נקבע"
+                  options={fitModels.map((m) => ({ value: m.id, label: m.name }))}
+                />
               )}
             </Field>
             <Field label="מידה">
               {(props) => (
-                <select {...props} aria-describedby="patient-fit-hint" className={inputClass} value={fitSeatSizeId} onChange={(e) => setFitSeatSizeId(e.target.value)}>
-                  <option value="">לא נקבעה</option>
-                  {fitSizes.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
+                <AppSelect
+                  {...props}
+                  aria-describedby="patient-fit-hint"
+                  value={fitSeatSizeId}
+                  onChange={setFitSeatSizeId}
+                  emptyLabel="לא נקבעה"
+                  options={fitSizes.map((z) => ({ value: z.id, label: z.name }))}
+                />
               )}
             </Field>
           </div>

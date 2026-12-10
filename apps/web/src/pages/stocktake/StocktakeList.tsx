@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { formatDate } from '../../lib/format.ts';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 const ALL = 'all';
 
@@ -66,37 +67,21 @@ function OpenStocktakeDialog({ onClose }: { onClose: () => void }) {
         <ModalBody className="space-y-4 pt-2">
           <Field label="מה סופרים?" required error={error ?? undefined} hint="רשימת הכיסאות שאמורים להיות שם נקבעת עכשיו.">
             {(p) => (
-              <select
+              <AppSelect
                 {...p}
                 value={place}
-                onChange={(e) => {
-                  setPlace(e.target.value);
+                onChange={(v) => {
+                  setPlace(v);
                   setError(null);
                 }}
-                className={inputClass}
+                placeholder="בחירה"
+                options={[
+                  { value: ALL, label: 'כל המוסד', group: 'כל המוסד' },
+                  ...places.filter((l) => l.type === 'department').map((l) => ({ value: l.id, label: l.name, group: 'מחלקות' })),
+                  ...places.filter((l) => l.type === 'storage').map((l) => ({ value: l.id, label: l.name, group: 'מחסנים' })),
+                ]}
                 data-autofocus
-              >
-                <option value="">בחירה</option>
-                <option value={ALL}>כל המוסד</option>
-                <optgroup label="מחלקות">
-                  {places
-                    .filter((l) => l.type === 'department')
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="מחסנים">
-                  {places
-                    .filter((l) => l.type === 'storage')
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
+              />
             )}
           </Field>
           <Field label="הערה (רשות)">

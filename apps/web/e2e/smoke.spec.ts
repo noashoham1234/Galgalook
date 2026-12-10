@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, homeHeading, loginViaApi, openChairMenu } from './fixtures.ts';
+import { ADMIN, homeHeading, loginViaApi, openChairMenu, choose } from './fixtures.ts';
 
 // The app is closed without a login (Phase 2c).
 test.beforeEach(async ({ page }) => {
@@ -188,9 +188,9 @@ test('adding a chair requires model, size and storage room', async ({ page, isMo
   await expect(page.getByText('יש לבחור מידה')).toBeVisible();
   await expect(page.getByText('יש לבחור מחסן')).toBeVisible();
 
-  await page.getByLabel('דגם').selectOption({ label: 'TIS' });
-  await page.getByLabel('מידה (רוחב X עומק)').selectOption({ label: '51X40' });
-  await page.getByLabel('מחסן').selectOption({ label: 'מחסן מבואה' });
+  await choose(page, 'דגם', 'TIS');
+  await choose(page, 'מידה (רוחב X עומק)', '51X40');
+  await choose(page, 'מחסן', 'מחסן מבואה');
   await page.getByRole('button', { name: 'שמירה' }).click();
 
   // Other tests add chairs in parallel, so the new chair's number is not fixed (43 or later).

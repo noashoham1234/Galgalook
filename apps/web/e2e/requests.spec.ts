@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO, flowDialog } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO, flowDialog, choose } from './fixtures.ts';
 
 /**
  * 4d – chair requests (waiting list) and the bell for every user.
@@ -84,8 +84,8 @@ test('request → "נשלחה בקשה לכיסא" → matching chair → bell �
   await expect(dialog.getByText('יש לבחור דגם')).toBeVisible();
   // The first field with an error gets the cursor.
   await expect(dialog.getByLabel('דגם')).toBeFocused();
-  await dialog.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
-  await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
+  await choose(dialog, 'דגם', 'כורסת דיאליזה');
+  await choose(dialog, 'מידה', sizeOf(testInfo).label);
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('צריך עם משענות רגליים');
   await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
@@ -139,8 +139,8 @@ test('"לא מצאת? לשלוח בקשה לכיסא" in the assignment flow ope
   await expect(picker.getByText('יש לבחור כיסא')).toBeVisible();
   await picker.getByRole('button', { name: 'לא מצאת? לשלוח בקשה לכיסא' }).click();
   const request = page.getByRole('dialog', { name: 'איזה כיסא צריך?' });
-  await request.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
-  await request.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
+  await choose(request, 'דגם', 'כורסת דיאליזה');
+  await choose(request, 'מידה', sizeOf(testInfo).label);
   await request.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(request).toHaveCount(0);
 
@@ -166,8 +166,8 @@ test('the assignment flow shows chairs matching the request first ("הכי מת�
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('דגם').selectOption({ label: 'כורסת דיאליזה' });
-  await dialog.getByLabel('מידה').selectOption({ label: sizeOf(testInfo).label });
+  await choose(dialog, 'דגם', 'כורסת דיאליזה');
+  await choose(dialog, 'מידה', sizeOf(testInfo).label);
   await dialog.getByRole('button', { name: 'שליחה', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -246,8 +246,8 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   // The ordered chair arrives: "הוספת כיסאות" marks the request "התקבל".
   await page.goto('/wheelchairs/add');
   const line = page.locator('[data-addition-line="0"]');
-  await line.getByRole('combobox', { name: 'דגם', exact: true }).selectOption({ label: 'כורסת דיאליזה' });
-  await line.getByRole('combobox', { name: 'מידה', exact: true }).selectOption({ label: sizeOf(testInfo).label });
+  await choose(line, 'דגם', 'כורסת דיאליזה', { exact: true });
+  await choose(line, 'מידה', sizeOf(testInfo).label, { exact: true });
   await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();
   await expect(page.locator('[data-requests-received]')).toContainText('סומנה "התקבל": בקשה אחת');

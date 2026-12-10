@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginViaApi } from './fixtures.ts';
+import { ADMIN, loginViaApi, choose } from './fixtures.ts';
 
 /**
  * Manual name labels (2026-12-06; two free lines since 2026-12-08): typed on the print screen, printed in
@@ -38,7 +38,7 @@ test('"מדבקה ידנית": two free lines + department, printed with the cho
   await expect(dialog.getByText('יש להזין את השורה הראשונה')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'שורה ראשונה', exact: true }).fill('ידנית ראשונה');
   await dialog.getByRole('textbox', { name: 'שורה שנייה', exact: true }).fill('ידנית שנייה');
-  await dialog.getByRole('combobox', { name: 'מחלקה' }).selectOption({ label: 'אודם' });
+  await choose(dialog, 'מחלקה', 'אודם', { exact: true });
   await dialog.getByRole('button', { name: 'הוספה להדפסה' }).click();
   await expect(dialog).toBeHidden();
 

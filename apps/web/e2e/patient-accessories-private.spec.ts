@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { loginViaApi, openDepartment, PHYSIO } from './fixtures.ts';
+import { loginViaApi, openDepartment, PHYSIO, choose } from './fixtures.ts';
 
 /** 4R-e: accessories belong to the patient; a chair may be private (only with its owner). */
 
@@ -43,8 +43,8 @@ test('a private chair is added with its owner, shows "פרטי", and has no retu
   const owner = await apiPatient(page, unique('בעלים', testInfo.project.name));
   await loginViaApi(page, PHYSIO);
   await page.goto('/wheelchairs/new');
-  await page.getByLabel('דגם').selectOption({ index: 1 });
-  await page.getByLabel('מידה (רוחב X עומק)').selectOption({ index: 1 });
+  await choose(page, 'דגם', 'ריקליינר');
+  await choose(page, 'מידה (רוחב X עומק)', '40X40');
   await page.getByRole('radio', { name: 'פרטי' }).check();
   // An owner instead of a storage room.
   await expect(page.getByLabel('מחסן')).toHaveCount(0);

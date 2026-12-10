@@ -29,7 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.ts
 import { StatusBadge } from '../../components/StatusBadge.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { SearchField } from '../../components/SearchField.tsx';
-import { cardClass, inputClass } from '../../components/ui.ts';
+import { cardClass } from '../../components/ui.ts';
 import { PrintSelectionBar } from '../../components/PrintSelectionBar.tsx';
 import { SelectedMark, SelectionModeButton } from '../../components/Selection.tsx';
 import { patientsChosenLabel, selectedFrame } from '../../lib/selection.ts';
@@ -43,6 +43,7 @@ import { WaitingTag } from './WaitingTag.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
 import type { PickedPatient } from './Pickers.tsx';
 import { ChairBand, MainActionButton, PatientWindow, useMainAction } from '../patients/PatientActions.tsx';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 /** A chair on the board: free (in a storage room) or with a patient (`from`). */
 interface BoardChair {
@@ -443,14 +444,7 @@ export function DepartmentBoard({ departmentId }: { departmentId: string }) {
       <label htmlFor={id} className="font-medium text-navy-900">
         {label}
       </label>
-      <select id={id} className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{all}</option>
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
+      <AppSelect id={id} value={value} onChange={onChange} emptyLabel={all} options={options.map(([v, text]) => ({ value: v, label: text }))} />
     </div>
   );
   const patientsSection = (

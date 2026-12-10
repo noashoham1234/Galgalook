@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test';
-import { ADMIN, loginViaApi } from './fixtures.ts';
+import { expect, test } from '@playwright/test';
+import { ADMIN, loginViaApi, choose, chosen } from './fixtures.ts';
 
 /**
  * "הוספת כיסאות" (2026-12-07 – orders were removed; the institution orders in its own system):
@@ -9,7 +9,6 @@ import { ADMIN, loginViaApi } from './fixtures.ts';
  */
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-const select = (line: Locator, name: string) => line.getByRole('combobox', { name, exact: true });
 
 test('by hand: two models, a manufacturer, an older date → the codes and "הדפסת ברקודים"', async ({ page }) => {
   await loginViaApi(page, ADMIN);
@@ -28,14 +27,14 @@ test('by hand: two models, a manufacturer, an older date → the codes and "הד
   await expect(first.getByText('יש לבחור דגם מהרשימה')).toBeVisible();
   await expect(page.getByText('יש לבחור מחסן')).toBeVisible();
 
-  await select(first, 'דגם').selectOption({ label: 'TIS' });
-  await select(first, 'מידה').selectOption({ label: '45X40' });
+  await choose(first, 'דגם', 'TIS', { exact: true });
+  await choose(first, 'מידה', '45X40', { exact: true });
   await first.getByRole('spinbutton', { name: 'כמות', exact: true }).fill('2');
   await first.getByRole('textbox', { name: 'יצרן (רשות)', exact: true }).fill('יצרן הוספה');
   await page.getByRole('button', { name: 'הוספת דגם' }).click();
   const second = page.locator('[data-addition-line="1"]');
-  await select(second, 'דגם').selectOption({ label: 'ריקליינר' });
-  await select(second, 'מידה').selectOption({ label: '40X40' });
+  await choose(second, 'דגם', 'ריקליינר', { exact: true });
+  await choose(second, 'מידה', '40X40', { exact: true });
   await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await page.getByLabel('תאריך רכישה').fill('2024-05-20');
   await page.getByRole('button', { name: 'הוספת 3 כיסאות' }).click();
@@ -58,8 +57,8 @@ test('from a scanned order document: filled for checking, an unknown line must b
 
   await expect(page.locator('[data-receipt-filled]')).toContainText('מולא מקובץ ההזמנה – יש לבדוק לפני ההוספה');
   const line0 = page.locator('[data-addition-line="0"]');
-  await expect(select(line0, 'דגם').locator('option:checked')).toHaveText('TIS');
-  await expect(select(line0, 'מידה').locator('option:checked')).toHaveText('45X45');
+  await expect(chosen(line0, 'דגם', { exact: true })).toHaveText('TIS');
+  await expect(chosen(line0, 'מידה', { exact: true })).toHaveText('45X45');
   await expect(line0.getByRole('spinbutton', { name: 'כמות', exact: true })).toHaveValue('2');
   const unknown = page.locator('[data-addition-line="2"]');
   await expect(unknown.locator('[data-document-line]')).toContainText('כיסא מיוחד דגם X – יש לבחור דגם ומידה');

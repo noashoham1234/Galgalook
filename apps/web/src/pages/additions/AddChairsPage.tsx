@@ -23,6 +23,7 @@ import { StorageChoice } from '../assignments/AssignmentFields.tsx';
 import { NewPrivateChairForm } from '../wheelchairs/WheelchairFormPage.tsx';
 import { ChairImportDialog } from './ChairImportDialog.tsx';
 import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ScanParts.tsx';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 type Errors = Record<string, string>;
 const toErrors = (issues: ReadonlyArray<{ path: string | ReadonlyArray<PropertyKey>; message: string }>): Errors => {
@@ -301,42 +302,30 @@ export function AddChairsPage() {
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <Field label="דגם" required error={err('modelId')}>
                     {(p) => (
-                      <select
+                      <AppSelect
                         {...p}
                         value={line.modelId}
-                        onChange={(e) => {
-                          setLine(i, { modelId: e.target.value });
+                        onChange={(v) => {
+                          setLine(i, { modelId: v });
                           clear(`lines.${i}.modelId`);
                         }}
-                        className={inputClass}
-                      >
-                        <option value="">בחירה</option>
-                        {models.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="בחירה"
+                        options={models.map((m) => ({ value: m.id, label: m.name }))}
+                      />
                     )}
                   </Field>
                   <Field label="מידה" required error={err('seatSizeId')}>
                     {(p) => (
-                      <select
+                      <AppSelect
                         {...p}
                         value={line.seatSizeId}
-                        onChange={(e) => {
-                          setLine(i, { seatSizeId: e.target.value });
+                        onChange={(v) => {
+                          setLine(i, { seatSizeId: v });
                           clear(`lines.${i}.seatSizeId`);
                         }}
-                        className={inputClass}
-                      >
-                        <option value="">בחירה</option>
-                        {sizes.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {formatSeatSize(s)}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="בחירה"
+                        options={sizes.map((s) => ({ value: s.id, label: formatSeatSize(s) }))}
+                      />
                     )}
                   </Field>
                   <Field label="כמות" required error={err('quantity')}>

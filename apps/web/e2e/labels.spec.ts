@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BOARD, loginViaApi, PHYSIO, openChairMenu } from './fixtures.ts';
+import { BOARD, loginViaApi, PHYSIO, openChairMenu, choose } from './fixtures.ts';
 
 // Computer-only screens (decided 2026-11-26): on a phone they are hidden – see phone-layout.spec.ts.
 test.beforeEach(({ isMobile }) => {
@@ -54,7 +54,7 @@ test('print one chair label: preview, "הדפסה" opens the print window with e
   await page.emulateMedia({ media: 'screen' });
 
   // 12 per page.
-  await page.getByLabel('תבנית הדפסה').selectOption('a4-12');
+  await choose(page, 'תבנית הדפסה', 'A4 – 12 מדבקות בעמוד (3 × 4)');
   await expect(page).toHaveURL(/template=a4-12/);
   await expect(page.getByText('1 עמוד')).toBeVisible();
 });

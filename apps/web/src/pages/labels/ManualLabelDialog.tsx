@@ -5,6 +5,7 @@ import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/
 import { buttonClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import type { ManualLabel } from '../../labels/manualLabels.ts';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 /**
  * "מדבקה ידנית" (2026-12-08): two free Hebrew lines – "שורה ראשונה" (printed as the Hebrew name),
@@ -45,14 +46,13 @@ export function ManualLabelDialog({ onAdd, onClose }: { onAdd: (label: Omit<Manu
           </Field>
           <Field label="מחלקה" required error={errors.departmentName || undefined}>
             {(p) => (
-              <select {...p} value={values.departmentName} onChange={(e) => set('departmentName', e.target.value)} className={inputClass}>
-                <option value="">בחירת מחלקה</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.name}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+              <AppSelect
+                {...p}
+                value={values.departmentName}
+                onChange={(v) => set('departmentName', v)}
+                placeholder="בחירת מחלקה"
+                options={departments.map((d) => ({ value: d.name, label: d.name }))}
+              />
             )}
           </Field>
         </ModalBody>

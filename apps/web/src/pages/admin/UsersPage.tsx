@@ -17,6 +17,7 @@ import { formatDateTime } from '../../lib/format.ts';
 import { describeAuditEntry, describeChanges } from '../../lib/userAudit.ts';
 import { ApiError } from '../../api/http.ts';
 import { AddUserDialog, EditUserDialog, TemporaryPasswordDialog } from './UserDialogs.tsx';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 type Tab = 'users' | 'audit';
 
@@ -180,20 +181,21 @@ function UsersTab({ myId }: { myId: string }) {
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5 sm:w-40">
+        <div className="flex flex-col gap-1.5 sm:w-72">
           <label htmlFor="user-status" className="font-medium text-navy-900">
             סטטוס
           </label>
-          <select
+          <AppSelect
             id="user-status"
-            className={inputClass}
+            segmented
             value={filters.status}
-            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as UserFilters['status'] }))}
-          >
-            <option value="active">פעילים</option>
-            <option value="inactive">מושבתים</option>
-            <option value="all">הכול</option>
-          </select>
+            onChange={(v) => setFilters((f) => ({ ...f, status: v as UserFilters['status'] }))}
+            options={[
+              { value: 'active', label: 'פעילים' },
+              { value: 'inactive', label: 'מושבתים' },
+              { value: 'all', label: 'הכול' },
+            ]}
+          />
         </div>
         <button type="button" className={buttonClass('primary')} onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" className="size-5" />

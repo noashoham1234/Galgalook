@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, forgetfulUser, homeHeading, loginViaApi, logoutAllUser, phoneMenuButton, PHYSIO } from './fixtures.ts';
+import { ADMIN, BOARD, forgetfulUser, homeHeading, loginViaApi, logoutAllUser, phoneMenuButton, PHYSIO, choose } from './fixtures.ts';
 
 /** Logs in through the login form in a fresh page. */
 async function loginWithForm(page: Page, fullName: string, password: string) {
@@ -30,7 +30,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await add.getByRole('button', { name: 'הוספה' }).click();
   await expect(add.getByText('מספר טלפון נייד לא תקין')).toBeVisible();
   await add.getByLabel('טלפון נייד').fill('050-123-4567');
-  await add.getByLabel('תפקיד').selectOption({ label: 'פיזיותרפיסט/ית' });
+  await choose(add, 'תפקיד', 'פיזיותרפיסט/ית');
   await add.getByRole('button', { name: 'הוספה' }).click();
 
   const shown = page.getByRole('alertdialog', { name: 'המשתמש נוסף' });
@@ -81,7 +81,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   await page.locator('[data-action-menu]').getByRole('button', { name: 'השבתה' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'השבתה' }).click();
   await expect(page.getByText(`${fullName} הושבת/ה ונותק/ה מכל המכשירים`)).toBeVisible();
-  await page.getByLabel('סטטוס').selectOption({ label: 'מושבתים' });
+  await choose(page, 'סטטוס', 'מושבתים');
   await expect(page.getByRole('listitem').filter({ hasText: fullName })).toContainText('מושבת/ת');
 
   await loginWithForm(otherPage, fullName, temporaryPassword);
@@ -96,7 +96,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
 
   // A deactivated user can be deleted (after the 4R review): gone from the list, the log keeps the name.
   await page.getByRole('tab', { name: 'משתמשים' }).click();
-  await page.getByLabel('סטטוס').selectOption({ label: 'מושבתים' });
+  await choose(page, 'סטטוס', 'מושבתים');
   await page.getByRole('listitem').filter({ hasText: fullName }).getByRole('button', { name: `פעולות עבור ${fullName}` }).click();
   await page.locator('[data-action-menu]').getByRole('button', { name: 'מחיקה' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'מחיקה' }).click();

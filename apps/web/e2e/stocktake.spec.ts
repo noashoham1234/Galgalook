@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN, loginViaApi, phoneMenuButton, PHYSIO } from './fixtures.ts';
+import { ADMIN, loginViaApi, phoneMenuButton, PHYSIO, choose } from './fixtures.ts';
 
 /**
  * Phase 5d – stocktake. Computer: the manager opens one for a storage room from the menu, ticks a
@@ -46,7 +46,7 @@ test('computer: open for a storage room, tick, add a chair found elsewhere by it
   await expect(page).toHaveURL(/\/stocktake$/);
   await page.getByRole('button', { name: 'ספירה חדשה' }).click();
   const dialog = page.getByRole('dialog', { name: 'ספירה חדשה' });
-  await dialog.getByLabel('מה סופרים?').selectOption({ label: 'מחסן קומת כניסה' });
+  await choose(dialog, 'מה סופרים?', 'מחסן קומת כניסה');
   await dialog.getByRole('button', { name: 'פתיחת הספירה' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('מחסן קומת כניסה');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('פתוחה');

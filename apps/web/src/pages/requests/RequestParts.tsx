@@ -22,7 +22,7 @@ import { useAuth } from '../../auth/useAuth.ts';
 import { ActionMenu, type ActionMenuItem } from '../../components/ActionMenu.tsx';
 import { ConfirmDialog, Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { useToast } from '../../components/toast-context.ts';
-import { buttonClass, inputClass } from '../../components/ui.ts';
+import { buttonClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { formatDate } from '../../lib/format.ts';
 import { DialogAlert, NoteField } from '../assignments/AssignmentFields.tsx';
@@ -30,6 +30,7 @@ import { type PickedPatient } from '../assignments/Pickers.tsx';
 import { PatientChoiceList } from '../assignments/flow/PatientChoiceList.tsx';
 import { Progress } from '../assignments/flow/Progress.tsx';
 import { stepLabel } from '../assignments/flow/flowLogic.ts';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 const statusStyle: Record<ChairRequestStatus, string> = {
   open: 'bg-sky-50 text-sky-900 ring-sky-200',
@@ -76,14 +77,14 @@ function UrgencyPicker({ value, onChange }: { value: number; onChange: (v: numbe
         {values.map((n) => (
           <label
             key={n}
-            className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border-2 text-lg font-bold ${
+            className={`relative flex min-h-11 cursor-pointer items-center justify-center rounded-lg border-2 text-lg font-bold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-600 ${
               value === n ? 'border-teal-700 bg-teal-700 text-white' : 'border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
             }`}
           >
             <input
               type="radio"
               name="request-urgency"
-              className="sr-only"
+              className="absolute inset-0 cursor-pointer opacity-0"
               checked={value === n}
               onChange={() => onChange(n)}
               aria-label={n === URGENCY_MIN ? `${n} – לא דחוף` : n === URGENCY_MAX ? `${n} – דחוף מאוד` : String(n)}
@@ -149,14 +150,14 @@ export function RequestDialog({
       <label htmlFor={id} className="font-medium text-navy-900">
         {label} <span className="text-red-700" aria-hidden="true">*</span>
       </label>
-      <select id={id} className={inputClass} value={value} aria-invalid={missing && !value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{placeholder}</option>
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
+      <AppSelect
+        id={id}
+        value={value}
+        aria-invalid={missing && !value}
+        onChange={onChange}
+        placeholder={placeholder}
+        options={options.map(([v, text]) => ({ value: v, label: text }))}
+      />
       {missing && !value ? <p className="text-sm font-medium text-red-700">{`יש לבחור ${label}`}</p> : null}
     </div>
   );

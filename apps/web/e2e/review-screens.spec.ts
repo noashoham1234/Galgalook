@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, BOARD, loginViaApi, PHYSIO, openPatient } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, PHYSIO, openPatient, choose } from './fixtures.ts';
 
 /**
  * A screenshot tour of the Phase 4 screens and dialogs, on the computer AND the
@@ -233,8 +233,8 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
   await page.goto(`/patients/${patient.id}`);
   await page.getByRole('button', { name: 'בקשה לכיסא' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('דגם').selectOption({ label: model.name });
-  await dialog.getByLabel('מידה').selectOption({ label: `${size.widthCm}X${size.depthCm}` });
+  await choose(dialog, 'דגם', model.name);
+  await choose(dialog, 'מידה', `${size.widthCm}X${size.depthCm}`);
   await dialog.getByRole('radio', { name: '9', exact: true }).check({ force: true });
   await dialog.getByLabel(/הערה/).fill('משענת ראש');
   await shot('new-request');

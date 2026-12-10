@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginViaApi, openDepartment, patientMenu, PHYSIO, flowDialog } from './fixtures.ts';
+import { ADMIN, loginViaApi, openDepartment, patientMenu, PHYSIO, flowDialog, choose, chosen } from './fixtures.ts';
 
 /** "One door" for chair assignment (2026-12-09). */
 
@@ -12,8 +12,8 @@ test('A: "מתאים ל…" is set when adding a patient, shown on the patient p
   await dialog.getByLabel('שם משפחה', { exact: true }).fill('בדיקה');
   await dialog.getByLabel('שם פרטי', { exact: true }).fill(name);
   const fit = dialog.locator('[data-patient-fit]');
-  await fit.getByLabel('דגם').selectOption({ label: 'ריקליינר' });
-  await fit.getByLabel('מידה').selectOption({ label: '45X40' });
+  await choose(fit, 'דגם', 'ריקליינר');
+  await choose(fit, 'מידה', '45X40');
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(dialog).toBeHidden();
 
@@ -25,8 +25,8 @@ test('A: "מתאים ל…" is set when adding a patient, shown on the patient p
 
   await patientMenu(page, 'עריכה');
   const edit = page.getByRole('dialog');
-  await expect(edit.locator('[data-patient-fit]').getByLabel('דגם')).toHaveValue(/.+/);
-  await edit.locator('[data-patient-fit]').getByLabel('דגם').selectOption({ label: 'לא נקבע' });
+  await expect(chosen(edit.locator('[data-patient-fit]'), 'דגם')).toHaveText('ריקליינר');
+  await choose(edit.locator('[data-patient-fit]'), 'דגם', 'לא נקבע');
   await edit.getByRole('button', { name: 'שמירה' }).click();
   await expect(edit).toBeHidden();
   await expect(page.locator('[data-patient-fit-line]')).toHaveText('45X40');

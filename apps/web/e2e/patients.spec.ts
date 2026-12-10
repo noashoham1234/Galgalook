@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu, flowDialog } from './fixtures.ts';
+import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu, flowDialog, choose } from './fixtures.ts';
 
 test('a patient is added on the department page (department fixed, may be expected); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
@@ -62,7 +62,7 @@ test('moving a patient to another department moves their chair', async ({ page, 
   // Editing shows the three states.
   await expect(dialog.getByRole('radio', { name: 'במוסד' })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: 'עתיד/ה להיכנס' })).toBeVisible();
-  await dialog.getByLabel('מחלקה').selectOption({ label: 'ענבר' });
+  await choose(dialog, 'מחלקה', 'ענבר');
   await expect(dialog.getByText(`הכיסא ${chairCode} יעבור יחד איתו/ה`)).toBeVisible();
   await dialog.getByRole('button', { name: 'שמירה' }).click();
   await expect(page.getByText(new RegExp(`הועבר/ה למחלקת ענבר. הכיסא ${chairCode} עבר יחד איתו/ה`))).toBeVisible();

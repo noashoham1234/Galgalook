@@ -24,6 +24,7 @@ import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { useFocusFirstError } from '../../lib/focusError.ts';
 import { todayIsoDate } from '../../lib/format.ts';
 import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
+import { AppSelect } from '../../components/AppSelect.tsx';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -144,26 +145,24 @@ function WheelchairForm({
         </Field>
         <Field label="דגם" required error={errors.modelId?.message}>
           {(p) => (
-            <select {...p} {...register('modelId')} className={inputClass}>
-              <option value="">בחרו דגם</option>
-              {catalogs.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            <AppSelect
+              {...p}
+              value={watch('modelId') ?? ''}
+              onChange={(v) => setValue('modelId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+              placeholder="בחרו דגם"
+              options={catalogs.models.map((m) => ({ value: m.id, label: m.name }))}
+            />
           )}
         </Field>
         <Field label="מידה (רוחב X עומק)" required error={errors.seatSizeId?.message}>
           {(p) => (
-            <select {...p} {...register('seatSizeId')} className={inputClass}>
-              <option value="">בחרו מידה</option>
-              {catalogs.seatSizes.map((size) => (
-                <option key={size.id} value={size.id}>
-                  {formatSeatSize(size)}
-                </option>
-              ))}
-            </select>
+            <AppSelect
+              {...p}
+              value={watch('seatSizeId') ?? ''}
+              onChange={(v) => setValue('seatSizeId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+              placeholder="בחרו מידה"
+              options={catalogs.seatSizes.map((size) => ({ value: size.id, label: formatSeatSize(size) }))}
+            />
           )}
         </Field>
         <fieldset className={`sm:col-span-2 ${hideOwnership ? 'hidden' : ''}`} data-invalid={errors.ownership ? 'true' : undefined}>
@@ -224,14 +223,13 @@ function WheelchairForm({
             error={errors.storageLocationId?.message}
           >
             {(p) => (
-              <select {...p} {...register('storageLocationId')} className={inputClass}>
-                <option value="">בחרו מחסן</option>
-                {storageRooms.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+              <AppSelect
+              {...p}
+              value={watch('storageLocationId') ?? ''}
+              onChange={(v) => setValue('storageLocationId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+              placeholder="בחרו מחסן"
+              options={storageRooms.map((l) => ({ value: l.id, label: l.name }))}
+            />
             )}
           </Field>
         )}

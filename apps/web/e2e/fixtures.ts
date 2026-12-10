@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { E2E_PASSWORD } from './env.ts';
 
 /** Test users (TEST database only). Users log in with their full name. */
@@ -74,4 +74,41 @@ export async function openChairMenu(page: Page) {
 /** The assignment flow's window ("one door"): its title is the question of the step, so it is found by that title, not a fixed name. */
 export function flowDialog(page: Page) {
   return page.getByRole('dialog').filter({ has: page.locator('[data-flow-question]') });
+}
+
+/**
+ * Chooses an option in a choice field (`AppSelect`, 2026-12-09) whatever form it has on this device:
+ * the computer's select, the phone's choice buttons, or the phone's sheet from the bottom.
+ */
+export async function choose(scope: Page | Locator, label: string | RegExp, option: string, options: { exact?: boolean } = {}) {
+  const page = 'goto' in scope ? (scope as Page) : (scope as Locator).page();
+  const field = choiceField(scope, label, options);
+  const kind = await field.evaluate((el) => (el.tagName === 'SELECT' ? 'select' : (el.getAttribute('data-app-select') ?? '')));
+  if (kind === 'select') {
+    await field.selectOption({ label: option });
+    return;
+  }
+  if (kind === 'buttons') {
+    await field.getByRole('radio', { name: option, exact: true }).click();
+    return;
+  }
+  await field.click();
+  const sheet = page.locator('[role="dialog"]').filter({ has: page.locator('[data-sheet-option]') }).last();
+  await sheet.locator(`[data-sheet-option="${option}"]`).click();
+  await expect(sheet).toHaveCount(0);
+}
+
+/** A choice field by its name (the accessible name – a required field's "*" is not part of it). */
+export function choiceField(scope: Page | Locator, label: string | RegExp, options: { exact?: boolean } = {}) {
+  const byName = { name: label, exact: options.exact };
+  return scope
+    .getByRole('combobox', byName)
+    .or(scope.getByRole('radiogroup', byName).and(scope.locator('[data-app-select]')))
+    .or(scope.getByRole('button', byName).and(scope.locator('[data-app-select]')))
+    .first();
+}
+
+/** The option a choice field (`AppSelect`) shows as chosen, whatever its form on this device. */
+export function chosen(scope: Page | Locator, label: string, options: { exact?: boolean } = {}) {
+  return choiceField(scope, label, options).locator('option:checked, [role="radio"][aria-checked="true"], :scope[data-app-select="sheet"] > span').first();
 }
