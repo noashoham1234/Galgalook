@@ -82,7 +82,7 @@ describe('AppShell', () => {
     const { unmount } = renderShell();
     let nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
     // A physiotherapist: no requests screen, no settings, no user management. No "סריקת ברקוד" on a computer.
-    expect(names(nav)).toEqual(['לוח בקרה', 'מחלקות', 'כיסאות גלגלים', 'הדפסת מדבקות', 'ציוד נלווה', 'תחזוקה', 'ספירת מלאי', 'דוחות']);
+    expect(names(nav)).toEqual(['מחלקות', 'כיסאות גלגלים', 'לוח בקרה', 'הדפסת מדבקות', 'ציוד נלווה', 'תחזוקה', 'ספירת מלאי', 'דוחות']);
     expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
     unmount();
 
@@ -91,9 +91,9 @@ describe('AppShell', () => {
       const view = renderShell();
       nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
       expect(names(nav)).toEqual([
-        'לוח בקרה',
         'מחלקות',
         'כיסאות גלגלים',
+        'לוח בקרה',
         ...(role === 'physio_manager' ? ['הדפסת מדבקות'] : []),
         'בקשות לכיסאות',
         'ציוד נלווה',

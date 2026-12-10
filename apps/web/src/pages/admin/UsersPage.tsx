@@ -17,7 +17,6 @@ import { formatDateTime } from '../../lib/format.ts';
 import { describeAuditEntry, describeChanges } from '../../lib/userAudit.ts';
 import { ApiError } from '../../api/http.ts';
 import { AddUserDialog, EditUserDialog, TemporaryPasswordDialog } from './UserDialogs.tsx';
-import { AppSelect } from '../../components/AppSelect.tsx';
 
 type Tab = 'users' | 'audit';
 
@@ -184,17 +183,16 @@ function UsersTab({ myId, adding, setAdding }: { myId: string; adding: boolean; 
           <label htmlFor="user-status" className="font-medium text-navy-900">
             סטטוס
           </label>
-          <AppSelect
+          <select
             id="user-status"
-            segmented
+            className={inputClass}
             value={filters.status}
-            onChange={(v) => setFilters((f) => ({ ...f, status: v as UserFilters['status'] }))}
-            options={[
-              { value: 'active', label: 'פעילים' },
-              { value: 'inactive', label: 'מושבתים' },
-              { value: 'all', label: 'הכול' },
-            ]}
-          />
+            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as UserFilters['status'] }))}
+          >
+            <option value="active">פעילים</option>
+            <option value="inactive">מושבתים</option>
+            <option value="all">הכול</option>
+          </select>
         </div>
       </div>
 

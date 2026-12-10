@@ -13,7 +13,6 @@ import { inputClass } from './ui.ts';
  *   – phone, more: a field that looks like today's and opens a sheet from the bottom with the list
  *     (grouped when the options have groups, a search when there are more than 10); one tap chooses
  *     and closes.
- * `segmented`: 2–3 choices on the page itself (e.g. the sort) – side-by-side buttons on every device.
  * The field keeps its `id`, so the form's `<label htmlFor>` still names it.
  */
 export interface AppSelectOption {
@@ -33,7 +32,6 @@ export function AppSelect({
   options,
   placeholder,
   emptyLabel,
-  segmented = false,
   className = '',
   ...aria
 }: {
@@ -45,7 +43,6 @@ export function AppSelect({
   placeholder?: string;
   /** A real choice for "" (e.g. "כל הדגמים", "לא נקבע"). */
   emptyLabel?: string;
-  segmented?: boolean;
   className?: string;
   'aria-invalid'?: AriaAttributes['aria-invalid'];
   'aria-describedby'?: string;
@@ -55,7 +52,7 @@ export function AppSelect({
   const all: AppSelectOption[] = emptyLabel !== undefined ? [{ value: '', label: emptyLabel }, ...options] : [...options];
   const labelId = useLabelId(id);
 
-  if (segmented || (phone && all.length <= MAX_BUTTONS)) {
+  if (phone && all.length <= MAX_BUTTONS) {
     return (
       <div
         id={id}
@@ -65,7 +62,7 @@ export function AppSelect({
         aria-describedby={aria['aria-describedby']}
         data-app-select="buttons"
         data-invalid={aria['aria-invalid'] ? 'true' : undefined}
-        className={`grid gap-2 ${segmented ? 'grid-flow-col auto-cols-fr' : 'grid-cols-1'} ${className}`}
+        className={`grid grid-cols-1 gap-2 ${className}`}
         {...dataOnly(aria)}
       >
         {all.map((o) => {

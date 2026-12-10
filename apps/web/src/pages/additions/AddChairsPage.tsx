@@ -7,7 +7,7 @@ import {
   type ChairAdditionView,
   type ReceiptSuggestion,
 } from '@galgalook/shared';
-import { ArrowRight, FileSpreadsheet, PenLine, Plus, Printer, ScanText, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, PenLine, Plus, Printer, ScanText, Trash2 } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { newIdempotencyKey, useAddChairs } from '../../api/additions.ts';
@@ -141,17 +141,10 @@ export function AddChairsPage() {
     setErrors({});
   };
 
-  const back = (
-    <Link to="/wheelchairs" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה לכיסאות
-    </Link>
-  );
 
   if (done) {
     return (
       <>
-        {back}
         <PageHeader title={`נוספו ${done.totalChairs === 1 ? 'כיסא אחד' : `${done.totalChairs} כיסאות`}`} />
         <section className={`${cardClass} space-y-4 p-4 sm:p-6`} data-addition-done>
           <p className="text-navy-800">
@@ -195,7 +188,6 @@ export function AddChairsPage() {
 
   return (
     <>
-      {back}
       <PageHeader title="הוספת כיסאות" />
       <section aria-label="איך מוסיפים" className="mb-6 space-y-3">
         <div className={`grid gap-3 ${reading ? 'md:grid-cols-3' : 'md:grid-cols-2'}`} data-addition-ways>

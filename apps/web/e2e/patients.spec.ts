@@ -78,8 +78,8 @@ test('moving a patient to another department moves their chair', async ({ page, 
     await expect(page.getByTestId('label-page-preview').getByText('מחלקת ענבר')).toBeVisible();
     await page.goBack();
   }
-  // The back link goes to the new department.
-  await expect(page.getByRole('link', { name: 'חזרה למחלקת ענבר' })).toBeVisible();
+  // The shared "חזרה" button is at the top (2026-12-10).
+  await expect(page.locator('[data-back-button]')).toBeVisible();
 
   await chairLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('– ענבר');
@@ -179,7 +179,7 @@ test('phone: no dashboard – the first screen is "מחלקות", also when the 
 test('dashboard (computer): per-model chart with legend and table view; 7 cards and the storage rooms', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the dashboard is for computers');
   await loginViaApi(page, BOARD);
-  await page.goto('/');
+  await page.goto('/dashboard');
   const chart = page.getByRole('region', { name: 'כיסאות לפי מחלקה' });
   await expect(chart.getByRole('list', { name: 'מקרא דגמים' }).getByRole('listitem').first()).toBeVisible();
   // Department names on the axis: bold and larger; straight when every column has room

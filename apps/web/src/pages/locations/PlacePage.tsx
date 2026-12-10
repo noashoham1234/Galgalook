@@ -1,5 +1,5 @@
 import { placeInkOnWhite, placeTextColor } from '@galgalook/shared';
-import { ArrowRight, ChevronLeft, UserPlus } from 'lucide-react';
+import { ChevronLeft, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useWheelchairList } from '../../api/hooks.ts';
@@ -125,21 +125,14 @@ export function PlacePage() {
   const places = usePlaces();
   const canAddPatient = useCan('patients.edit');
   const [adding, setAdding] = useState(false);
-  const back = (
-    <Link to="/locations" className="mb-1 inline-flex min-h-11 sm:mb-4 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה למחלקות
-    </Link>
-  );
-  if (places.isPending) return <>{back}<LoadingState /></>;
-  if (places.isError) return <>{back}<ErrorState onRetry={() => void places.refetch()} /></>;
+  if (places.isPending) return <><LoadingState /></>;
+  if (places.isError) return <><ErrorState onRetry={() => void places.refetch()} /></>;
 
   if (kind === 'department') {
     const d = places.data.departments.find((x) => x.id === id);
-    if (!d) return <>{back}<EmptyState title="המחלקה לא נמצאה" /></>;
+    if (!d) return <><EmptyState title="המחלקה לא נמצאה" /></>;
     return (
       <>
-        {back}
         <PlaceBanner
           place={d}
           facts={[patientsLabel(d.activePatients), chairsLabel(d.chairs)]}
@@ -151,10 +144,9 @@ export function PlacePage() {
     );
   }
   const s = kind === 'storage' ? places.data.storageRooms.find((x) => x.id === id) : undefined;
-  if (!s) return <>{back}<EmptyState title="המקום לא נמצא" /></>;
+  if (!s) return <><EmptyState title="המקום לא נמצא" /></>;
   return (
     <>
-      {back}
       <PlaceBanner place={{ ...s, locationId: s.id }} facts={[chairsLabel(s.chairs)]} />
       <StorageChairs locationId={s.id} />
     </>

@@ -7,7 +7,7 @@ test.skip(({ isMobile }) => isMobile, 'the dashboard is for computers');
 
 test('cards, chart with patients, "מה דורש טיפול היום", storage rooms, free stock table', async ({ page }) => {
   await loginViaApi(page, ADMIN);
-  await page.goto('/');
+  await page.goto('/dashboard');
   const cards = page.getByRole('region', { name: 'סיכום מצב המלאי' });
   await expect(cards.getByRole('link')).toHaveCount(7);
   await expect(cards.getByRole('link', { name: /משויכים/ })).toContainText(/ניצולת \d+%/);
@@ -29,7 +29,7 @@ test('cards, chart with patients, "מה דורש טיפול היום", storage r
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
 
   // The private chairs card opens the list filtered to private chairs.
-  await page.goto('/');
+  await page.goto('/dashboard');
   await page.getByRole('region', { name: 'סיכום מצב המלאי' }).getByRole('link', { name: /כיסאות פרטיים/ }).click();
   await expect(page).toHaveURL(/own=private/);
   await expect(page.getByText('כיסאות פרטיים', { exact: true })).toBeVisible();
@@ -38,13 +38,13 @@ test('cards, chart with patients, "מה דורש טיפול היום", storage r
 test('"מה דורש טיפול היום" is for the physio manager only (2026-12-08); others get the storage rooms across', async ({ page }) => {
   for (const user of [PHYSIO, BOARD]) {
     await loginViaApi(page, user);
-    await page.goto('/');
+    await page.goto('/dashboard');
     await expect(page.locator('[data-storage-counts]')).toBeVisible();
     await expect(page.locator('[data-attention]')).toHaveCount(0);
   }
   await expect(page.locator('a[href="/requests"]').first()).toBeAttached();
   await loginViaApi(page, PHYSIO);
-  await page.goto('/');
+  await page.goto('/dashboard');
   await expect(page.locator('[data-storage-counts]')).toBeVisible();
   await expect(page.locator('a[href="/requests"]')).toHaveCount(0);
 });

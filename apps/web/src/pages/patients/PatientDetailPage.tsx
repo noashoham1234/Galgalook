@@ -1,7 +1,8 @@
 import { fitLabel } from '@galgalook/shared';
-import { ArrowRight, History, ClipboardList } from 'lucide-react';
+import { History, ClipboardList } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { useBackParent } from '../../app/BackButton.tsx';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
@@ -39,6 +40,8 @@ function Section({ title, icon, children }: { title: string; icon?: ReactNode; c
 export function PatientDetailPage() {
   const { id } = useParams();
   const patient = usePatient(id);
+  // "חזרה" with nothing open before: the patient's department (no patients screen since 2026-12-02).
+  useBackParent(patient.data ? `/locations/department/${patient.data.departmentId}` : null);
   const catalogs = useCatalogs();
   // The requests the user may see (a physiotherapist: their own).
   const requests = useChairRequests({ status: 'all', patientId: id });
@@ -49,22 +52,10 @@ export function PatientDetailPage() {
   const close = () => setOpen(null);
 
   // Back to the patient's department page (no patients screen since 2026-12-02).
-  const backLink = patient.data ? (
-    <Link to={`/locations/department/${patient.data.departmentId}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה למחלקת {patient.data.departmentName}
-    </Link>
-  ) : (
-    <Link to="/locations" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה למחלקות
-    </Link>
-  );
-  if (patient.isPending) return <>{backLink}<LoadingState label="טוען פרטי מטופל/ת…" /></>;
+  if (patient.isPending) return <><LoadingState label="טוען פרטי מטופל/ת…" /></>;
   if (patient.isError) {
     return (
       <>
-        {backLink}
         {patient.error instanceof ApiError && patient.error.status === 404 ? (
           <EmptyState title="המטופל/ת לא נמצא/ה" description='ייתכן שהקישור שגוי. אפשר לחפש מטופל/ת במסך "מחלקות".' />
         ) : (
@@ -80,7 +71,6 @@ export function PatientDetailPage() {
 
   return (
     <>
-      {backLink}
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">

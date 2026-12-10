@@ -104,7 +104,7 @@ test('no WCAG 2.0 AA violations on any screen of the app (physio manager – see
   if (isMobile) screens.push(['סריקת ברקוד', '/scan']);
   else
     screens.push(
-      ['לוח בקרה', '/'],
+      ['לוח בקרה', '/dashboard'],
       ['דוחות', '/reports?kind=inventory&year=2026&period=year'],
       ['הגדרות מוסד', '/admin/institution'],
       ['ניהול משתמשים', '/admin/users'],

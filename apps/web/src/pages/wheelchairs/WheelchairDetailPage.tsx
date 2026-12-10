@@ -1,6 +1,6 @@
 import { ageInYears, formatPlaceWithFloor, formatSeatSize } from '@galgalook/shared';
 import { RETIRE_ASSIGNED_MESSAGE } from '@galgalook/shared';
-import { Archive, ArrowRight, MapPin, Pencil, Printer, QrCode } from 'lucide-react';
+import { Archive, MapPin, Pencil, Printer, QrCode } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useWheelchair } from '../../api/hooks.ts';
@@ -61,18 +61,11 @@ export function WheelchairDetailPage() {
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'qr' | 'retire' | null>(null);
 
-  const backLink = (
-    <Link to="/wheelchairs" className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה לרשימת הכיסאות
-    </Link>
-  );
 
-  if (isPending) return <>{backLink}<LoadingState label="טוען פרטי כיסא…" /></>;
+  if (isPending) return <><LoadingState label="טוען פרטי כיסא…" /></>;
   if (isError) {
     return (
       <>
-        {backLink}
         {error instanceof NotFoundError ? (
           <EmptyState title="הכיסא לא נמצא" description="ייתכן שהקישור שגוי. אפשר לחפש את הכיסא ברשימה." />
         ) : (
@@ -109,7 +102,6 @@ export function WheelchairDetailPage() {
   if (phone) {
     return (
       <>
-        {backLink}
         <PageHeader
           title={
             <span className="flex flex-wrap items-center gap-3">
@@ -194,7 +186,6 @@ export function WheelchairDetailPage() {
 
   return (
     <>
-      {backLink}
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">

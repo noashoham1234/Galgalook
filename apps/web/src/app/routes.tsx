@@ -132,7 +132,9 @@ export const routes: RouteObject[] = [
     ),
     hydrateFallbackElement: <LoadingState />,
     children: [
-      { index: true, lazy: dashboard },
+      // The start screen is "מחלקות" on computers and phones (user, 2026-12-10); the dashboard has its own address.
+      { index: true, element: <Navigate to="/locations" replace /> },
+      { path: 'dashboard', lazy: dashboard },
       { path: 'wheelchairs', lazy: list },
       { path: 'wheelchairs/new', lazy: form },
       { path: 'wheelchairs/add', lazy: addChairs },

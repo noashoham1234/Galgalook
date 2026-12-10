@@ -104,7 +104,7 @@ test('without a choice the print screen offers "מדבקות שם" or "ברקו�
     const chairs = page.getByRole('button', { name: /ברקודים לכיסאות/ });
     await names.click();
     await expect(names).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'חזרה' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'חזרה', exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'בחירת מטופלים' })).toBeVisible();
     await chairs.click();
     await expect(chairs).toHaveAttribute('aria-pressed', 'true');

@@ -20,7 +20,7 @@ export function RequirePermission({ permission, children }: { permission: Permis
         <p className="text-xl font-semibold text-navy-900">אין לך הרשאה לצפות בעמוד הזה.</p>
         <p className="max-w-lg text-navy-600">אם נראה לך שזו טעות, פנו למנהל/ת הפיזיותרפיה.</p>
         <Link to="/" className={buttonClass('secondary')}>
-          חזרה ללוח הבקרה
+          חזרה למחלקות
         </Link>
       </section>
     </>

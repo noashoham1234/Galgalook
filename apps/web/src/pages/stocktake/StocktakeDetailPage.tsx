@@ -5,7 +5,7 @@ import {
   type StocktakeItemView,
   type StocktakeResult,
  whereaboutsText, type StocktakeChairWhereabouts,} from '@galgalook/shared';
-import { ArrowRight, Lock, ScanLine } from 'lucide-react';
+import { Lock, ScanLine } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
@@ -50,24 +50,16 @@ export function StocktakeDetailPage() {
   const canManage = useCan('stocktake.manage');
   const phone = useIsPhone();
   const toast = useToast();
-  const back = '/stocktake';
   const [place, setPlace] = useState('');
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [closing, setClosing] = useState(false);
 
-  const backLink = (
-    <Link to={back} className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700">
-      <ArrowRight aria-hidden="true" className="size-5" />
-      חזרה לספירות
-    </Link>
-  );
-  if (stocktake.isPending) return <>{backLink}<LoadingState label="טוען ספירה…" /></>;
+  if (stocktake.isPending) return <><LoadingState label="טוען ספירה…" /></>;
   if (stocktake.isError) {
     return (
       <>
-        {backLink}
         {stocktake.error instanceof ApiError && stocktake.error.status === 404 ? <EmptyState title="הספירה לא נמצאה" /> : <ErrorState onRetry={() => void stocktake.refetch()} />}
       </>
     );
@@ -109,7 +101,6 @@ export function StocktakeDetailPage() {
 
   return (
     <>
-      {backLink}
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">

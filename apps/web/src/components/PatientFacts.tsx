@@ -1,7 +1,7 @@
 import { PATIENT_SORT_LABELS, PATIENT_SORTS, type PatientListItem, type PatientSort } from '@galgalook/shared';
 import { useId } from 'react';
 import { formatDate } from '../lib/format.ts';
-import { AppSelect } from './AppSelect.tsx';
+import { inputClass } from './ui.ts';
 
 /**
  * A small line that tells two patients with the same name apart (2026-12-07 – the same name may
@@ -34,14 +34,14 @@ export function PatientSortSelect({ value, onChange, className = '' }: { value: 
       <label htmlFor={id} className="font-medium text-navy-900">
         מיון
       </label>
-      <AppSelect
-        id={id}
-        segmented
-        value={value}
-        onChange={(v) => onChange(v as PatientSort)}
-        options={PATIENT_SORTS.map((s) => ({ value: s, label: PATIENT_SORT_LABELS[s] }))}
-        data-patient-sort
-      />
+      {/* A plain list (user, 2026-12-10): the side-by-side buttons broke words on a phone. */}
+      <select id={id} className={inputClass} value={value} onChange={(e) => onChange(e.target.value as PatientSort)} data-patient-sort>
+        {PATIENT_SORTS.map((s) => (
+          <option key={s} value={s}>
+            {PATIENT_SORT_LABELS[s]}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

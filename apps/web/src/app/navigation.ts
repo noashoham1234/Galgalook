@@ -37,8 +37,8 @@ export interface NavGroup {
 
 /**
  * The menu (user decision 2026-12-02, after the 4R-c review), with small group titles:
- * "ראשי" (computer: לוח בקרה, מחלקות, כיסאות גלגלים; phone: מחלקות, סריקת ברקוד, כיסאות
- * גלגלים), "כלים", "ניהול". Items the user may not open, or that are not for this device,
+ * "ראשי" (computer: מחלקות, כיסאות גלגלים, לוח בקרה; phone: מחלקות, כיסאות גלגלים, סריקת
+ * ברקוד – 2026-12-10), "כלים", "ניהול". Items the user may not open, or that are not for this device,
  * are not shown; an empty group is not shown at all. Screens of later phases appear only
  * when built. The account items (name, role, החלפת
  * סיסמה, יציאה) follow at the end of the menu (UserPanel).
@@ -47,10 +47,11 @@ export const navGroups: NavGroup[] = [
   {
     label: 'ראשי',
     items: [
-      { to: '/', label: 'לוח בקרה', icon: LayoutDashboard, desktopOnly: true },
+      // User, 2026-12-10 – computer: מחלקות · כיסאות גלגלים · לוח בקרה; phone: מחלקות · כיסאות גלגלים · סריקת ברקוד.
       { to: '/locations', label: 'מחלקות', icon: MapPin },
-      { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine, phoneOnly: true },
       { to: '/wheelchairs', label: 'כיסאות גלגלים', icon: Accessibility },
+      { to: '/dashboard', label: 'לוח בקרה', icon: LayoutDashboard, desktopOnly: true },
+      { to: '/scan', label: 'סריקת ברקוד', icon: ScanLine, phoneOnly: true },
     ],
   },
   {
@@ -80,5 +81,5 @@ export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 /** The phone bottom bar after "תפריט" (which is the first, right-most button – 2026-12-02). */
 export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
 
-/** The first screen on a phone (and where a phone goes from a computer-only screen). */
+/** The first screen (computers and phones since 2026-12-10), and where a phone goes from a computer-only screen. */
 export const PHONE_HOME = '/locations';

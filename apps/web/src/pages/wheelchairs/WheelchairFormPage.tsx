@@ -7,10 +7,10 @@ import {
   type WheelchairFormInput,
   type WheelchairFormValues,
 } from '@galgalook/shared';
-import { ArrowRight, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../api/http.ts';
 import { useCatalogs, useSaveWheelchair, useWheelchair } from '../../api/hooks.ts';
 import type { AssignmentView, Catalogs } from '../../api/types.ts';
@@ -288,15 +288,6 @@ export function WheelchairFormPage() {
   const existing = useWheelchair(id);
 
   const title = isEdit ? 'עריכת כיסא' : 'הוספת כיסא חדש';
-  const back = (
-    <Link
-      to={id ? `/wheelchairs/${id}` : '/wheelchairs'}
-      className="mb-4 inline-flex min-h-11 items-center gap-1 text-navy-700 hover:text-teal-700"
-    >
-      <ArrowRight aria-hidden="true" className="size-5" />
-      {id ? 'חזרה לפרטי הכיסא' : 'חזרה לרשימת הכיסאות'}
-    </Link>
-  );
 
   let body: ReactNode;
   if (catalogs.isPending || (isEdit && existing.isPending)) body = <LoadingState />;
@@ -325,7 +316,6 @@ export function WheelchairFormPage() {
 
   return (
     <>
-      {back}
       <PageHeader
         title={existing.data ? <>{title} <span className="ltr-nums">{existing.data.wheelchair.assetCode}</span></> : title}
       />

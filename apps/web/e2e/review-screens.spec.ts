@@ -127,7 +127,7 @@ for (const [role, user] of [
       ['chairs', '/wheelchairs'],
       ['locations', '/locations'],
       ['accessories', '/admin/accessories'],
-      ['dashboard', '/'],
+      ['dashboard', '/dashboard'],
     ];
     let n = 0;
     const check = async (name: string) => {
@@ -277,7 +277,7 @@ test('chair requests, the bell and the dashboard card', async ({ page }, testInf
   await page.waitForLoadState('networkidle');
   await shot('requests-history', true);
   if (project === 'desktop') {
-    await page.goto('/');
+    await page.goto('/dashboard');
     await expect(page.getByRole('link', { name: /בקשות פתוחות/ }).first()).toBeVisible();
     await shot('dashboard', true);
   }

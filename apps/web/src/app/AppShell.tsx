@@ -8,6 +8,7 @@ import { APP_NAME_HE } from '../config.ts';
 import { can } from '@galgalook/shared';
 import { useAuth } from '../auth/useAuth.ts';
 import { useIsPhone } from '../lib/device.ts';
+import { BackButton, BackProvider } from './BackButton.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
 import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
 import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
@@ -183,9 +184,13 @@ export function AppShell() {
 
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 pb-[calc(10rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-8 lg:pb-10">
           {/* key resets scroll-sensitive state between pages */}
-          <div key={location.pathname} className="mx-auto w-full max-w-7xl">
-            <Outlet />
-          </div>
+          <BackProvider>
+            <div key={location.pathname} className="mx-auto w-full max-w-7xl">
+              {/* "חזרה" above every page's title, the same place everywhere (2026-12-10). */}
+              <BackButton />
+              <Outlet />
+            </div>
+          </BackProvider>
         </main>
       </div>
 

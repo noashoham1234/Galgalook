@@ -9,7 +9,7 @@ export function NotFoundPage() {
       description="ייתכן שהקישור שגוי או שהעמוד הועבר."
       action={
         <Link to="/" className={buttonClass('primary')}>
-          חזרה ללוח הבקרה
+          חזרה למחלקות
         </Link>
       }
     />

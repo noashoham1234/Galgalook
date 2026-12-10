@@ -83,7 +83,7 @@ test('computer: open for a storage room, tick, add a chair found elsewhere by it
   await expect(page.getByRole('heading', { level: 1 })).toContainText('נסגרה');
   await expect(page.locator('[data-stocktake-summary]')).toContainText('נמצאו במקום 1');
   await expect(page.getByRole('checkbox')).toHaveCount(0);
-  await page.getByRole('link', { name: 'חזרה לספירות' }).click();
+  await page.locator('[data-back-button]').click();
   await expect(page.locator('[data-stocktake-history] [data-stocktake-row]').first()).toContainText('מחסן קומת כניסה');
 });
 
