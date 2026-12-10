@@ -45,14 +45,14 @@ function useDoneToast() {
   return (flow: Flow, r: AssignmentResult) => {
     const name = r.patientDisplayName;
     const printLabel = () => navigate(`/labels?patients=${r.patientId}`);
-    const lost = canPrint ? { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: printLabel, variant: 'link' as const } : undefined;
+    const lost = canPrint ? { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: printLabel, variant: 'link' as const, icon: 'print' as const } : undefined;
     if (flow === 'assign') {
       const message = `הכיסא ${r.assetCode} שויך ל${name}`;
       if (!r.firstChair) toast.show(message, 'success', { details: attachNameLabelReminder(name, r.assetCode!), action: lost, durationMs: LABEL_TOAST_MS });
       else if (canPrint)
         toast.show(message, 'success', {
           details: `ל${name} עדיין אין מדבקת שם.`,
-          action: { label: 'הדפסת מדבקת שם', onClick: printLabel, variant: 'button' },
+          action: { label: 'הדפסת מדבקת שם', onClick: printLabel, variant: 'button', icon: 'print' },
           durationMs: LABEL_TOAST_MS,
         });
       else toast.show(message, 'success');
@@ -62,7 +62,7 @@ function useDoneToast() {
         // "צריך תיקון": the maintenance team's form (4R-d), when its link is set.
         action:
           r.returned.condition === 'in_repair' && formUrl
-            ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(formUrl), variant: 'button' }
+            ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(formUrl), variant: 'button', icon: 'open' }
             : undefined,
         durationMs: LABEL_TOAST_MS,
       });

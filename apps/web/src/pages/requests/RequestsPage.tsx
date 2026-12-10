@@ -1,13 +1,12 @@
 import { groupRequestsByModelAndSize, isUrgent, requestHistory, type ChairRequestView } from '@galgalook/shared';
 import { Link, useSearchParams } from 'react-router';
 import { formatDate } from '../../lib/format.ts';
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useChairRequests } from '../../api/chairRequests.ts';
 import { useCan } from '../../auth/useCan.ts';
-import { PageHeader } from '../../components/PageHeader.tsx';
+import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
-import { buttonClass, cardClass } from '../../components/ui.ts';
+import { cardClass } from '../../components/ui.ts';
 import { RequestDialog, RequestRow, RequestStatusTag } from './RequestParts.tsx';
 
 type Tab = 'active' | 'history';
@@ -110,14 +109,7 @@ export function RequestsPage() {
     <>
       <PageHeader
         title="בקשות לכיסאות"
-        actions={
-          canCreate ? (
-            <button type="button" className={buttonClass('primary')} onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" className="size-5" />
-              בקשה חדשה
-            </button>
-          ) : null
-        }
+        mainAction={canCreate ? <HeaderAction label="בקשה חדשה" onClick={() => setCreating(true)} /> : null}
       />
       <div role="tablist" aria-label="בקשות לכיסאות" className="mb-5 flex gap-2 border-b border-navy-100">
         {tabs.map((t, index) => (

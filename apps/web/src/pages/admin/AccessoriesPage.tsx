@@ -1,5 +1,5 @@
 import { accessoryNameSchema, type AccessoryRow } from '@galgalook/shared';
-import { Pencil, Plus, Power } from 'lucide-react';
+import { Pencil, Power } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/http.ts';
 import { useAccessories, useAddAccessory, useUpdateAccessory } from '../../api/institution.ts';
@@ -7,7 +7,7 @@ import { useCan } from '../../auth/useCan.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
-import { PageHeader } from '../../components/PageHeader.tsx';
+import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
@@ -97,14 +97,7 @@ export function AccessoriesPage() {
     <>
       <PageHeader
         title="ציוד נלווה"
-        actions={
-          canManage ? (
-            <button type="button" className={buttonClass('primary')} onClick={() => setEditing('new')}>
-              <Plus aria-hidden="true" className="size-5" />
-              הוספת ציוד
-            </button>
-          ) : null
-        }
+        mainAction={canManage ? <HeaderAction label="הוספת ציוד" onClick={() => setEditing('new')} /> : null}
       />
       <section className={cardClass} aria-label="רשימת הציוד הנלווה">
         {list.isPending ? (

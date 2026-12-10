@@ -1,4 +1,6 @@
-import { PageHeader } from '../../components/PageHeader.tsx';
+import { useState } from 'react';
+import { useCan } from '../../auth/useCan.ts';
+import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { StocktakeList } from './StocktakeList.tsx';
 
 /**
@@ -6,10 +8,15 @@ import { StocktakeList } from './StocktakeList.tsx';
  * everyone who counts (physiotherapists too); the physio manager and management open and close.
  */
 export function StocktakePage() {
+  const canManage = useCan('stocktake.manage');
+  const [creating, setCreating] = useState(false);
   return (
     <>
-      <PageHeader title="ספירת מלאי" />
-      <StocktakeList />
+      <PageHeader
+        title="ספירת מלאי"
+        mainAction={canManage ? <HeaderAction label="ספירה חדשה" onClick={() => setCreating(true)} /> : null}
+      />
+      <StocktakeList creating={creating} setCreating={setCreating} />
     </>
   );
 }

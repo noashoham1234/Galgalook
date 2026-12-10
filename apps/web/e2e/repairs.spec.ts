@@ -40,8 +40,12 @@ test('"שליחה לתיקון" in one click with "ביטול"; then again, and 
   const toasts = page.getByTestId('toasts');
   await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון"`);
   await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
-  // "ביטול" in the message: back to how it was.
-  await toasts.getByRole('button', { name: 'ביטול' }).click();
+  // "ביטול" in the message: light with a border and an undo arrow – never the printer (review 2026-12-09).
+  const undo = toasts.getByRole('button', { name: 'ביטול' });
+  await expect(undo).toHaveAttribute('data-toast-action', 'secondary');
+  await expect(undo.locator('[data-toast-icon="undo"]')).toHaveCount(1);
+  await expect(undo.locator('[data-toast-icon="print"]')).toHaveCount(0);
+  await undo.click();
   await expect(toasts).toContainText(`השליחה לתיקון בוטלה – ${chair.assetCode} תקין`);
   await expect(page.getByRole('button', { name: 'שליחה לתיקון' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`${chair.assetCode} – פנוי – מחסן מבואה`);
@@ -95,7 +99,7 @@ test('the maintenance form: without a link only the mark; with a link it opens a
   try {
     await page.goto(`/wheelchairs/${chair.id}`);
     await page.getByRole('button', { name: 'שליחה לתיקון' }).click();
-    await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון". טופס התחזוקה נפתח – קוד הכיסא הועתק`);
+    await expect(toasts).toContainText(`${chair.assetCode} סומן "בתיקון". טופס התחזוקה נפתח והקוד הועתק.`);
     await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual(['https://forms.example/maintenance']);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(chair.assetCode);
@@ -115,7 +119,7 @@ test('the chair page header buttons share one height; "הוצאה משימוש" 
   await page.locator('main li a[href^="/wheelchairs/"]').first().click();
   // Wait for the chair page (its ⋮) before measuring.
   await expect(page.getByRole('button', { name: /^פעולות נוספות עבור WC-/ })).toBeVisible();
-  const header = page.locator('h1').locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
+  const header = page.locator('[data-page-header]');
   const buttons = header.locator('a, button').filter({ visible: true });
   const heights = await buttons.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   expect(heights.length).toBeGreaterThanOrEqual(3);

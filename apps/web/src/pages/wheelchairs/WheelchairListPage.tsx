@@ -1,13 +1,12 @@
 import type { WheelchairQuery } from '@galgalook/shared';
-import { ChevronLeft, Plus, X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCatalogs, useWheelchairList } from '../../api/hooks.ts';
-import { GuardedLink } from '../../auth/permissions.tsx';
 import { useCan } from '../../auth/useCan.ts';
 import { useIsPhone } from '../../lib/device.ts';
 import type { WheelchairListItem } from '../../api/types.ts';
-import { PageHeader } from '../../components/PageHeader.tsx';
+import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { Pagination } from '../../components/Pagination.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { StatusBadge } from '../../components/StatusBadge.tsx';
@@ -174,6 +173,7 @@ export function WheelchairListPage() {
   // review, computer and phone); the print bar appears once something is chosen.
   const phone = useIsPhone();
   const selectable = useCan('labels.print');
+  const canAddChairs = useCan('chairs.edit');
   const [selecting, setSelecting] = useState(false);
   const stopSelecting = () => {
     setSelecting(false);
@@ -210,12 +210,7 @@ export function WheelchairListPage() {
     <>
       <PageHeader
         title="כיסאות גלגלים"
-        actions={
-          <GuardedLink permission="chairs.edit" to="/wheelchairs/add" className={buttonClass('primary')}>
-            <Plus aria-hidden="true" className="size-5" />
-            הוספת כיסאות
-          </GuardedLink>
-        }
+        mainAction={canAddChairs ? <HeaderAction label="הוספת כיסאות" to="/wheelchairs/add" /> : null}
       />
 
       <section className={`${cardClass} mb-4 space-y-4 p-4`} aria-label="חיפוש וסינון">

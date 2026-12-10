@@ -97,7 +97,7 @@ export function ReportsPage() {
     void recordReportPrinted(choice).catch(() => undefined);
     fileOutput.printPage();
   };
-  const actionClass = buttonClass('secondary', 'w-full justify-center');
+  const actionClass = buttonClass('primary', 'w-full justify-center');
 
   return (
     <>

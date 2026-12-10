@@ -1,5 +1,5 @@
 import { USER_ROLES, type ManagedUser, type TemporaryPasswordResponse, type UserRole, formatMobilePhone } from '@galgalook/shared';
-import { KeyRound, MonitorOff, Pencil, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, MonitorOff, Pencil, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRefreshNotifications } from '../../api/notifications.ts';
@@ -7,7 +7,7 @@ import { useDeleteUser, useResetPassword, useRevokeSessions, useSetUserActive, u
 import { useAuth } from '../../auth/useAuth.ts';
 import { ActionMenu } from '../../components/ActionMenu.tsx';
 import { ConfirmDialog } from '../../components/Modal.tsx';
-import { PageHeader } from '../../components/PageHeader.tsx';
+import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { SearchField } from '../../components/SearchField.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
@@ -37,11 +37,10 @@ function Badge({ tone, children }: { tone: 'green' | 'grey' | 'amber' | 'red'; c
 
 type PendingAction = { kind: 'deactivate' | 'reset' | 'revoke' | 'delete'; user: ManagedUser } | null;
 
-function UsersTab({ myId }: { myId: string }) {
+function UsersTab({ myId, adding, setAdding }: { myId: string; adding: boolean; setAdding: (v: boolean) => void }) {
   const toast = useToast();
   const [filters, setFilters] = useState<UserFilters>({ status: 'active' });
   const users = useUsers(filters);
-  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ManagedUser | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
   const [password, setPassword] = useState<{ result: TemporaryPasswordResponse; kind: 'created' | 'reset' } | null>(null);
@@ -197,10 +196,6 @@ function UsersTab({ myId }: { myId: string }) {
             ]}
           />
         </div>
-        <button type="button" className={buttonClass('primary')} onClick={() => setAdding(true)}>
-          <Plus aria-hidden="true" className="size-5" />
-          הוספת משתמש
-        </button>
       </div>
 
       <section className={cardClass} aria-label="רשימת משתמשים" aria-busy={users.isFetching}>
@@ -341,6 +336,7 @@ function AuditTab() {
 export function UsersPage() {
   const auth = useAuth();
   const [tab, setTab] = useState<Tab>('users');
+  const [adding, setAdding] = useState(false);
   if (auth.status !== 'authenticated') return null;
 
   const tabClass = (active: boolean) =>
@@ -352,7 +348,18 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title="ניהול משתמשים" />
+      <PageHeader
+        title="ניהול משתמשים"
+        mainAction={
+          <HeaderAction
+            label="הוספת משתמש"
+            onClick={() => {
+              setTab('users');
+              setAdding(true);
+            }}
+          />
+        }
+      />
       <div role="tablist" aria-label="ניהול משתמשים" className="mb-5 flex gap-2 border-b border-navy-100">
         {tabs.map((t, index) => (
           <button
@@ -378,7 +385,7 @@ export function UsersPage() {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'users' ? <UsersTab myId={auth.user.id} /> : <AuditTab />}
+        {tab === 'users' ? <UsersTab myId={auth.user.id} adding={adding} setAdding={setAdding} /> : <AuditTab />}
       </div>
     </>
   );

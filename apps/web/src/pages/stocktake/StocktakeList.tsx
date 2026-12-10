@@ -1,5 +1,5 @@
 import { stocktakeTitle, type StocktakeListItem, type StocktakeSummary } from '@galgalook/shared';
-import { ClipboardCheck, Plus } from 'lucide-react';
+import { ClipboardCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
@@ -134,20 +134,13 @@ function Row({ s }: { s: StocktakeListItem }) {
  * "ספירות מלאי" (Phase 5d): the open stocktakes first, then the history, on the "ספירת מלאי" page
  * (phones and computers, anyone who counts).
  */
-export function StocktakeList() {
+export function StocktakeList({ creating, setCreating }: { creating: boolean; setCreating: (v: boolean) => void }) {
   const list = useStocktakes();
   const canManage = useCan('stocktake.manage');
-  const [creating, setCreating] = useState(false);
   const openOnes = (list.data ?? []).filter((s) => !s.closedAt);
   const closed = (list.data ?? []).filter((s) => s.closedAt);
   return (
     <div className="space-y-6">
-      {canManage ? (
-        <button type="button" className={buttonClass('primary')} onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" className="size-5" />
-          ספירה חדשה
-        </button>
-      ) : null}
       {list.isPending ? (
         <LoadingState label="טוען ספירות…" />
       ) : list.isError ? (

@@ -1,4 +1,17 @@
-import { CheckCircle2, Info, Printer, X, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Info, Printer, Undo2, X, XCircle } from 'lucide-react';
+
+const ACTION_ICONS = { print: Printer, open: ExternalLink, undo: Undo2 } as const;
+const ACTION_CLASSES = {
+  button: 'mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-3 font-medium text-white hover:bg-navy-800',
+  secondary: 'mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-navy-300 bg-white px-3 font-medium text-navy-900 hover:bg-navy-50',
+  link: 'inline-flex min-h-10 items-center gap-1.5 text-sm font-medium underline underline-offset-2',
+} as const;
+
+function ActionIcon({ icon }: { icon?: keyof typeof ACTION_ICONS }) {
+  if (!icon) return null;
+  const Icon = ACTION_ICONS[icon];
+  return <Icon aria-hidden="true" className="size-4" data-toast-icon={icon} />;
+}
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { CodeText } from './CodeText.tsx';
 import { ToastContext, type ToastKind, type ToastOptions } from './toast-context.ts';
@@ -71,13 +84,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       dismiss(t.id);
                       t.action!.onClick();
                     }}
-                    className={
-                      t.action.variant === 'button'
-                        ? 'mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-3 font-medium text-white hover:bg-navy-800'
-                        : 'inline-flex min-h-10 items-center gap-1.5 text-sm font-medium underline underline-offset-2'
-                    }
+                    className={ACTION_CLASSES[t.action.variant ?? 'link']}
+                    data-toast-action={t.action.variant ?? 'link'}
                   >
-                    <Printer aria-hidden="true" className="size-4" />
+                    <ActionIcon icon={t.action.icon} />
                     {t.action.label}
                   </button>
                 ) : null}

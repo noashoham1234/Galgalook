@@ -34,12 +34,12 @@ export function useChainToast() {
     toast.show(message, 'success', {
       details: lines.join('\n'),
       action: repairForm
-        ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(repairForm), variant: 'button' }
+        ? { label: 'פתיחת טופס התחזוקה', onClick: () => openMaintenanceForm(repairForm), variant: 'button', icon: 'open' }
         : !canPrint
         ? undefined
         : firstLabel
-          ? { label: 'הדפסת מדבקת שם', onClick: () => navigate(`/labels?patients=${firstLabel.patientId}`), variant: 'button' }
-          : { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: () => navigate(`/labels?patients=${first.patientId}`), variant: 'link' },
+          ? { label: 'הדפסת מדבקת שם', onClick: () => navigate(`/labels?patients=${firstLabel.patientId}`), variant: 'button', icon: 'print' }
+          : { label: 'המדבקה אבדה? הדפסת מדבקה חדשה', onClick: () => navigate(`/labels?patients=${first.patientId}`), variant: 'link', icon: 'print' },
       durationMs: CHAIN_TOAST_MS,
     });
   };
