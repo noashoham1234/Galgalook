@@ -42,6 +42,8 @@ const requests = () =>
       </RequirePermission>
     ),
   }));
+// "פניות לפיזיותרפיה" (2026-12-14): every role, computer and phone (who sees what – in the server).
+const physioRequests = () => import('../pages/physio-requests/PhysioRequestsPage.tsx').then((m) => ({ Component: m.PhysioRequestsPage }));
 // "דוחות" (Phase 6a): computers only, all three roles.
 const reports = () =>
   import('../pages/reports/ReportsPage.tsx').then((m) => ({
@@ -145,6 +147,7 @@ export const routes: RouteObject[] = [
       { path: 'assignments', element: <Navigate to="/locations" replace /> },
       { path: 'maintenance', lazy: maintenance },
       { path: 'requests', lazy: requests },
+      { path: 'physio-requests', lazy: physioRequests },
       { path: 'reports', lazy: reports },
       // No separate patients screen (2026-12-02): patients are reached from "מחלקות".
       { path: 'patients', element: <Navigate to="/locations" replace /> },

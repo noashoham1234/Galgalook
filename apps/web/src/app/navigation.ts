@@ -5,6 +5,7 @@ import {
   FileChartColumn,
   LayoutDashboard,
   MapPin,
+  MessageSquareText,
   Package,
   Printer,
   ScanLine,
@@ -59,6 +60,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/labels', label: 'הדפסת מדבקות', icon: Printer, permission: 'labels.print' },
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
+      // 2026-12-14: all three roles, computer and phone.
+      { to: '/physio-requests', label: 'פניות לפיזיותרפיה', icon: MessageSquareText },
       { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
     ],
   },

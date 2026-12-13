@@ -1,5 +1,5 @@
 import { CHAIR_OFFER_KINDS, notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
-import { Accessibility, Bell, ClipboardList, KeyRound, PackageOpen } from 'lucide-react';
+import { Accessibility, Bell, ClipboardList, KeyRound, MessageSquareText, PackageOpen } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/http.ts';
@@ -224,6 +224,17 @@ export function NotificationBell() {
                     >
                       <ClipboardList aria-hidden="true" className="size-5" />
                       לדף המטופל/ת
+                    </button>
+                  ) : null}
+                  {/* "פניות לפיזיותרפיה" (2026-12-14): straight to that request. */}
+                  {(n.kind === 'physio_request_new' || n.kind === 'physio_request_status') && n.physioRequest ? (
+                    <button
+                      type="button"
+                      className={buttonClass(n.kind === 'physio_request_new' && !n.readAt ? 'primary' : 'secondary', 'w-full sm:w-auto')}
+                      onClick={() => openTarget(n, `/physio-requests?request=${n.physioRequest!.id}`)}
+                    >
+                      <MessageSquareText aria-hidden="true" className="size-5" />
+                      לפנייה
                     </button>
                   ) : null}
                   {n.kind === 'password_reset_request' && n.subject && canManageUsers ? (
