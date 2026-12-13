@@ -99,6 +99,19 @@ async function openBoard(page: Page, departmentId: string, lastName: string, cha
   }
 }
 
+/**
+ * "שמירה" in the flow after a drag. dnd-kit swallows the first click after a drop for a moment; under a
+ * heavy full run that moment can land on this click (nothing saved, no message). Click again while the
+ * window is still open – never twice for one save: while saving the button is disabled ("שומרים…").
+ */
+async function saveFlow(dialog: Locator) {
+  await expect(async () => {
+    const save = dialog.getByRole('button', { name: 'שמירה', exact: true });
+    if (await save.isEnabled().catch(() => false)) await save.click({ timeout: 2000 });
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  }).toPass({ timeout: 40_000 });
+}
+
 test('drag a free chair onto a patient: a confirmation first, nothing saved before it', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'dragging is for computers');
   // The board sits under the department title: a tall window keeps every card away from the
@@ -121,7 +134,7 @@ test('drag a free chair onto a patient: a confirmation first, nothing saved befo
   await expect(card(page, patient.displayName)).toContainText('אין כיסא');
 
   await drag(page, chip(page, chair.assetCode), card(page, patient.displayName));
-  await flowDialog(page).getByRole('button', { name: 'שמירה', exact: true }).click();
+  await saveFlow(flowDialog(page));
   // Saving may take a few seconds while both browsers run the suite.
   await expect(toasts(page)).toContainText(`${chair.assetCode} שויך ל`, { timeout: 20_000 });
   await expect(card(page, patient.displayName).locator('[data-chair-chip]')).toHaveAttribute('data-chair-chip', chair.assetCode);
@@ -150,7 +163,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await expect(move.locator('[data-flow-question]')).toContainText(`${chairA.assetCode} נמצא אצל ${a.displayName}. מה יהיה עם ${a.displayName}?`);
   await move.locator('[data-flow-choice="wait"]').click();
   await expect(move.locator(`[data-flow-review-row="${a.displayName}"]`)).toContainText('בלי כיסא – מחכה לכיסא');
-  await move.getByRole('button', { name: 'שמירה', exact: true }).click();
+  await saveFlow(move);
   await expect(toasts(page)).toContainText(`${chairA.assetCode} עבר מ${a.displayName} ל`, { timeout: 20_000 });
   await expect(toasts(page)).toContainText('להחליף את מדבקות השם.', { timeout: 20_000 });
   await expect(card(page, a.displayName)).toContainText('אין כיסא');
@@ -168,7 +181,7 @@ test('drag a chair from one patient to another: the first is left without a chai
   await expect(replace.getByText('יש לבחור מחסן')).toBeVisible();
   await replace.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await replace.locator('[data-flow-next]').click();
-  await replace.getByRole('button', { name: 'שמירה', exact: true }).click();
+  await saveFlow(replace);
   await expect(toasts(page)).toContainText(`${chairA.assetCode} עבר מ${b.displayName} ל${c.displayName}. ${b.displayName} מחכה לכיסא.`, { timeout: 20_000 });
   await expect(card(page, c.displayName)).toContainText(chairA.assetCode);
 
@@ -211,7 +224,7 @@ test('a transfer chain from the ⋮ menu: B takes A\'s chair, A gets a free one 
   await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-before]`)).toContainText(chair.assetCode);
   await expect(dialog.locator(`[data-flow-review-row="${a.displayName}"] [data-flow-after]`)).toContainText(free.assetCode);
   await expect(card(page, b.displayName)).toContainText('אין כיסא');
-  await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
+  await saveFlow(dialog);
   await expect(toasts(page)).toContainText('בוצעו 2 העברות', { timeout: 20_000 });
   await expect(card(page, b.displayName)).toContainText(chair.assetCode);
   await expect(card(page, a.displayName)).toContainText(free.assetCode);

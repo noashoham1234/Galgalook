@@ -1,12 +1,16 @@
 import { Logger, NotFoundException, type ArgumentsHost } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestApp } from '../../test/app.ts';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestApp, loginAs } from '../../test/app.ts';
+import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
+import { createPrismaClient } from '../prisma/create-client.ts';
 import { SafeErrorsFilter, SERVER_ERROR_MESSAGE, safeErrorLine } from './safe-errors.filter.ts';
 import { RATE_LIMIT_MESSAGE } from './security.ts';
 
 const web = { 'x-galgalook-client': 'web' };
+const dbUrl = testDatabaseUrl();
+const prisma = createPrismaClient(dbUrl);
 let app: NestExpressApplication | null = null;
 afterEach(async () => {
   await app?.close();
@@ -56,6 +60,55 @@ describe('6d – request limits per IP', () => {
     expect((await request(server).post('/api/v1/reports/pdf').set(web).send({})).status).toBe(429);
     // Ordinary requests are not affected.
     expect((await request(server).get('/api/v1/auth/settings').set(web)).status).toBe(200);
+  });
+});
+
+describe('after login the limit is per USER, before it per address (user request 2026-12-13)', () => {
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('15 people of one institution (one internet address) working at the same time: nobody is blocked', async () => {
+    await clearTestDatabase(prisma, dbUrl);
+    // 50 per minute each; together they send 600 – far over one address's share.
+    app = await createTestApp({ API_RATE_LIMIT: '50' });
+    await app.listen(0, '127.0.0.1'); // one server for every request (all from 127.0.0.1)
+    const users = [];
+    for (let i = 0; i < 15; i += 1) users.push(await loginAs(app, prisma, `עובד/ת ${i + 1}`, 'physiotherapist'));
+    // All 15 at the same time, each one 40 requests in a row.
+    const statuses = await Promise.all(
+      users.map(async (u) => {
+        const mine: number[] = [];
+        for (let i = 0; i < 40; i += 1) mine.push((await u.get('/auth/me')).status);
+        return mine;
+      }),
+    );
+    expect(statuses.flat().length).toBe(600);
+    expect(statuses.flat().filter((s) => s !== 200)).toEqual([]);
+    // The address itself is not used up: the login screen still answers.
+    expect((await request(app.getHttpServer()).get('/api/v1/auth/settings').set(web)).status).toBe(200);
+  });
+
+  it('one person over the limit is stopped alone; the others go on', async () => {
+    await clearTestDatabase(prisma, dbUrl);
+    app = await createTestApp({ API_RATE_LIMIT: '20' });
+    const busy = await loginAs(app, prisma, 'עובד/ת עמוס/ה', 'physiotherapist');
+    const other = await loginAs(app, prisma, 'עובד/ת אחר/ת', 'physiotherapist');
+    const statuses = [];
+    for (let i = 0; i < 21; i += 1) statuses.push((await busy.get('/auth/me')).status);
+    expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
+    expect(statuses[20]).toBe(429);
+    expect((await other.get('/auth/me')).status).toBe(200);
+  });
+
+  it('without a valid token (login screen, a forged token) the count is per address, as before', async () => {
+    app = await createTestApp({ API_RATE_LIMIT: '3' });
+    const server = app.getHttpServer();
+    const forged = { ...web, Authorization: 'Bearer not-a-real-token' };
+    expect((await request(server).get('/api/v1/auth/settings').set(web)).status).toBe(200);
+    expect((await request(server).get('/api/v1/auth/settings').set(forged)).status).toBe(200);
+    expect((await request(server).get('/api/v1/auth/settings').set(web)).status).toBe(200);
+    expect((await request(server).get('/api/v1/auth/settings').set(forged)).status).toBe(429);
   });
 });
 

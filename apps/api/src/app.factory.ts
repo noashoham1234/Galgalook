@@ -25,7 +25,7 @@ export async function createApp(config: AppConfig, options: { logger?: boolean }
   app.disable('x-powered-by');
   // Phase 6d: security headers + no caching, request limits per IP, and errors logged without their contents.
   app.use(securityHeaders({ https: config.cookieSecure }));
-  app.use(rateLimits({ perMinute: config.apiRateLimit, heavyPerMinute: config.apiHeavyRateLimit }));
+  app.use(rateLimits({ perMinute: config.apiRateLimit, heavyPerMinute: config.apiHeavyRateLimit, secret: config.jwtAccessSecret }));
   app.useGlobalFilters(new SafeErrorsFilter(app.getHttpAdapter()));
   app.enableShutdownHooks();
   return app;
