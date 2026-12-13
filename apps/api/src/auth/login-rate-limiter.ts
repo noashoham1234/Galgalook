@@ -13,6 +13,13 @@ export class LoginRateLimiter {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Seconds to wait when this key has already used up its limit, else 0 (records nothing). */
+  waiting(key: string): number {
+    const entry = this.hits.get(key);
+    const now = this.now();
+    return entry && entry.resetAt > now && entry.count >= this.limit ? Math.ceil((entry.resetAt - now) / 1000) : 0;
+  }
+
   /** Records an attempt. Returns the seconds to wait when over the limit, else 0. */
   hit(key: string): number {
     const now = this.now();

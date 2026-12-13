@@ -23,7 +23,7 @@ describe('parseConfig', () => {
       host: '127.0.0.1',
       jwtAccessSecret: 'x'.repeat(48),
       cookieSecure: false,
-      loginRateLimit: 30,
+      loginRateLimit: 300,
       apiRateLimit: 600,
       apiHeavyRateLimit: 20,
       sessionHours: 12,

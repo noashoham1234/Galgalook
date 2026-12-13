@@ -25,8 +25,8 @@ const envSchema = z
     API_RATE_LIMIT: z.coerce.number().int().min(1).default(600),
     /** PDF / Excel files and document reading per IP address per minute (6d). */
     API_HEAVY_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
-    /** Login attempts allowed per IP address per 5 minutes. */
-    LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+    /** WRONG login attempts allowed per IP address per 5 minutes – only against flooding (2026-12-14). */
+    LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(300),
     /** A normal login ends this many hours after it started (one shift). */
     SESSION_HOURS: z.coerce.number().int().min(1).max(24 * 7).default(12),
     /** "זכור אותי": the session lasts this many days and is extended on every use. */

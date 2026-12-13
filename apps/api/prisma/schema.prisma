@@ -378,6 +378,8 @@ model User {
   mustChangePassword Boolean   @default(false) @map("must_change_password")
   passwordChangedAt  DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(3)
   failedLoginCount   Int       @default(0) @map("failed_login_count")
+  /// Start of the 15-minute window in which wrong passwords are counted (null = none counted).
+  failedLoginSince   DateTime? @map("failed_login_since") @db.Timestamptz(3)
   lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(3)
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(3)
   /// Deleted (after the 4R review): hidden from user management, cannot log in (the login name is

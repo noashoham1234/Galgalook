@@ -8,9 +8,13 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const AUTH_RULES = {
   /** Short-lived access token, kept only in memory by the client. */
   accessTokenMinutes: 15,
-  /** Wrong passwords before the account waits. */
+  /**
+   * Wrong passwords per USER (user request 2026-12-14): 5 within 15 minutes → that user alone waits
+   * 15 minutes. A successful login clears the count.
+   */
   maxFailedLogins: 5,
-  lockoutMinutes: 5,
+  failedLoginWindowMinutes: 15,
+  lockoutMinutes: 15,
   passwordMinLength: 10,
   passwordMaxLength: 200,
   fullNameMinLength: 2,

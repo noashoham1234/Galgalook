@@ -352,7 +352,7 @@ Key constraints:
   - Full name (also the login name; Hebrew or English letters, digits, spaces, hyphen, dot, apostrophe; spaces and English case do not matter at login; unique) + password (at least 10 characters; any letters, digits and symbols).
   - Short-lived access token in memory + rotating refresh token (httpOnly cookie in the browser, secure storage in a future native app). Works for the website, the PWA and a future store app.
   - A normal login lasts **12 hours**. With **"זכור אותי במכשיר הזה"** it lasts **14 days** and is renewed on every use. Both lengths are server settings. There is no inactivity logout.
-  - 5 wrong passwords → a 5-minute wait. Logout is available in the top bar (name + role menu) and in the side menu.
+  - 5 wrong passwords for one name within 15 minutes → that user alone waits 15 minutes (user request 2026-12-14); per address only a generous limit of wrong attempts (300 in 5 minutes) against flooding – a whole shift may log in from one address; successful logins never count. Logout is available in the top bar (name + role menu) and in the side menu.
   - The first user (physio manager) is created once with a setup command that asks for the password in the terminal; no password is stored in code.
   - A temporary password set by an administrator must be changed at the next login.
 - HTTPS in deployed environments, protected sessions, secure password handling through a reputable auth solution, CSRF protection where applicable, input validation and rate limiting.

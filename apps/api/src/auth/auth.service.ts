@@ -16,9 +16,9 @@ export const REFRESH_REUSE_GRACE_MS = 30_000;
 export const AUTH_MESSAGES = {
   wrongCredentials: 'השם המלא או הסיסמה שגויים',
   locked: (minutes: number) =>
-    `בוצעו יותר מדי ניסיונות כניסה שגויים. אפשר לנסות שוב בעוד ${minutes === 1 ? 'דקה' : `${minutes} דקות`}.`,
+    `בוצעו יותר מדי ניסיונות כניסה שגויים לשם הזה. אפשר לנסות שוב בעוד ${minutes === 1 ? 'דקה' : `${minutes} דקות`}, או לבחור "שכחתי סיסמה".`,
   tooManyFromHere: (minutes: number) =>
-    `יותר מדי ניסיונות כניסה מהמכשיר הזה. אפשר לנסות שוב בעוד ${minutes === 1 ? 'דקה' : `${minutes} דקות`}.`,
+    `יותר מדי ניסיונות כניסה שגויים מהרשת הזו. אפשר לנסות שוב בעוד ${minutes === 1 ? 'דקה' : `${minutes} דקות`}.`,
   inactive: 'המשתמש הושבת. לחידוש הגישה פנו למנהל/ת הפיזיותרפיה.',
   sessionEnded: 'החיבור הסתיים. יש להתחבר מחדש.',
   wrongCurrentPassword: 'הסיסמה הנוכחית שגויה',
@@ -59,7 +59,8 @@ export class AuthService {
 
   /** Login with the full name (spaces and English case do not matter). */
   async login(fullName: string, password: string, ctx: RequestContext, rememberMe = false): Promise<IssuedTokens> {
-    const waitSeconds = this.rateLimiter.hit(ctx.ip);
+    // Per address: only wrong attempts count (a whole institution may share one address – 2026-12-14).
+    const waitSeconds = this.rateLimiter.waiting(ctx.ip);
     if (waitSeconds > 0) {
       throw new HttpException(AUTH_MESSAGES.tooManyFromHere(Math.ceil(waitSeconds / 60)), HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -73,6 +74,7 @@ export class AuthService {
 
     const passwordOk = await verifyPassword(user?.passwordHash ?? null, password);
     if (!user || !passwordOk) {
+      this.rateLimiter.hit(ctx.ip);
       if (user) await this.recordFailedLogin(user, now);
       throw new UnauthorizedException(AUTH_MESSAGES.wrongCredentials);
     }
@@ -83,7 +85,7 @@ export class AuthService {
     const session = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
+        data: { failedLoginCount: 0, failedLoginSince: null, lockedUntil: null, lastLoginAt: now },
       });
       const created = await tx.session.create({
         data: {
@@ -108,16 +110,19 @@ export class AuthService {
     return this.issue(user, session.id, refresh.token, session.expiresAt);
   }
 
-  /** Counts a wrong password; the 5th in a row locks the account for 5 minutes. */
+  /** Counts a wrong password; the 5th within 15 minutes locks this user (only) for 15 minutes. */
   private async recordFailedLogin(user: User, now: Date) {
-    const failed = user.failedLoginCount + 1;
+    const windowMs = AUTH_RULES.failedLoginWindowMinutes * 60_000;
+    const inWindow = user.failedLoginSince !== null && now.getTime() - user.failedLoginSince.getTime() < windowMs;
+    const failed = inWindow ? user.failedLoginCount + 1 : 1;
+    const since = inWindow ? user.failedLoginSince! : now;
     const lock = failed >= AUTH_RULES.maxFailedLogins;
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
         data: lock
-          ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + AUTH_RULES.lockoutMinutes * 60_000) }
-          : { failedLoginCount: failed },
+          ? { failedLoginCount: 0, failedLoginSince: null, lockedUntil: new Date(now.getTime() + AUTH_RULES.lockoutMinutes * 60_000) }
+          : { failedLoginCount: failed, failedLoginSince: since },
       });
       await writeAudit(tx, {
         actorId: null,

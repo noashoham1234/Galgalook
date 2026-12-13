@@ -72,12 +72,13 @@ describe('login', () => {
     expect(empty.body.message).toBe('יש להזין שם מלא');
   });
 
-  it('locks the account for 5 minutes after 5 wrong passwords, even for the right password', async () => {
+  it('locks the account for 15 minutes after 5 wrong passwords within 15 minutes, even for the right password', async () => {
     const user = await createTestUser(prisma, { name: 'dana' });
     for (let i = 0; i < 4; i++) expect((await login('dana', 'wrong-password-1')).status).toBe(401);
     const fifth = await login('dana', 'wrong-password-1');
     expect(fifth.status).toBe(429);
-    expect(fifth.body.message).toContain('5 דקות');
+    expect(fifth.body.message).toContain('15 דקות');
+    expect(fifth.body.message).toContain('לשם הזה');
     expect((await login('dana')).status).toBe(429);
 
     // After the wait, the right password works again.
@@ -93,18 +94,58 @@ describe('login', () => {
     expect(res.body.message).toContain('הושבת');
   });
 
-  it('limits login attempts per IP address', async () => {
+  it('wrong passwords older than 15 minutes no longer count', async () => {
+    const user = await createTestUser(prisma, { name: 'dana' });
+    for (let i = 0; i < 4; i++) expect((await login('dana', 'wrong-password-1')).status).toBe(401);
+    // The four were 16 minutes ago: the next wrong one starts a new count.
+    await prisma.user.update({ where: { id: user.id }, data: { failedLoginSince: new Date(Date.now() - 16 * 60_000) } });
+    expect((await login('dana', 'wrong-password-1')).status).toBe(401);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).failedLoginCount).toBe(1);
+    // A successful login clears the count.
+    expect((await login('dana')).status).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).failedLoginCount).toBe(0);
+  });
+
+  it('per address only WRONG attempts count, and only against flooding', async () => {
     const limited = await createTestApp({ LOGIN_RATE_LIMIT: '3' });
     try {
-      for (let i = 0; i < 3; i++) {
-        await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'x', password: 'y' });
-      }
-      const blocked = await request(limited.getHttpServer()).post('/api/v1/auth/login').set(web).send({ fullName: 'x', password: 'y' });
+      await createTestUser(prisma, { name: 'dana' });
+      const server = limited.getHttpServer();
+      const attempt = (fullName: string, password: string) => request(server).post('/api/v1/auth/login').set(web).send({ fullName, password });
+      // Successful logins never count.
+      for (let i = 0; i < 5; i++) expect((await attempt('dana', TEST_PASSWORD)).status).toBe(200);
+      for (let i = 0; i < 3; i++) expect((await attempt('x', 'wrong-password-1')).status).toBe(401);
+      const blocked = await attempt('x', 'wrong-password-1');
       expect(blocked.status).toBe(429);
+      expect(blocked.body.message).toContain('מהרשת הזו');
     } finally {
       await limited.close();
     }
   });
+
+  it('a shift starts (user request 2026-12-14): 60 people of one address log in within a minute – nobody is blocked; 6 wrong passwords block only that person', async () => {
+    // The real defaults (not the raised test values).
+    const shift = await createTestApp({ LOGIN_RATE_LIMIT: '300', API_RATE_LIMIT: '600' });
+    try {
+      const server = shift.getHttpServer();
+      for (let i = 0; i < 61; i++) await createTestUser(prisma, { name: `עובד/ת משמרת ${i + 1}` });
+      const attempt = (fullName: string, password = TEST_PASSWORD) => request(server).post('/api/v1/auth/login').set(web).send({ fullName, password });
+      // A few typing mistakes on the way, like a real morning.
+      for (let i = 0; i < 10; i++) expect((await attempt(`עובד/ת משמרת ${i + 1}`, 'typo-password-1')).status).toBe(401);
+      const statuses = [];
+      for (let i = 0; i < 60; i++) statuses.push((await attempt(`עובד/ת משמרת ${i + 1}`)).status);
+      expect(statuses.filter((s) => s !== 200)).toEqual([]);
+
+      const wrong = [];
+      for (let i = 0; i < 6; i++) wrong.push((await attempt('עובד/ת משמרת 61', 'wrong-password-1')).status);
+      expect(wrong).toEqual([401, 401, 401, 401, 429, 429]);
+      expect((await attempt('עובד/ת משמרת 61')).status).toBe(429);
+      // Everybody else from the same address still logs in.
+      expect((await attempt('עובד/ת משמרת 1')).status).toBe(200);
+    } finally {
+      await shift.close();
+    }
+  }, 120_000);
 });
 
 describe('protected endpoints and sessions', () => {
