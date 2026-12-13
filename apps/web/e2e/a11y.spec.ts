@@ -430,10 +430,16 @@ test('"פניות לפיזיותרפיה" (2026-12-14): no WCAG 2.0 AA violation
   await page.locator('[data-physio-stats] summary').click();
   await scan(page, 'פניות לפיזיותרפיה', found);
   await page.locator('[data-header-main]').getByRole('button', { name: 'פנייה חדשה' }).click();
-  const dialog = page.getByRole('dialog', { name: 'פנייה לפיזיותרפיה' });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-physio-patient-hint]')).toBeVisible();
+  await scan(page, 'פנייה – שלב 1 לפני הקלדה', found);
+  await dialog.getByLabel('שם המטופל/ת').fill('הדגמה');
+  await dialog.locator('[data-physio-patient-option]').first().click();
+  await scan(page, 'פנייה – שלב 1 עם רשימה', found);
+  await dialog.locator('[data-physio-next]').click();
   await dialog.locator('[data-physio-send]').click();
   await expect(dialog.getByText('יש לבחור מי פנה')).toBeVisible();
-  await scan(page, 'פנייה לפיזיותרפיה – שגיאות', found);
+  await scan(page, 'פנייה – שלב 2 עם שגיאות', found);
   await page.keyboard.press('Escape');
   // As the physio manager: a row with the step buttons, and the "טופל" window.
   await loginViaApi(page, ADMIN);

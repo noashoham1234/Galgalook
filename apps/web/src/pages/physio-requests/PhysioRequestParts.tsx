@@ -25,6 +25,7 @@ import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
 import { formatDate } from '../../lib/format.ts';
+import { Progress } from '../assignments/flow/Progress.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
 
 /** A request waiting more than this many days is marked in orange. */
@@ -181,167 +182,183 @@ function DoneDialog({ request, onClose }: { request: PhysioRequestView; onClose:
 }
 
 /**
- * "שם המטופל/ת" (2026-12-14): typing finds the patient by itself – one match is chosen and shown under
- * the field (name + department); a choice is asked only for several matches; nothing found → fix it.
+ * Step 1 – "לאיזה מטופל/ת?" (user, 2026-12-14): the name field and under it a list of a FIXED size that
+ * scrolls inside – nothing in the window moves while the results change. Before typing: a short hint;
+ * nothing found: a note. A tap marks the patient (turquoise frame + ✓); exactly one match for a full
+ * name (two words or more) is marked by itself.
  */
-function PatientByName({ chosen, onChosen, error }: { chosen: PatientListItem | null; onChosen: (p: PatientListItem | null) => void; error: string | null }) {
+function PatientStep({ chosen, onChosen }: { chosen: PatientListItem | null; onChosen: (p: PatientListItem | null) => void }) {
   const [q, setQ] = useState<string | undefined>(undefined);
   const search = q && q.length >= 2 ? q : undefined;
   const patients = usePatients({ q: search, status: 'all' });
-  const matches = search && patients.isFetchedAfterMount ? (patients.data ?? []) : [];
-  const single = matches.length === 1 ? matches[0]! : null;
-  // One match: chosen by itself; the text changed: the choice goes with it.
+  // While the next results load, the last ones stay (the list never jumps to empty and back).
+  const [shown, setShown] = useState<PatientListItem[]>([]);
   useEffect(() => {
-    if (!search) onChosen(null);
-    else if (single) onChosen(single);
-    else if (chosen && !matches.some((m) => m.id === chosen.id)) onChosen(null);
+    if (!search) setShown([]);
+    else if (patients.data && patients.isFetchedAfterMount) setShown(patients.data);
+  }, [search, patients.data, patients.isFetchedAfterMount]);
+  const settled = Boolean(search) && patients.isFetchedAfterMount && !patients.isFetching;
+  // A full name with exactly one match: chosen by itself.
+  useEffect(() => {
+    if (settled && shown.length === 1 && (q ?? '').split(/\s+/).filter(Boolean).length >= 2 && chosen?.id !== shown[0]!.id) onChosen(shown[0]!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, single?.id, matches.length]);
-  let result: ReactNode = null;
-  if (!search) result = null;
-  else if (patients.isFetching && !patients.isFetchedAfterMount) result = <LoadingState label="מחפשים…" />;
-  else if (single)
-    result = (
-      <p className="flex flex-wrap items-center gap-2 rounded-lg bg-teal-50 px-3 py-2 font-medium text-teal-950" data-physio-patient-found>
-        <Check aria-hidden="true" className="size-5" />
-        {single.displayName} · מחלקת {single.departmentName}
-        <PresenceTag presence={single.presence} />
-      </p>
-    );
-  else if (matches.length > 1)
-    result = (
-      <fieldset className="space-y-2" data-physio-patient-choose>
-        <legend className="mb-1 font-medium text-navy-900">נמצאו כמה מטופלים. איזה/איזו?</legend>
-        {matches.slice(0, 8).map((p) => {
+  }, [settled, shown]);
+  let inside: ReactNode;
+  if (!search) inside = <p className="p-4 text-navy-600" data-physio-patient-hint>הקלידו שם פרטי או שם משפחה</p>;
+  else if (shown.length === 0 && settled) inside = <p className="p-4 font-medium text-amber-900" data-physio-patient-none>לא נמצא/ה מטופל/ת בשם הזה</p>;
+  else if (shown.length === 0) inside = <p className="p-4 text-navy-600">מחפשים…</p>;
+  else
+    inside = (
+      <ul role="radiogroup" aria-label="מטופלים" className="space-y-2 p-2">
+        {shown.map((p) => {
           const on = chosen?.id === p.id;
           return (
-            <button
-              key={p.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onChosen(p)}
-              className={`flex min-h-12 w-full items-center gap-2 rounded-xl border-2 px-3 py-2 text-start ${on ? 'border-teal-700 bg-teal-50' : 'border-navy-100 bg-white hover:border-navy-300'}`}
-              data-physio-patient-option={p.displayName}
-            >
-              {on ? <Check aria-hidden="true" className="size-5 shrink-0 text-teal-800" /> : null}
-              <span className="font-semibold text-navy-950">{p.displayName}</span>
-              <span className="text-navy-700">· מחלקת {p.departmentName}</span>
-              <PresenceTag presence={p.presence} />
-            </button>
+            <li key={p.id} role="none">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChosen(p)}
+                className={`flex min-h-12 w-full flex-wrap items-center gap-2 rounded-xl border-2 px-3 py-2 text-start ${on ? 'border-teal-700 bg-teal-50' : 'border-navy-100 bg-white hover:border-navy-300'}`}
+                data-physio-patient-option={p.displayName}
+              >
+                <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-teal-700 bg-teal-700 text-white' : 'border-navy-300'}`}>
+                  {on ? <Check className="size-4" /> : null}
+                </span>
+                <span className="font-semibold text-navy-950">{p.displayName}</span>
+                <span className="text-navy-700">· מחלקת {p.departmentName}</span>
+                <PresenceTag presence={p.presence} />
+              </button>
+            </li>
           );
         })}
-      </fieldset>
+      </ul>
     );
-  else result = <p className="font-medium text-amber-900" data-physio-patient-none>לא נמצא/ה מטופל/ת בשם הזה. כדאי לבדוק את האיות.</p>;
   return (
-    <div className="space-y-2" data-invalid={error ? 'true' : undefined}>
-      <SearchField label="שם המטופל/ת" placeholder="שם משפחה ושם פרטי" value={q} onChange={setQ} />
-      {result}
-      {error ? (
-        <p role="alert" className="font-medium text-red-700">
-          {error}
-        </p>
-      ) : null}
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <SearchField label="שם המטופל/ת" placeholder="שם פרטי או שם משפחה" value={q} onChange={setQ} className="flex shrink-0 flex-col gap-1.5" />
+      {/* A fixed place for the list: it scrolls inside; nothing around it moves. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl border border-navy-100 bg-navy-50/40" aria-live="polite" data-physio-patient-list>
+        {inside}
+      </div>
     </div>
   );
 }
 
-/** "פנייה לפיזיותרפיה" (management): the patient, who asked, the text → "שליחה". */
-export function SendPhysioRequestDialog({ onClose, patient: given }: { onClose: () => void; patient?: PatientListItem }) {
+/**
+ * "פנייה לפיזיותרפיה" (management), two steps like "בקשה לכיסא" (user, 2026-12-14): "לאיזה מטופל/ת?" →
+ * "מי פנה ומה ביקשו?"; "שלב 1 מתוך 2" with a bar; the buttons stay at the bottom.
+ */
+export function SendPhysioRequestDialog({ onClose }: { onClose: () => void }) {
   const send = useSendPhysioRequest();
   const toast = useToast();
-  const [patient, setPatient] = useState<PatientListItem | null>(given ?? null);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [patient, setPatient] = useState<PatientListItem | null>(null);
   const [source, setSource] = useState<PhysioRequestSource | null>(null);
   const [content, setContent] = useState('');
-  const [errors, setErrors] = useState<{ patient?: string; source?: string; content?: string; form?: string }>({});
-  const submit = (e: React.FormEvent) => {
+  const [errors, setErrors] = useState<{ source?: string; content?: string; form?: string }>({});
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next = {
-      patient: patient ? undefined : PHYSIO_REQUEST_MESSAGES.patientRequired,
       source: source ? undefined : PHYSIO_REQUEST_MESSAGES.sourceRequired,
       content: content.trim() ? undefined : PHYSIO_REQUEST_MESSAGES.contentRequired,
     };
     setErrors(next);
-    if (next.patient || next.source || next.content) {
+    if (next.source || next.content) {
       requestAnimationFrame(() => focusFirstError());
       return;
     }
-    send.mutate(
-      { patientId: patient!.id, source: source!, content },
-      {
-        onSuccess: () => {
-          toast.show('הפנייה נשלחה.', 'success');
-          onClose();
-        },
-        onError: (err) => setErrors({ form: err instanceof ApiError ? err.message : 'השליחה נכשלה. נסו שוב.' }),
-      },
-    );
+    try {
+      await send.mutateAsync({ patientId: patient!.id, source: source!, content });
+      toast.show('הפנייה נשלחה.', 'success');
+      onClose();
+    } catch (err) {
+      setErrors({ form: err instanceof ApiError ? err.message : 'השליחה נכשלה. נסו שוב.' });
+    }
   };
   return (
-    <Modal open onClose={onClose} title="פנייה לפיזיותרפיה" size="lg">
-      <form onSubmit={submit} noValidate className={modalFormClass}>
-        <ModalBody className="space-y-5 pt-2">
-          {given ? (
-            <p className="font-semibold text-navy-950" data-physio-patient-found>
-              {given.displayName} · מחלקת {given.departmentName}
-            </p>
-          ) : (
-            <PatientByName chosen={patient} onChosen={setPatient} error={errors.patient ?? null} />
-          )}
-          <fieldset data-invalid={errors.source ? 'true' : undefined} aria-invalid={errors.source ? true : undefined} tabIndex={-1}>
-            <legend className="mb-2 font-medium text-navy-900">
-              מי פנה <span aria-hidden="true" className="text-red-700">*</span>
-            </legend>
-            <div role="radiogroup" className="grid gap-2 sm:grid-cols-2" data-physio-source>
-              {PHYSIO_REQUEST_SOURCES.map((s) => {
-                const on = source === s;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => setSource(s)}
-                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 px-3 font-medium ${on ? 'border-teal-700 bg-teal-50 text-teal-950' : 'border-navy-200 bg-white text-navy-900 hover:border-navy-300'}`}
-                  >
-                    {on ? <Check aria-hidden="true" className="size-5" /> : null}
-                    {PHYSIO_REQUEST_SOURCE_LABELS[s]}
-                  </button>
-                );
-              })}
+    <Modal open onClose={onClose} title={step === 1 ? 'לאיזה מטופל/ת?' : 'מי פנה ומה ביקשו?'} size="lg" fixedHeight titleAttributes={{ 'data-physio-step': String(step) }}>
+      <Progress label={`שלב ${step} מתוך 2`} value={step} total={2} />
+      {step === 1 ? (
+        <>
+          {/* Not a ModalBody: the list itself scrolls, in the space that is left (the field never moves). */}
+          <div className="flex min-h-0 flex-1 flex-col pt-1">
+            <PatientStep chosen={patient} onChosen={setPatient} />
+          </div>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+              ביטול
+            </button>
+            <button type="button" className={buttonClass('primary', 'min-h-12')} disabled={!patient} onClick={() => setStep(2)} data-physio-next>
+              הבא
+            </button>
+          </ModalFooter>
+        </>
+      ) : (
+        <form onSubmit={(e) => void submit(e)} noValidate className={modalFormClass}>
+          <ModalBody className="space-y-5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-navy-50 px-3 py-2" data-physio-patient-found>
+              <p className="font-semibold text-navy-950">
+                פנייה עבור: {patient!.displayName} · מחלקת {patient!.departmentName}
+              </p>
+              <button type="button" className={buttonClass('ghost', 'min-h-11')} onClick={() => setStep(1)} data-physio-change-patient>
+                שינוי
+              </button>
             </div>
-            {errors.source ? <p className="mt-1 font-medium text-red-700">{errors.source}</p> : null}
-          </fieldset>
-          <Field label="תוכן הבקשה" required error={errors.content}>
-            {(p) => (
-              <textarea
-                {...p}
-                rows={5}
-                maxLength={PHYSIO_REQUEST_LIMITS.contentMax}
-                className={inputClass}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                data-physio-content-field
-              />
-            )}
-          </Field>
-          {errors.form ? (
-            <p role="alert" className="font-medium text-red-700">
-              {errors.form}
-            </p>
-          ) : null}
-        </ModalBody>
-        <ModalFooter>
-          <button type="button" className={buttonClass('secondary')} onClick={onClose}>
-            ביטול
-          </button>
-          <button type="submit" className={buttonClass('primary', 'min-h-12')} disabled={send.isPending} data-physio-send>
-            <Send aria-hidden="true" className="size-5" />
-            שליחה
-          </button>
-        </ModalFooter>
-      </form>
+            <fieldset data-invalid={errors.source ? 'true' : undefined} aria-invalid={errors.source ? true : undefined} tabIndex={-1}>
+              <legend className="mb-2 font-medium text-navy-900">
+                מי פנה <span aria-hidden="true" className="text-red-700">*</span>
+              </legend>
+              <div role="radiogroup" className="grid gap-2 sm:grid-cols-2" data-physio-source>
+                {PHYSIO_REQUEST_SOURCES.map((s) => {
+                  const on = source === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setSource(s)}
+                      className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 px-3 font-medium ${on ? 'border-teal-700 bg-teal-50 text-teal-950' : 'border-navy-200 bg-white text-navy-900 hover:border-navy-300'}`}
+                    >
+                      {on ? <Check aria-hidden="true" className="size-5" /> : null}
+                      {PHYSIO_REQUEST_SOURCE_LABELS[s]}
+                    </button>
+                  );
+                })}
+              </div>
+              {errors.source ? <p className="mt-1 font-medium text-red-700">{errors.source}</p> : null}
+            </fieldset>
+            <Field label="תוכן הבקשה" required error={errors.content}>
+              {(p) => (
+                <textarea
+                  {...p}
+                  rows={5}
+                  maxLength={PHYSIO_REQUEST_LIMITS.contentMax}
+                  className={inputClass}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  data-physio-content-field
+                />
+              )}
+            </Field>
+            {errors.form ? (
+              <p role="alert" className="font-medium text-red-700">
+                {errors.form}
+              </p>
+            ) : null}
+          </ModalBody>
+          <ModalFooter>
+            <button type="button" className={buttonClass('secondary')} onClick={() => setStep(1)}>
+              חזרה
+            </button>
+            <button type="submit" className={buttonClass('primary', 'min-h-12')} disabled={send.isPending} data-physio-send>
+              <Send aria-hidden="true" className="size-5" />
+              שליחה
+            </button>
+          </ModalFooter>
+        </form>
+      )}
     </Modal>
   );
 }
