@@ -3,6 +3,7 @@ import { History, ClipboardList } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useBackParent } from '../../app/BackButton.tsx';
+import { PatientViewsSection } from './PatientViews.tsx';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
@@ -39,7 +40,7 @@ function Section({ title, icon, children }: { title: string; icon?: ReactNode; c
  */
 export function PatientDetailPage() {
   const { id } = useParams();
-  const patient = usePatient(id);
+  const patient = usePatient(id, { page: true });
   // "חזרה" with nothing open before: the patient's department (no patients screen since 2026-12-02).
   useBackParent(patient.data ? `/locations/department/${patient.data.departmentId}` : null);
   const catalogs = useCatalogs();
@@ -168,6 +169,7 @@ export function PatientDetailPage() {
               </ul>
             )}
           </Section>
+          <PatientViewsSection patientId={p.id} />
         </div>
       </div>
 

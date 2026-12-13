@@ -1,16 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AssignChairInput, AssignmentResult, ChainChairInput, ChainResult, PatientDetail, ReturnChairInput } from '@galgalook/shared';
+import type { AssignChairInput, AssignmentResult, ChainChairInput, ChainResult, PatientDetail, PatientViews, ReturnChairInput } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Assign / return / the transfer chain (Phase 4, 4R-c) and the patient page – always the real API. */
 
 export const patientKey = (id: string) => ['patients', 'detail', id] as const;
 
-export function usePatient(id: string | undefined) {
+/** `page`: the patient page itself – the server records the opening for "מי צפה בדף" (6d). */
+export function usePatient(id: string | undefined, options: { page?: boolean } = {}) {
   return useQuery({
-    queryKey: patientKey(id ?? ''),
-    queryFn: () => authedRequest<PatientDetail>(`/patients/${encodeURIComponent(id!)}`),
+    queryKey: options.page ? [...patientKey(id ?? ''), 'page'] : patientKey(id ?? ''),
+    queryFn: () => authedRequest<PatientDetail>(`/patients/${encodeURIComponent(id!)}${options.page ? '?view=1' : ''}`),
     enabled: Boolean(id),
+  });
+}
+
+/** "מי צפה בדף" (6d): only for the physio manager and management (`patients.views`). */
+export function usePatientViews(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['patients', 'views', id ?? ''],
+    queryFn: () => authedRequest<PatientViews>(`/patients/${encodeURIComponent(id!)}/views`),
+    enabled: Boolean(id) && enabled,
   });
 }
 

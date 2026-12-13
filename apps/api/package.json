@@ -18,7 +18,9 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node scripts/seed.ts",
     "test:db": "vitest run --config vitest.db.config.ts",
-    "setup:first-admin": "node scripts/first-admin.ts"
+    "setup:first-admin": "node scripts/first-admin.ts",
+    "db:backup": "node scripts/db-backup.ts",
+    "db:restore": "node scripts/db-restore.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -30,6 +32,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "helmet": "^9.0.0",
     "jose": "^6.2.18",
     "playwright-core": "1.65.1",
     "reflect-metadata": "^0.2.2",
@@ -49,6 +52,6 @@
     "supertest": "^7.3.2",
     "typescript": "~5.9",
     "unplugin-swc": "^2.0.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

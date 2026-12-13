@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PatientActiveRequest } from './chair-requests.ts';
 import type { ChairOwnership, Condition, WheelchairStatus } from './domain.ts';
+import type { UserRole } from './auth.ts';
 
 /**
  * Patients: minimal records (no medical details). Identified by their UUID only –
@@ -267,6 +268,23 @@ export interface PatientChairHistoryItem {
 export interface PatientDetail extends PatientListItem {
   assignments: PatientChairHistoryItem[];
 }
+
+/** Phase 6d: one opening of a patient's page (several openings within this many minutes count once). */
+export const PATIENT_VIEW_MERGE_MINUTES = 5;
+
+export interface PatientViewEntry {
+  userName: string;
+  role: UserRole;
+  viewedAt: string;
+}
+
+/** "מי צפה בדף": the newest openings (up to `PATIENT_VIEWS_SHOWN`) and how many there are in all. */
+export interface PatientViews {
+  total: number;
+  items: PatientViewEntry[];
+}
+
+export const PATIENT_VIEWS_SHOWN = 100;
 
 export interface PatientQuery {
   /** First or last name (each word matches either). */

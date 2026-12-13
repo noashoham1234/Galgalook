@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
 import { createPrismaClient } from '../prisma/create-client.ts';
-import { seedCatalogs, seedDemoData } from './seed.ts';
+import { DEMO_IN_PRODUCTION_MESSAGE, fillDemoEnglishNames, seedCatalogs, seedDemoData } from './seed.ts';
 
 const url = testDatabaseUrl();
 const prisma = createPrismaClient(url);
@@ -33,6 +33,22 @@ describe('seedCatalogs', () => {
 });
 
 describe('seedDemoData', () => {
+  it('6d: never in production – nothing is written (catalogs still are)', async () => {
+    const before = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await seedCatalogs(prisma);
+      await expect(seedDemoData(prisma)).rejects.toThrow(DEMO_IN_PRODUCTION_MESSAGE);
+      await expect(fillDemoEnglishNames(prisma)).rejects.toThrow(DEMO_IN_PRODUCTION_MESSAGE);
+      expect(await prisma.wheelchair.count()).toBe(0);
+      expect(await prisma.patient.count()).toBe(0);
+      expect(await prisma.wheelchairModel.count()).toBeGreaterThan(0);
+    } finally {
+      process.env.NODE_ENV = before;
+    }
+  });
+
+
   it('adds the fictional demo dataset once, and never when chairs already exist', async () => {
     await seedCatalogs(prisma);
     const first = await seedDemoData(prisma);

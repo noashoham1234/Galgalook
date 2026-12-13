@@ -8,6 +8,8 @@ import { fullNameSchema, USER_ROLES, type UserRole } from './auth.ts';
 export const PERMISSIONS = {
   /** Add / edit users, roles, reset passwords, deactivate, log users out everywhere. */
   'users.manage': ['physio_manager', 'management'],
+  /** Phase 6d: who opened a patient's page ("מי צפה בדף" on the patient page). */
+  'patients.views': ['physio_manager', 'management'],
   /** "דוחות" (Phase 6a, user decision 2026-12-08): all three roles; computers only (the menu item is desktopOnly). */
   'reports.view': ['physiotherapist', 'physio_manager', 'management'],
   /** Add / edit chairs, move to repair and back, move between storage rooms. */

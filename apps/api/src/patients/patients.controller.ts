@@ -7,6 +7,7 @@ import {
   updatePlaceSchema,
   type PatientDetail,
   type PatientListItem,
+  type PatientViews,
   type PlacesOverview,
 } from '@galgalook/shared';
 import type { z } from 'zod';
@@ -44,9 +45,17 @@ export class PatientsController {
     return this.patients.nameLabels(body.ids);
   }
 
+  /** `view=1`: the patient page itself was opened – recorded for "מי צפה בדף" (6d). */
   @Get(':id')
-  detail(@Param('id') id: string): Promise<PatientDetail> {
-    return this.patients.detail(id);
+  detail(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Query('view') view?: string): Promise<PatientDetail> {
+    return this.patients.detail(id, view === '1' ? auth.userId : null);
+  }
+
+  /** "מי צפה בדף" (6d): only the physio manager and management. */
+  @RequirePermission('patients.views')
+  @Get(':id/views')
+  views(@Param('id') id: string): Promise<PatientViews> {
+    return this.patients.views(id);
   }
 
   @RequirePermission('patients.edit')

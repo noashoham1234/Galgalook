@@ -12,6 +12,8 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
     DATABASE_URL: testDatabaseUrl(),
     JWT_ACCESS_SECRET: 'test-secret-'.padEnd(48, 'x'),
     LOGIN_RATE_LIMIT: '1000',
+    API_RATE_LIMIT: '100000',
+    API_HEAVY_RATE_LIMIT: '100000',
     ...overrides,
   });
   const app = await createApp(config, { logger: false });

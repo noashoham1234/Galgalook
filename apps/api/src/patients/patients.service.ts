@@ -13,6 +13,9 @@ import {
   type NameLabelPatient,
   formatSeatSize,
   PATIENT_MOVE_REASON,
+  PATIENT_VIEW_MERGE_MINUTES,
+  PATIENT_VIEWS_SHOWN,
+  type PatientViews,
   patientFormSchema,
   type PatientDetail,
   type PatientFormValues,
@@ -182,8 +185,31 @@ export class PatientsService {
     return row;
   }
 
-  async detail(id: string): Promise<PatientDetail> {
+  /** Phase 6d: one row per opening; the same person again within a few minutes is the same opening. */
+  private async recordView(patientId: string, userId: string): Promise<void> {
+    const since = new Date(Date.now() - PATIENT_VIEW_MERGE_MINUTES * 60_000);
+    const recent = await this.prisma.patientView.findFirst({ where: { patientId, userId, viewedAt: { gte: since } }, select: { id: true } });
+    if (!recent) await this.prisma.patientView.create({ data: { patientId, userId } });
+  }
+
+  /** "מי צפה בדף": newest first. */
+  async views(id: string): Promise<PatientViews> {
+    await this.findOrThrow(this.prisma, id);
+    const [total, rows] = await Promise.all([
+      this.prisma.patientView.count({ where: { patientId: id } }),
+      this.prisma.patientView.findMany({
+        where: { patientId: id },
+        orderBy: { viewedAt: 'desc' },
+        take: PATIENT_VIEWS_SHOWN,
+        select: { viewedAt: true, user: { select: { fullName: true, role: true } } },
+      }),
+    ]);
+    return { total, items: rows.map((r) => ({ userName: r.user.fullName, role: r.user.role, viewedAt: r.viewedAt.toISOString() })) };
+  }
+
+  async detail(id: string, viewerId: string | null = null): Promise<PatientDetail> {
     const row = await this.findOrThrow(this.prisma, id);
+    if (viewerId) await this.recordView(id, viewerId);
     const assignments = await this.prisma.assignment.findMany({
       where: { patientId: id },
       include: {

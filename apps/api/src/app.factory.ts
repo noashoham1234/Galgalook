@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.ts';
+import { SafeErrorsFilter } from './security/safe-errors.filter.ts';
+import { rateLimits, securityHeaders } from './security/security.ts';
 import type { AppConfig } from './config/env.ts';
 
 /** All endpoints live under a versioned prefix, e.g. /api/v1/health. */
@@ -21,6 +23,10 @@ export async function createApp(config: AppConfig, options: { logger?: boolean }
   // when the proxy is local, for the login rate limit.
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
+  // Phase 6d: security headers + no caching, request limits per IP, and errors logged without their contents.
+  app.use(securityHeaders({ https: config.cookieSecure }));
+  app.use(rateLimits({ perMinute: config.apiRateLimit, heavyPerMinute: config.apiHeavyRateLimit }));
+  app.useGlobalFilters(new SafeErrorsFilter(app.getHttpAdapter()));
   app.enableShutdownHooks();
   return app;
 }

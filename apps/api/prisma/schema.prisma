@@ -60,6 +60,21 @@ model Department {
   @@map("departments")
 }
 
+/// Phase 6d: who opened which patient page, and when. Seen only by the physio manager and
+/// management; never deleted. Opening the same page again within a few minutes is not a new row.
+model PatientView {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  patientId String   @map("patient_id") @db.Uuid
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  viewedAt  DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+
+  @@index([patientId, viewedAt(sort: Desc)])
+  @@index([userId])
+  @@map("patient_views")
+}
+
 /// "המחלקות שלי" of a physiotherapist: a display preference only (what their lists show
 /// first), never a permission – they may still work in every department.
 model UserDepartment {
@@ -183,6 +198,7 @@ model Patient {
   accessories     PatientAccessory[]
   /// Private chairs this patient owns ("פרטי").
   ownedChairs     Wheelchair[]       @relation("ChairOwner")
+  views           PatientView[]
   /// "מתאים ל…" ("one door", 2026-12-09): the model and seat size that suit the patient – suggestions only.
   /// Filled from the first chair while empty; edited in the patient form.
   fitModelId      String?            @map("fit_model_id") @db.Uuid
@@ -373,6 +389,7 @@ model User {
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions              Session[]
+  patientViews          PatientView[]
   auditAsActor          AuditLog[]            @relation("AuditActor")
   auditAsTarget         AuditLog[]            @relation("AuditTargetUser")
   assignmentsStarted    Assignment[]          @relation("AssignmentAssignedBy")
@@ -467,27 +484,27 @@ enum LabelBackgroundMode {
 }
 
 model InstitutionSettings {
-  id                 Int                 @id @default(1)
-  name               String?
-  logo               Bytes?
-  logoMime           String?             @map("logo_mime")
-  background         Bytes?
-  backgroundMime     String?             @map("background_mime")
+  id                            Int                 @id @default(1)
+  name                          String?
+  logo                          Bytes?
+  logoMime                      String?             @map("logo_mime")
+  background                    Bytes?
+  backgroundMime                String?             @map("background_mime")
   /// Name-label background: none (white), a color (backgroundColor) or the picture.
-  backgroundMode     LabelBackgroundMode @default(none) @map("background_mode")
-  backgroundColor    String?             @map("background_color")
+  backgroundMode                LabelBackgroundMode @default(none) @map("background_mode")
+  backgroundColor               String?             @map("background_color")
   /// The maintenance team's form ("שליחה לתיקון" opens it); https only (CHECK in SQL). Null = not set yet.
-  maintenanceFormUrl String?             @map("maintenance_form_url")
+  maintenanceFormUrl            String?             @map("maintenance_form_url")
   /// "הצהרת נגישות" (6c): the institution's accessibility coordinator – shown on the public statement page.
-  accessibilityCoordinatorName  String? @map("accessibility_coordinator_name")
-  accessibilityCoordinatorPhone String? @map("accessibility_coordinator_phone")
-  accessibilityCoordinatorEmail String? @map("accessibility_coordinator_email")
+  accessibilityCoordinatorName  String?             @map("accessibility_coordinator_name")
+  accessibilityCoordinatorPhone String?             @map("accessibility_coordinator_phone")
+  accessibilityCoordinatorEmail String?             @map("accessibility_coordinator_email")
   /// Name label: the strip and the department name ("#rrggbb").
-  stripColor         String              @map("strip_color")
-  departmentColor    String              @map("department_color")
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById        String?             @map("updated_by_id") @db.Uuid
-  updatedBy          User?               @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  stripColor                    String              @map("strip_color")
+  departmentColor               String              @map("department_color")
+  updatedAt                     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById                   String?             @map("updated_by_id") @db.Uuid
+  updatedBy                     User?               @relation("SettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("institution_settings")
 }

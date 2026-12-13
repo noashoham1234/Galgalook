@@ -34,10 +34,13 @@
     "test:db": "npm run test:db -w @galgalook/api",
     "test:e2e": "npm run test:e2e -w @galgalook/web",
     "check": "npm run lint && npm run typecheck && npm run test && npm run test:db",
-    "icons": "npm run icons -w @galgalook/web"
+    "icons": "npm run icons -w @galgalook/web",
+    "db:backup": "npm run db:backup -w @galgalook/api --",
+    "db:restore": "npm run db:restore -w @galgalook/api --"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "concurrently": "^10.0.7",
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^5.2.0",
@@ -45,7 +48,15 @@
     "globals": "^16.5.0",
     "typescript": "~5.9",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^3.2.7",
-    "concurrently": "^10.0.7"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "archiver-node": {
+      "minimatch": "^11.0.13"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.13"
+    }
   }
 }

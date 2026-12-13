@@ -21,6 +21,10 @@ const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters (run npm run setup:env)'),
     /** Send the refresh cookie only over HTTPS. Required in production. */
     COOKIE_SECURE: booleanFlag,
+    /** Requests per IP address per minute (6d) – far above a day of work; stops a runaway script. */
+    API_RATE_LIMIT: z.coerce.number().int().min(1).default(600),
+    /** PDF / Excel files and document reading per IP address per minute (6d). */
+    API_HEAVY_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
     /** Login attempts allowed per IP address per 5 minutes. */
     LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
     /** A normal login ends this many hours after it started (one shift). */
@@ -49,7 +53,45 @@ const envSchema = z
   .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECURE, {
     path: ['COOKIE_SECURE'],
     message: 'must be true in production (HTTPS only)',
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const problem of productionProblems(env)) ctx.addIssue({ code: 'custom', path: [problem.path], message: problem.message });
   });
+
+/** Passwords / secrets that are never acceptable in production (placeholders and well-known words). */
+const WEAK_SECRETS = new Set(['', '__random__', 'password', 'postgres', 'galgalook', 'changeme', 'change-me', 'secret', 'admin', '123456']);
+
+/**
+ * Phase 6d – production refuses to start with unsafe settings: demo mode on, a placeholder or
+ * weak token secret, a weak database password, or a QR-label address that is not https.
+ */
+export function productionProblems(env: {
+  DATABASE_URL: string;
+  JWT_ACCESS_SECRET: string;
+  DEMO_MODE?: string;
+  PUBLIC_APP_URL?: string;
+}): Array<{ path: string; message: string }> {
+  const problems: Array<{ path: string; message: string }> = [];
+  if (env.DEMO_MODE === 'true' || env.DEMO_MODE === '1') problems.push({ path: 'DEMO_MODE', message: 'demo mode is not allowed in production' });
+  const secret = env.JWT_ACCESS_SECRET;
+  if (/__random__|change|example|test-secret/i.test(secret) || new Set(secret).size < 12) {
+    problems.push({ path: 'JWT_ACCESS_SECRET', message: 'looks like a placeholder – create a random secret (npm run setup:env)' });
+  }
+  let dbPassword = '';
+  try {
+    dbPassword = decodeURIComponent(new URL(env.DATABASE_URL).password);
+  } catch {
+    problems.push({ path: 'DATABASE_URL', message: 'is not a valid connection string' });
+  }
+  if (WEAK_SECRETS.has(dbPassword.toLowerCase()) || dbPassword.length < 16) {
+    problems.push({ path: 'DATABASE_URL', message: 'the database password must be random and at least 16 characters' });
+  }
+  if (!env.PUBLIC_APP_URL || !env.PUBLIC_APP_URL.startsWith('https://')) {
+    problems.push({ path: 'PUBLIC_APP_URL', message: 'must be set to the https:// address of the site (printed in the QR labels)' });
+  }
+  return problems;
+}
 
 export type AppConfig = {
   databaseUrl: string;
@@ -58,6 +100,8 @@ export type AppConfig = {
   jwtAccessSecret: string;
   cookieSecure: boolean;
   loginRateLimit: number;
+  apiRateLimit: number;
+  apiHeavyRateLimit: number;
   sessionHours: number;
   rememberMeDays: number;
   demoMode: boolean;
@@ -87,6 +131,8 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     jwtAccessSecret: e.JWT_ACCESS_SECRET,
     cookieSecure: e.COOKIE_SECURE,
     loginRateLimit: e.LOGIN_RATE_LIMIT,
+    apiRateLimit: e.API_RATE_LIMIT,
+    apiHeavyRateLimit: e.API_HEAVY_RATE_LIMIT,
     sessionHours: e.SESSION_HOURS,
     rememberMeDays: e.REMEMBER_ME_DAYS,
     publicAppUrl: e.PUBLIC_APP_URL ? e.PUBLIC_APP_URL.replace(/\/+$/, '') : null,

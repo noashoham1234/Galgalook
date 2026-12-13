@@ -1,17 +1,20 @@
 import { CHAIR_OFFER_KINDS, notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
 import { Accessibility, Bell, ClipboardList, KeyRound, PackageOpen } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/http.ts';
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useRefreshNotifications } from '../api/notifications.ts';
 import { useResetPassword } from '../api/users.ts';
 import { ConfirmDialog } from '../components/Modal.tsx';
 import { useToast } from '../components/toast-context.ts';
-import { TemporaryPasswordDialog } from '../pages/admin/UserDialogs.tsx';
-import { AssignDialog, ReplaceDialog } from '../pages/assignments/AssignmentDialogs.tsx';
 import { useCan } from '../auth/useCan.ts';
 import { buttonClass } from '../components/ui.ts';
 import { formatDateTime } from '../lib/format.ts';
+
+// Phase 6d – smaller first download: the bell is on every screen, but these dialogs load only when opened.
+const TemporaryPasswordDialog = lazy(() => import('../pages/admin/UserDialogs.tsx').then((m) => ({ default: m.TemporaryPasswordDialog })));
+const AssignDialog = lazy(() => import('../pages/assignments/AssignmentDialogs.tsx').then((m) => ({ default: m.AssignDialog })));
+const ReplaceDialog = lazy(() => import('../pages/assignments/AssignmentDialogs.tsx').then((m) => ({ default: m.ReplaceDialog })));
 
 /**
  * The bell in the top bar – for EVERY user since Phase 4d: "שכחתי סיסמה"
@@ -244,8 +247,12 @@ export function NotificationBell() {
         onConfirm={() => void doReset()}
         onCancel={() => setConfirming(null)}
       />
-      <TemporaryPasswordDialog result={result} kind="reset" onClose={() => setResult(null)} />
-      {assigning}
+      {result ? (
+        <Suspense fallback={null}>
+          <TemporaryPasswordDialog result={result} kind="reset" onClose={() => setResult(null)} />
+        </Suspense>
+      ) : null}
+      {assigning ? <Suspense fallback={null}>{assigning}</Suspense> : null}
     </div>
   );
 }

@@ -126,6 +126,7 @@ const required = (map: Map<string, string>, key: string | null | undefined): str
  * fields of the fictional "הדגמה מטופל/ת NN" patients). Never in production.
  */
 export async function fillDemoEnglishNames(prisma: PrismaClient): Promise<number> {
+  refuseInProduction();
   const demo = createDemoData();
   let filled = 0;
   for (const p of demo.patients) {
@@ -138,7 +139,14 @@ export async function fillDemoEnglishNames(prisma: PrismaClient): Promise<number
   return filled;
 }
 
+/** Phase 6d: demo data never reaches a production database, whatever calls it. */
+export const DEMO_IN_PRODUCTION_MESSAGE = "Demo data is never added in production (NODE_ENV=production).";
+function refuseInProduction(): void {
+  if (process.env.NODE_ENV === "production") throw new Error(DEMO_IN_PRODUCTION_MESSAGE);
+}
+
 export async function seedDemoData(prisma: PrismaClient): Promise<DemoSummary> {
+  refuseInProduction();
   if ((await prisma.wheelchair.count()) > 0) return { skipped: true, reason: 'chairs-exist' };
 
   const demo = createDemoData();

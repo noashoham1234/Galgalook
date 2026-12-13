@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { parseConfig } from './env.ts';
+import { parseConfig, productionProblems } from './env.ts';
 
 const valid = {
   DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
   JWT_ACCESS_SECRET: 'x'.repeat(48),
+};
+
+/** A production configuration that passes every check (6d). */
+const production = {
+  NODE_ENV: 'production',
+  COOKIE_SECURE: 'true',
+  DATABASE_URL: 'postgresql://galgalook:Vq7mZ2pLx9RtK4wN8sYc@db:5432/galgalook',
+  JWT_ACCESS_SECRET: 'f3K9pQ2mZ7xL0vT8wR5nY1cB6hJ4dG2sA9eU7iO3',
+  PUBLIC_APP_URL: 'https://galgalook.example.org',
 };
 
 describe('parseConfig', () => {
@@ -15,6 +24,8 @@ describe('parseConfig', () => {
       jwtAccessSecret: 'x'.repeat(48),
       cookieSecure: false,
       loginRateLimit: 30,
+      apiRateLimit: 600,
+      apiHeavyRateLimit: 20,
       sessionHours: 12,
       rememberMeDays: 14,
       demoMode: true,
@@ -28,7 +39,7 @@ describe('parseConfig', () => {
     expect(parseConfig({ ...valid, ANTHROPIC_API_KEY: ' sk-test ' }).receiptReader).toEqual({ kind: 'claude', apiKey: 'sk-test' });
     // The fake wins over a real key (a test run never sends anything).
     expect(parseConfig({ ...valid, ANTHROPIC_API_KEY: 'sk-test', RECEIPT_READER: 'fake' }).receiptReader).toEqual({ kind: 'fake' });
-    expect(() => parseConfig({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'true', RECEIPT_READER: 'fake' })).toThrow(/RECEIPT_READER/);
+    expect(() => parseConfig({ ...production, RECEIPT_READER: 'fake' })).toThrow(/RECEIPT_READER/);
   });
 
   it('reads the fixed site address for QR labels without a trailing slash', () => {
@@ -48,6 +59,20 @@ describe('parseConfig', () => {
 
   it('requires secure cookies in production', () => {
     expect(() => parseConfig({ ...valid, NODE_ENV: 'production' })).toThrow(/COOKIE_SECURE/);
-    expect(parseConfig({ ...valid, NODE_ENV: 'production', COOKIE_SECURE: 'true' }).cookieSecure).toBe(true);
+    expect(parseConfig({ ...production }).cookieSecure).toBe(true);
+  });
+
+  it('6d: production refuses unsafe settings', () => {
+    expect(parseConfig(production).demoMode).toBe(false);
+    expect(productionProblems(production)).toEqual([]);
+    expect(() => parseConfig({ ...production, DEMO_MODE: 'true' })).toThrow(/DEMO_MODE/);
+    expect(() => parseConfig({ ...production, JWT_ACCESS_SECRET: 'x'.repeat(48) })).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() => parseConfig({ ...production, JWT_ACCESS_SECRET: '__RANDOM____RANDOM____RANDOM____RANDOM__' })).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() => parseConfig({ ...production, DATABASE_URL: 'postgresql://galgalook:postgres@db:5432/galgalook' })).toThrow(/DATABASE_URL/);
+    expect(() => parseConfig({ ...production, DATABASE_URL: 'postgresql://galgalook:short1@db:5432/galgalook' })).toThrow(/DATABASE_URL/);
+    expect(() => parseConfig({ ...production, PUBLIC_APP_URL: '' })).toThrow(/PUBLIC_APP_URL/);
+    expect(() => parseConfig({ ...production, PUBLIC_APP_URL: 'http://galgalook.example.org' })).toThrow(/PUBLIC_APP_URL/);
+    // Outside production the same weak values are fine (local development, tests).
+    expect(() => parseConfig({ ...valid, DEMO_MODE: 'true' })).not.toThrow();
   });
 });
