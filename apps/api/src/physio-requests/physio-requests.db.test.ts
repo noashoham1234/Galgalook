@@ -144,6 +144,29 @@ describe('"פניות לפיזיותרפיה" (2026-12-14)', () => {
     expect((await manager.get(`/physio-requests/stats?year=${year}&period=nope`)).status).toBe(400);
   });
 
+  it('the "פניות לפיזיותרפיה" report: the same numbers, no patient name and no text – also with "כולל שמות מטופלים"', async () => {
+    const a = (await send('סוד שלא יופיע בדוח')).body as PhysioRequestView;
+    await starred.post(`/physio-requests/${a.id}/status`, { status: 'done', note: 'הערה שלא תופיע' });
+    const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Jerusalem', year: 'numeric' }).format(new Date()));
+    const res = await manager.get(`/reports?kind=physio_requests&year=${year}&period=year&names=1`);
+    expect(res.status).toBe(200);
+    expect(res.body.title).toBe('פניות לפיזיותרפיה');
+    const tables = res.body.tables as Array<{ title: string; rows: unknown[][] }>;
+    expect(tables.map((t) => t.title)).toEqual(['סיכום', 'לפי מחלקה', 'לפי מי פנה']);
+    expect(tables[0]!.rows[0]!.slice(0, 2)).toEqual([1, 1]);
+    expect(tables[2]!.rows).toEqual([
+      ['בן/בת משפחה', 1, 'פחות משעה'],
+      ['מטפל/ת פרטי/ת', 0, '–'],
+    ]);
+    const text = JSON.stringify(res.body);
+    const p = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
+    expect(text).not.toContain(p.lastName ?? '@@');
+    expect(text).not.toContain('סוד שלא יופיע');
+    expect(text).not.toContain('הערה שלא תופיע');
+    // Excel works for it too.
+    expect((await manager.post('/reports/excel', { kind: 'physio_requests', year, period: 'year' })).status).toBe(200);
+  });
+
   it('the rules are also in SQL: a "טופל" request without who handled it is refused', async () => {
     const r = (await send()).body as PhysioRequestView;
     await expect(prisma.physioRequest.update({ where: { id: r.id }, data: { status: 'done' } })).rejects.toThrow();

@@ -15,13 +15,22 @@ import type { PrismaClient } from '../generated/prisma/client.ts';
  * the "דוחות" report use it). "טופלו" = reached "טופל" in the period; the average is from sending
  * until "טופל"; by department = the patient's department now; no patient names.
  */
-export async function physioRequestStats(
+export function physioRequestStats(
   db: Pick<PrismaClient, 'physioRequest' | 'department'>,
   year: number,
   period: ReportPeriod,
   departmentId?: string,
 ): Promise<PhysioRequestStats> {
-  const range = periodRange(year, period);
+  return physioRequestStatsForRange(db, periodRange(year, period), departmentId, periodLabel(year, period));
+}
+
+/** The same for a range of calendar dates (the "פניות לפיזיותרפיה" report). */
+export async function physioRequestStatsForRange(
+  db: Pick<PrismaClient, 'physioRequest' | 'department'>,
+  range: { start: string; end: string; lastDay: string },
+  departmentId: string | undefined,
+  label = '',
+): Promise<PhysioRequestStats> {
   const from = jerusalemDayStart(range.start);
   const to = jerusalemDayStart(range.end);
   const inDepartment = departmentId ? { patient: { departmentId } } : {};
@@ -41,7 +50,7 @@ export async function physioRequestStats(
   });
   const total = row('', done);
   return {
-    periodLabel: periodLabel(year, period),
+    periodLabel: label,
     from: range.start,
     to: range.lastDay,
     handled: total.handled,

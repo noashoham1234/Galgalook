@@ -19,6 +19,7 @@ import { useBackFromRepair } from '../repairs/useBackFromRepair.tsx';
 import { useSendToRepair } from '../repairs/useSendToRepair.ts';
 import { RequestDialog, RequestSentTag } from '../requests/RequestParts.tsx';
 import { PatientDialog } from './PatientDialog.tsx';
+import { OpenPhysioRequestTag, PatientPhysioHistory } from '../physio-requests/PhysioRequestParts.tsx';
 import { PresenceTag } from './PresenceTag.tsx';
 
 /**
@@ -292,6 +293,7 @@ export function PatientWindow({ p, open, close, onMovedWithChair }: { p: Patient
               {p.departmentName}
               <PresenceTag presence={p.presence} />
               {p.waitingSince && !p.currentChair ? <WaitingTag /> : null}
+              <OpenPhysioRequestTag patientId={p.id} />
             </dd>
           </div>
           <div className={row}>
@@ -326,6 +328,7 @@ export function PatientWindow({ p, open, close, onMovedWithChair }: { p: Patient
           </div>
         </dl>
         <PatientActions p={p} open={open} close={close} withPageLink onMovedWithChair={onMovedWithChair} />
+        <PatientPhysioHistory patientId={p.id} folded />
         </div>
       </ModalBody>
     </Modal>

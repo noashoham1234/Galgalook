@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ADMIN, loginViaApi, phoneMenuButton } from './fixtures.ts';
+import { ADMIN, BOARD, loginViaApi, phoneMenuButton } from './fixtures.ts';
 
 /**
  * Phase 6c – accessibility. axe (WCAG 2.0 A + AA – the basis of the Israeli standard IS 5568) on
@@ -419,4 +419,31 @@ test('review 2026-12-09: at phone width every dialog stays inside the screen (a 
   await page.locator('[data-manual-start]').click();
   await inside('מדבקה ידנית');
   await closeAll();
+});
+
+test('"פניות לפיזיותרפיה" (2026-12-14): no WCAG 2.0 AA violations in the screen, the sending window and the "טופל" window', async ({ page }, testInfo) => {
+  await ids(page);
+  const found: Found[] = [];
+  await loginViaApi(page, BOARD);
+  await page.goto('/physio-requests');
+  await expect(page.getByRole('heading', { level: 1, name: 'פניות לפיזיותרפיה' })).toBeVisible();
+  await page.locator('[data-physio-stats] summary').click();
+  await scan(page, 'פניות לפיזיותרפיה', found);
+  await page.locator('[data-header-main]').getByRole('button', { name: 'פנייה חדשה' }).click();
+  const dialog = page.getByRole('dialog', { name: 'פנייה לפיזיותרפיה' });
+  await dialog.locator('[data-physio-send]').click();
+  await expect(dialog.getByText('יש לבחור מי פנה')).toBeVisible();
+  await scan(page, 'פנייה לפיזיותרפיה – שגיאות', found);
+  await page.keyboard.press('Escape');
+  // As the physio manager: a row with the step buttons, and the "טופל" window.
+  await loginViaApi(page, ADMIN);
+  await page.goto('/physio-requests');
+  const finish = page.locator('[data-physio-finish]').first();
+  if (await finish.count()) {
+    await scan(page, 'פניות לפיזיותרפיה – מנהל/ת', found);
+    await finish.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await scan(page, 'טופל – חלון', found);
+  }
+  report(found, testInfo);
 });

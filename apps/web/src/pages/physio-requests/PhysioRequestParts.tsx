@@ -365,9 +365,26 @@ export function OpenPhysioRequestTag({ patientId }: { patientId: string }) {
 }
 
 /** "היסטוריית פניות" of a patient: every request with its dates and steps. */
-export function PatientPhysioHistory({ patientId }: { patientId: string }) {
+export function PatientPhysioHistory({ patientId, folded = false }: { patientId: string; folded?: boolean }) {
   const requests = usePhysioRequests({ tab: 'all', patientId });
   const list = requests.data ?? [];
+  if (folded) {
+    // In the patient window: only when there are any, closed until clicked.
+    if (list.length === 0) return null;
+    return (
+      <details className="rounded-xl border border-navy-100 p-3" data-physio-history>
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold text-navy-950">
+          <MessageSquareText aria-hidden="true" className="size-5 text-teal-700" />
+          היסטוריית פניות ({list.length})
+        </summary>
+        <ul className="-mx-3 divide-y divide-navy-100">
+          {list.map((r) => (
+            <PhysioRequestRow key={r.id} request={r} showPatient={false} />
+          ))}
+        </ul>
+      </details>
+    );
+  }
   return (
     <section className={`${cardClass} p-4 sm:p-6`} data-physio-history>
       <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-950">

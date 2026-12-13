@@ -1,5 +1,7 @@
 import {
   compareSeatSizes,
+  durationText,
+  type PhysioRequestStatsRow,
   formatAssetCode,
   formatPatientName,
   parseChairCodeQuery,
@@ -21,6 +23,7 @@ import {
   type ReportView,
 } from '@galgalook/shared';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
+import { physioRequestStatsForRange } from '../physio-requests/physio-request-stats.ts';
 import { isUuid } from '../common/uuid.ts';
 
 /**
@@ -39,7 +42,7 @@ import { isUuid } from '../common/uuid.ts';
  * the private-chairs report (user decision 2026-12-08). No patient detail is ever returned.
  */
 
-type Db = Pick<PrismaClient, 'wheelchair' | 'location' | 'assignment' | 'repair' | 'chairRequest' | 'wheelchairModel' | 'seatSize' | 'user' | '$queryRaw'>;
+type Db = Pick<PrismaClient, 'wheelchair' | 'location' | 'assignment' | 'repair' | 'chairRequest' | 'physioRequest' | 'department' | 'wheelchairModel' | 'seatSize' | 'user' | '$queryRaw'>;
 
 export class ReportDepartmentNotFound extends Error {
   constructor() {
@@ -174,6 +177,7 @@ const BUILDERS: Record<ReportQuery['kind'], (ctx: Ctx) => Promise<Built>> = {
   inventory: (ctx) => snapshotReport(ctx, 'institution'),
   private: (ctx) => snapshotReport(ctx, 'private'),
   requests,
+  physio_requests: physioRequestsReport,
 };
 
 async function loadChairs(db: Db, where: Prisma.WheelchairWhereInput): Promise<ChairAtT[]> {
@@ -448,6 +452,44 @@ async function requests(ctx: Ctx): Promise<Built> {
   if (department) notes.push(`רק בקשות של מטופלים שנמצאים היום במחלקת ${department.name}.`);
   return {
     tables: [{ title: 'לפי דגם ומידה', columns, rows: tableRows, totals: tableRows.length ? totalsOf(columns, tableRows) : null, emptyText: 'אין בקשות בתקופה הזו.' }],
+    notes,
+  };
+}
+
+/**
+ * "פניות לפיזיותרפיה" (2026-12-14): the same numbers as the statistics of the requests screen – how
+ * many were sent / handled in the period and the average time from sending to "טופל", by department
+ * (the patient's department now) and by who asked. Never a name, never the text.
+ */
+async function physioRequestsReport(ctx: Ctx): Promise<Built> {
+  const stats = await physioRequestStatsForRange(ctx.db, ctx.range, ctx.department?.id);
+  const rowsOf = (rows: PhysioRequestStatsRow[]) => rows.map((r) => [r.label, r.handled, durationText(r.averageHours)]);
+  const notes = ['זמן טיפול = מהשליחה ועד "טופל".'];
+  if (ctx.department) notes.push(`רק פניות של מטופלים שנמצאים היום במחלקת ${ctx.department.name}.`);
+  return {
+    tables: [
+      {
+        title: 'סיכום',
+        columns: [num('נשלחו בתקופה'), num('טופלו בתקופה'), text('זמן טיפול ממוצע')],
+        rows: [[stats.sent, stats.handled, durationText(stats.averageHours)]],
+        totals: null,
+        emptyText: '',
+      },
+      {
+        title: 'לפי מחלקה',
+        columns: [text('מחלקה'), num('טופלו'), text('זמן טיפול ממוצע')],
+        rows: rowsOf(stats.byDepartment),
+        totals: null,
+        emptyText: 'אין פניות שטופלו בתקופה הזו.',
+      },
+      {
+        title: 'לפי מי פנה',
+        columns: [text('מי פנה'), num('טופלו'), text('זמן טיפול ממוצע')],
+        rows: rowsOf(stats.bySource),
+        totals: null,
+        emptyText: 'אין פניות שטופלו בתקופה הזו.',
+      },
+    ],
     notes,
   };
 }

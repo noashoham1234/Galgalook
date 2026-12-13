@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useBackParent } from '../../app/BackButton.tsx';
 import { PatientViewsSection } from './PatientViews.tsx';
+import { OpenPhysioRequestTag, PatientPhysioHistory } from '../physio-requests/PhysioRequestParts.tsx';
 import { usePatient } from '../../api/assignments.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
@@ -78,6 +79,7 @@ export function PatientDetailPage() {
             <span>{p.displayName}</span>
             <PresenceTag presence={p.presence} />
             {p.waitingSince && !p.currentChair ? <WaitingTag /> : null}
+            <OpenPhysioRequestTag patientId={p.id} />
           </span>
         }
         description={
@@ -169,6 +171,7 @@ export function PatientDetailPage() {
               </ul>
             )}
           </Section>
+          <PatientPhysioHistory patientId={p.id} />
           <PatientViewsSection patientId={p.id} />
         </div>
       </div>

@@ -7,7 +7,7 @@ import { z } from 'zod';
  * printed page all show the same tables. Never a patient name or other identifying detail.
  */
 
-export const REPORT_KINDS = ['purchases', 'retired', 'inventory', 'private', 'requests'] as const;
+export const REPORT_KINDS = ['purchases', 'retired', 'inventory', 'private', 'requests', 'physio_requests'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_LABELS: Record<ReportKind, string> = {
@@ -16,6 +16,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   inventory: 'כל כיסאות המוסד בסוף התקופה',
   private: 'כיסאות פרטיים',
   requests: 'בקשות לכיסאות',
+  physio_requests: 'פניות לפיזיותרפיה',
 };
 
 export const REPORT_DESCRIPTIONS: Record<ReportKind, string> = {
@@ -24,6 +25,7 @@ export const REPORT_DESCRIPTIONS: Record<ReportKind, string> = {
   inventory: 'כיסאות המוסד בסוף התקופה לפי מצב ומקום (בלי כיסאות פרטיים)',
   private: 'כיסאות פרטיים של מטופלים בסוף התקופה',
   requests: 'בקשות שנפתחו, הוזמנו, התקבלו ובוטלו בתקופה, ומה פתוח בסופה',
+  physio_requests: 'כמה פניות טופלו בתקופה וזמן הטיפול הממוצע, לפי מחלקה ולפי מי פנה',
 };
 
 export const REPORT_PERIODS = ['q1', 'q2', 'q3', 'q4', 'h1', 'h2', 'year'] as const;

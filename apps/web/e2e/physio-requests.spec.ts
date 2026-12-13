@@ -118,3 +118,41 @@ test('two patients with the same name: the sender chooses; nobody found: a clear
   await expect(page.getByTestId('toasts')).toContainText('הפנייה נשלחה.');
   await expect(page.locator('[data-physio-request]').filter({ hasText: second.displayName }).first()).toContainText('מטפל/ת פרטי/ת');
 });
+
+test('at the patient: "פנייה פתוחה" until handled, and "היסטוריית פניות"; statistics; the report', async ({ page, isMobile }, testInfo) => {
+  const last = `היסטוריה${word(testInfo)}${Date.now() % 100000}`;
+  const patient = await newPatient(page, 'דליה', last);
+  await loginViaApi(page, BOARD);
+  await page.goto('/physio-requests');
+  await page.locator('[data-header-main]').getByRole('button', { name: 'פנייה חדשה' }).click();
+  const dialog = page.getByRole('dialog', { name: 'פנייה לפיזיותרפיה' });
+  await dialog.getByLabel('שם המטופל/ת').fill(`${last} דליה`);
+  await expect(dialog.locator('[data-physio-patient-found]')).toBeVisible();
+  await dialog.getByRole('radio', { name: 'בן/בת משפחה' }).click();
+  await dialog.getByLabel('תוכן הבקשה').fill('הבן מבקש לבדוק את הכרית');
+  await dialog.locator('[data-physio-send]').click();
+  await expect(page.getByTestId('toasts')).toContainText('הפנייה נשלחה.');
+
+  // The patient page: the tag and the history.
+  await loginViaApi(page, ADMIN);
+  await page.goto(`/patients/${patient.id}`);
+  await expect(page.locator('[data-physio-open-tag]')).toContainText('פנייה פתוחה · בקשה');
+  const history = page.locator('section[data-physio-history]');
+  await expect(history.locator('[data-physio-request]')).toHaveCount(1);
+  await history.locator('[data-physio-finish]').click();
+  await page.getByRole('dialog', { name: `טופל – ${patient.displayName}` }).locator('[data-physio-done-save]').click();
+  await expect(page.getByTestId('toasts')).toContainText('סומן "טופל".');
+  await expect(page.locator('[data-physio-open-tag]')).toHaveCount(0);
+  await expect(history.locator('[data-physio-status="done"]')).toHaveText('טופל');
+
+  // Statistics on the screen (this quarter has at least this one).
+  await page.goto('/physio-requests');
+  await page.locator('[data-physio-stats] summary').click();
+  await expect(page.locator('[data-stat="handled"]')).not.toHaveText('0');
+
+  // The report in "דוחות" (computers).
+  if (!isMobile) {
+    await page.goto('/reports?kind=physio_requests&period=year');
+    await expect(page.locator('main [data-report-table="לפי מי פנה"]')).toContainText('בן/בת משפחה');
+  }
+});
