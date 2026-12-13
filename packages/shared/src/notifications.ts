@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isUrgent, REQUEST_STATUS_LABELS, urgencyLabel, type ChairRequestStatus } from './chair-requests.ts';
+import { PHYSIO_REQUEST_SOURCE_LABELS, PHYSIO_REQUEST_STATUS_LABELS, type PhysioRequestSource, type PhysioRequestStatus } from './physio-requests.ts';
 
 /**
  * In-app notifications (the bell in the top bar, for every user since Phase 4d):
@@ -33,7 +34,11 @@ export type NotificationKind =
   | 'matching_chair'
   | 'temporary_chair_return'
   | 'new_chair_request'
-  | 'requested_chair_arrived';
+  | 'requested_chair_arrived'
+  /** "פניות לפיזיותרפיה": a new request – to the physio manager + the physiotherapists who starred the department. */
+  | 'physio_request_new'
+  /** "פניות לפיזיותרפיה": the request moved a step – to the management user who sent it. */
+  | 'physio_request_status';
 
 /** Kinds about a chair offered to a request ("שיוך ל…" in the bell). */
 export const CHAIR_OFFER_KINDS: readonly NotificationKind[] = ['matching_chair', 'requested_chair_arrived'];
@@ -64,6 +69,18 @@ export interface AppNotification {
     active: boolean;
     status: ChairRequestStatus;
   } | null;
+  /** "פניות לפיזיותרפיה": the request (and, for a status notice, the step it moved to + the note). */
+  physioRequest: {
+    id: string;
+    number: number;
+    patientId: string;
+    patientDisplayName: string;
+    departmentName: string;
+    source: PhysioRequestSource;
+    status: PhysioRequestStatus;
+    doneNote: string | null;
+  } | null;
+  physioRequestStatus: PhysioRequestStatus | null;
   /** The status the request moved to ("chair_request_status"). */
   requestStatus: ChairRequestStatus | null;
   /** The chair that became available ("matching_chair"), with whether it is STILL available now. */
@@ -108,6 +125,14 @@ export function notificationText(n: AppNotification): string {
       return n.request && n.chair
         ? `הכיסא שביקשת הגיע: ${n.chair.assetCode} – ${n.chair.modelName} · ${n.chair.seatSizeLabel} עבור ${n.request.patientDisplayName}${n.chair.locationName ? ` (ב${n.chair.locationName})` : ''}`
         : 'הכיסא שביקשת הגיע';
+    case 'physio_request_new':
+      return n.physioRequest
+        ? `פנייה חדשה לפיזיותרפיה: ${n.physioRequest.patientDisplayName} · מחלקת ${n.physioRequest.departmentName} (${PHYSIO_REQUEST_SOURCE_LABELS[n.physioRequest.source]})`
+        : 'פנייה חדשה לפיזיותרפיה';
+    case 'physio_request_status':
+      return n.physioRequest && n.physioRequestStatus
+        ? `הפנייה לגבי ${n.physioRequest.patientDisplayName}: ${PHYSIO_REQUEST_STATUS_LABELS[n.physioRequestStatus]}${n.subject ? ` (${n.subject.fullName})` : ''}${n.physioRequestStatus === 'done' && n.physioRequest.doneNote ? ` – ${n.physioRequest.doneNote}` : ''}`
+        : 'עדכון בפנייה לפיזיותרפיה';
     case 'temporary_chair_return':
       return n.chair
         ? `הכיסא הפרטי של ${n.chair.holder?.displayName ?? 'המטופל/ת'} חזר מתיקון – יש להחזיר למחסן את הכיסא הזמני ${n.chair.assetCode}`

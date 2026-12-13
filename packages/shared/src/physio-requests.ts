@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import type { PatientPresence } from './patients.ts';
+
+/**
+ * "פניות לפיזיותרפיה" (user spec 2026-12-14, replaces the earlier "פניות משפחה" draft – nothing of it
+ * was built). Management passes a request of a patient's family / private caregiver to
+ * physiotherapy; the physio manager and the physiotherapists who starred the patient's department
+ * get it in the bell and move it "בקשה" → "בטיפול" → "טופל" (an optional note at "טופל"). Every step
+ * notifies the sender. Never deleted; no contact details of who asked are kept.
+ */
+
+export const PHYSIO_REQUEST_SOURCES = ['family', 'private_caregiver'] as const;
+export type PhysioRequestSource = (typeof PHYSIO_REQUEST_SOURCES)[number];
+export const PHYSIO_REQUEST_SOURCE_LABELS: Record<PhysioRequestSource, string> = {
+  family: 'בן/בת משפחה',
+  private_caregiver: 'מטפל/ת פרטי/ת',
+};
+
+export const PHYSIO_REQUEST_STATUSES = ['requested', 'in_progress', 'done'] as const;
+export type PhysioRequestStatus = (typeof PHYSIO_REQUEST_STATUSES)[number];
+export const PHYSIO_REQUEST_STATUS_LABELS: Record<PhysioRequestStatus, string> = {
+  requested: 'בקשה',
+  in_progress: 'בטיפול',
+  done: 'טופל',
+};
+
+export const PHYSIO_REQUEST_LIMITS = { contentMax: 2000, noteMax: 500 } as const;
+
+export const PHYSIO_REQUEST_MESSAGES = {
+  contentRequired: 'יש לכתוב את תוכן הבקשה',
+  contentTooLong: `אפשר עד ${PHYSIO_REQUEST_LIMITS.contentMax} תווים`,
+  noteTooLong: `אפשר עד ${PHYSIO_REQUEST_LIMITS.noteMax} תווים`,
+  patientRequired: 'יש לבחור מטופל/ת',
+  sourceRequired: 'יש לבחור מי פנה',
+  notFound: 'הבקשה לא נמצאה.',
+  patientNotFound: 'המטופל/ת לא נמצא/ה.',
+  /** "טופל" is the last step: nothing comes after it, and there is no way back. */
+  alreadyDone: 'הבקשה כבר טופלה.',
+  alreadyInProgress: 'הבקשה כבר בטיפול.',
+} as const;
+
+export const createPhysioRequestSchema = z.object({
+  patientId: z.uuid({ error: PHYSIO_REQUEST_MESSAGES.patientRequired }),
+  source: z.enum(PHYSIO_REQUEST_SOURCES, { error: PHYSIO_REQUEST_MESSAGES.sourceRequired }),
+  content: z
+    .string({ error: PHYSIO_REQUEST_MESSAGES.contentRequired })
+    .trim()
+    .min(1, { error: PHYSIO_REQUEST_MESSAGES.contentRequired })
+    .max(PHYSIO_REQUEST_LIMITS.contentMax, { error: PHYSIO_REQUEST_MESSAGES.contentTooLong }),
+});
+export type CreatePhysioRequestInput = z.input<typeof createPhysioRequestSchema>;
+
+/**
+ * Moving a request on: "בטיפול" ("קיבלתי – בטיפול") or "טופל" (with an optional note). "טופל"
+ * straight from "בקשה" is allowed – the "בטיפול" step is recorded at the same moment (user, 2026-12-14).
+ */
+export const changePhysioRequestSchema = z.object({
+  status: z.enum(['in_progress', 'done']),
+  note: z
+    .string()
+    .trim()
+    .max(PHYSIO_REQUEST_LIMITS.noteMax, { error: PHYSIO_REQUEST_MESSAGES.noteTooLong })
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+});
+export type ChangePhysioRequestInput = z.input<typeof changePhysioRequestSchema>;
+
+export interface PhysioRequestPatient {
+  id: string;
+  displayName: string;
+  departmentId: string;
+  departmentName: string;
+  presence: PatientPresence;
+}
+
+export interface PhysioRequestView {
+  id: string;
+  number: number;
+  patient: PhysioRequestPatient;
+  source: PhysioRequestSource;
+  content: string;
+  status: PhysioRequestStatus;
+  createdAt: string;
+  createdBy: { id: string; fullName: string };
+  takenAt: string | null;
+  takenBy: string | null;
+  doneAt: string | null;
+  doneBy: string | null;
+  doneNote: string | null;
+}
+
+/** The list: `open` = "בקשה" + "בטיפול" (oldest first), `done` = "טופל" (newest first), `all` = a patient's history. */
+export interface PhysioRequestQuery {
+  tab?: 'open' | 'done' | 'all';
+  /** Management: only the requests I sent ("רק שלי"). */
+  mine?: boolean;
+  patientId?: string;
+}
+
+/** "מחכה 3 ימים" / "מחכה 5 שעות" / "מחכה פחות משעה" – from sending until now (or until "טופל"). */
+export function waitingText(from: string | Date, until: string | Date = new Date(), word = 'מחכה'): string {
+  const hours = Math.max(0, (new Date(until).getTime() - new Date(from).getTime()) / 3_600_000);
+  if (hours < 1) return `${word} פחות משעה`;
+  if (hours < 24) {
+    const h = Math.floor(hours);
+    return h === 1 ? `${word} שעה` : `${word} ${h} שעות`;
+  }
+  const d = Math.floor(hours / 24);
+  return d === 1 ? `${word} יום` : `${word} ${d} ימים`;
+}
+
+/** An average handling time in words: "יום ו-4 שעות", "5 שעות", "פחות משעה". */
+export function durationText(hours: number | null): string {
+  if (hours === null) return '–';
+  if (hours < 1) return 'פחות משעה';
+  const days = Math.floor(hours / 24);
+  const rest = Math.round(hours - days * 24);
+  const h = (n: number) => (n === 1 ? 'שעה' : `${n} שעות`);
+  const d = (n: number) => (n === 1 ? 'יום' : `${n} ימים`);
+  if (days === 0) return h(Math.round(hours));
+  return rest === 0 ? d(days) : `${d(days)} ו-${h(rest)}`;
+}
+
+/** Statistics of a period ("טופלו" = reached "טופל" in the period). */
+export interface PhysioRequestStatsRow {
+  label: string;
+  handled: number;
+  /** Average hours from sending until "טופל" (null when none). */
+  averageHours: number | null;
+}
+
+export interface PhysioRequestStats {
+  periodLabel: string;
+  from: string;
+  to: string;
+  handled: number;
+  averageHours: number | null;
+  /** Sent in the period (any step). */
+  sent: number;
+  byDepartment: PhysioRequestStatsRow[];
+  bySource: PhysioRequestStatsRow[];
+}

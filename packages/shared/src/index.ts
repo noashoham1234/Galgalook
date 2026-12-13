@@ -21,3 +21,4 @@ export * from './receipt-scan.ts';
 export * from './stocktake.ts';
 export * from './csv-import.ts';
 export * from './reports.ts';
+export * from './physio-requests.ts';

@@ -14,9 +14,9 @@ describe('permissions (spec matrix)', () => {
     }
   });
 
-  it('physio manager: everything', () => {
+  it('physio manager: everything – except sending a "פנייה לפיזיותרפיה" (management only, 2026-12-14)', () => {
     for (const p of Object.keys(PERMISSIONS) as Array<keyof typeof PERMISSIONS>) {
-      expect(can('physio_manager', p)).toBe(true);
+      expect(can('physio_manager', p)).toBe(p !== 'physioRequests.send');
     }
   });
 

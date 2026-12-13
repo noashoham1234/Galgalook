@@ -225,6 +225,19 @@ const cases: Case[] = [
   { name: 'view stocktakes', allowed: ALL, run: (a) => a.get('/stocktakes') },
   // Phase 6d: who opened a patient page – physio manager + management only.
   { name: 'see who opened a patient page', allowed: ADMINS, run: (a) => a.get(`/patients/${ids.patient}/views`) },
+  // "פניות לפיזיותרפיה" (2026-12-14): management sends, physiotherapy moves the steps, everyone views.
+  { name: 'view physio requests', allowed: ALL, run: (a) => a.get('/physio-requests?tab=open') },
+  { name: 'physio request statistics', allowed: ALL, run: (a) => a.get('/physio-requests/stats?year=2026&period=q1') },
+  { name: 'send a physio request', allowed: ['management'], run: (a) => a.post('/physio-requests', { patientId: ids.patient, source: 'family', content: unique() }) },
+  {
+    name: 'move a physio request a step',
+    allowed: EDITORS,
+    run: async (a) => {
+      const sender = await prisma.user.findFirstOrThrow({ where: { role: 'management' } });
+      const r = await prisma.physioRequest.create({ data: { patientId: ids.patient, source: 'family', content: unique(), createdById: sender.id } });
+      return a.post(`/physio-requests/${r.id}/status`, { status: 'in_progress' });
+    },
+  },
   // Phase 6a: reports – all three roles (user decision 2026-12-08).
   { name: 'view reports', allowed: ALL, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1') },
   { name: 'export a report to Excel', allowed: ALL, run: (a) => a.post('/reports/excel', { kind: 'purchases', year: 2026, period: 'q1' }) },

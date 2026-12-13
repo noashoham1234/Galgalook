@@ -35,7 +35,7 @@ export class NotificationsService {
     // The record of requests is the "היסטוריה" tab of "בקשות לכיסאות".
     const [rows] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId, resolvedAt: null, OR: [{ kind: { not: 'chair_request_status' } }, { readAt: null }] },
+        where: { userId, resolvedAt: null, OR: [{ kind: { notIn: ['chair_request_status', 'physio_request_status'] } }, { readAt: null }] },
         include: {
           subjectUser: { select: { id: true, fullName: true } },
           chairRequest: {
@@ -46,6 +46,7 @@ export class NotificationsService {
             },
           },
           wheelchair: { include: chairInclude },
+          physioRequest: { include: { patient: { include: { department: true } } } },
         },
         orderBy: { createdAt: 'desc' },
         take: 200,
@@ -78,6 +79,19 @@ export class NotificationsService {
             }
           : null,
         requestStatus: n.requestStatus,
+        physioRequest: n.physioRequest
+          ? {
+              id: n.physioRequest.id,
+              number: n.physioRequest.requestNumber,
+              patientId: n.physioRequest.patient.id,
+              patientDisplayName: formatPatientName(n.physioRequest.patient),
+              departmentName: n.physioRequest.patient.department.name,
+              source: n.physioRequest.source,
+              status: n.physioRequest.status,
+              doneNote: n.physioRequest.doneNote,
+            }
+          : null,
+        physioRequestStatus: n.physioRequestStatus,
         // Whether the chair is STILL available now (someone may have taken it since).
         chair: chair
           ? {
@@ -98,6 +112,8 @@ export class NotificationsService {
       if (CHAIR_OFFER_KINDS.includes(n.kind)) return Boolean(n.chair?.stillAvailable && n.request?.active);
       // "בקשה חדשה לכיסא": while it is still "פתוחה" (once handled, its record is in "היסטוריה").
       if (n.kind === 'new_chair_request') return n.request?.status === 'open';
+      // "פנייה חדשה לפיזיותרפיה": while it is not handled yet (its record stays in the requests screen).
+      if (n.kind === 'physio_request_new') return n.physioRequest !== null && n.physioRequest.status !== 'done';
       return true;
     });
     return { items: relevant.slice(0, 30), unread: relevant.filter((n) => !n.readAt).length };

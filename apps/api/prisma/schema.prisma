@@ -199,6 +199,7 @@ model Patient {
   /// Private chairs this patient owns ("פרטי").
   ownedChairs     Wheelchair[]       @relation("ChairOwner")
   views           PatientView[]
+  physioRequests  PhysioRequest[]
   /// "מתאים ל…" ("one door", 2026-12-09): the model and seat size that suit the patient – suggestions only.
   /// Filled from the first chair while empty; edited in the patient form.
   fitModelId      String?            @map("fit_model_id") @db.Uuid
@@ -392,6 +393,9 @@ model User {
 
   sessions              Session[]
   patientViews          PatientView[]
+  physioRequestsSent    PhysioRequest[]       @relation("PhysioRequestCreatedBy")
+  physioRequestsTaken   PhysioRequest[]       @relation("PhysioRequestTakenBy")
+  physioRequestsDone    PhysioRequest[]       @relation("PhysioRequestDoneBy")
   auditAsActor          AuditLog[]            @relation("AuditActor")
   auditAsTarget         AuditLog[]            @relation("AuditTargetUser")
   assignmentsStarted    Assignment[]          @relation("AssignmentAssignedBy")
@@ -516,30 +520,35 @@ model InstitutionSettings {
 /// One notification for one user. kind "password_reset_request": subject = the
 /// user who asked ("שכחתי סיסמה"); read when opened or when their password is reset.
 model Notification {
-  id             String              @id @default(uuid(7)) @db.Uuid
-  userId         String              @map("user_id") @db.Uuid
-  user           User                @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
-  kind           String
-  subjectUserId  String?             @map("subject_user_id") @db.Uuid
-  subjectUser    User?               @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
-  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  readAt         DateTime?           @map("read_at") @db.Timestamptz(3)
+  id                  String               @id @default(uuid(7)) @db.Uuid
+  userId              String               @map("user_id") @db.Uuid
+  user                User                 @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
+  kind                String
+  subjectUserId       String?              @map("subject_user_id") @db.Uuid
+  subjectUser         User?                @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt              DateTime?            @map("read_at") @db.Timestamptz(3)
   /// A password-reset request is handled (the password was reset) – hidden from every bell.
-  resolvedAt     DateTime?           @map("resolved_at") @db.Timestamptz(3)
-  resolvedById   String?             @map("resolved_by_id") @db.Uuid
-  resolvedBy     User?               @relation("NotificationResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+  resolvedAt          DateTime?            @map("resolved_at") @db.Timestamptz(3)
+  resolvedById        String?              @map("resolved_by_id") @db.Uuid
+  resolvedBy          User?                @relation("NotificationResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
   /// Phase 4d: the chair request the notification is about (status change / matching chair).
-  chairRequestId String?             @map("chair_request_id") @db.Uuid
-  chairRequest   ChairRequest?       @relation(fields: [chairRequestId], references: [id], onDelete: Restrict)
+  chairRequestId      String?              @map("chair_request_id") @db.Uuid
+  chairRequest        ChairRequest?        @relation(fields: [chairRequestId], references: [id], onDelete: Restrict)
   /// Phase 4d: the chair that became available ("כיסא מתאים התפנה").
-  wheelchairId   String?             @map("wheelchair_id") @db.Uuid
-  wheelchair     Wheelchair?         @relation(fields: [wheelchairId], references: [id], onDelete: Restrict)
+  wheelchairId        String?              @map("wheelchair_id") @db.Uuid
+  wheelchair          Wheelchair?          @relation(fields: [wheelchairId], references: [id], onDelete: Restrict)
   /// Phase 4d: the new status of the request (kind "chair_request_status").
-  requestStatus  ChairRequestStatus? @map("request_status")
+  requestStatus       ChairRequestStatus?  @map("request_status")
+  /// "פניות לפיזיותרפיה" (2026-12-14): the request a notice is about, and (status notices) its new step.
+  physioRequestId     String?              @map("physio_request_id") @db.Uuid
+  physioRequest       PhysioRequest?       @relation(fields: [physioRequestId], references: [id], onDelete: Restrict)
+  physioRequestStatus PhysioRequestStatus? @map("physio_request_status")
 
   @@index([userId, createdAt])
   @@index([subjectUserId, kind, createdAt])
   @@index([wheelchairId, chairRequestId], map: "notifications_wheelchair_request_idx")
+  @@index([physioRequestId])
   @@map("notifications")
 }
 
@@ -761,4 +770,45 @@ model ChairImport {
 
   @@index([contentHash])
   @@map("chair_imports")
+}
+
+// ---------- "פניות לפיזיותרפיה" (2026-12-14) ----------
+
+enum PhysioRequestSource {
+  family
+  private_caregiver
+}
+
+enum PhysioRequestStatus {
+  requested
+  in_progress
+  done
+}
+
+/// A request of a patient's family / private caregiver, sent by management to physiotherapy:
+/// "בקשה" → "בטיפול" → "טופל" (+ an optional note). Never deleted. CHECKs (SQL) keep the step fields
+/// in step and the text lengths.
+model PhysioRequest {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  requestNumber Int                 @unique @default(autoincrement()) @map("request_number")
+  patientId     String              @map("patient_id") @db.Uuid
+  patient       Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  source        PhysioRequestSource
+  content       String
+  status        PhysioRequestStatus @default(requested)
+  createdById   String              @map("created_by_id") @db.Uuid
+  createdBy     User                @relation("PhysioRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  takenAt       DateTime?           @map("taken_at") @db.Timestamptz(3)
+  takenById     String?             @map("taken_by_id") @db.Uuid
+  takenBy       User?               @relation("PhysioRequestTakenBy", fields: [takenById], references: [id], onDelete: Restrict)
+  doneAt        DateTime?           @map("done_at") @db.Timestamptz(3)
+  doneById      String?             @map("done_by_id") @db.Uuid
+  doneBy        User?               @relation("PhysioRequestDoneBy", fields: [doneById], references: [id], onDelete: Restrict)
+  doneNote      String?             @map("done_note")
+  notifications Notification[]
+
+  @@index([status, createdAt])
+  @@index([patientId, createdAt])
+  @@map("physio_requests")
 }
