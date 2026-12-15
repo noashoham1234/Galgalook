@@ -7,6 +7,7 @@ import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
 import { createPrismaClient } from '../prisma/create-client.ts';
 import { seedCatalogs, seedDemoData } from '../seed/seed.ts';
+import { APP_LOGO_PNG_BASE64 } from './app-logo.ts';
 import { reportToHtml } from './report-html.ts';
 import { WHEELIT_LOGO_SVG_BASE64 } from './wheelit-logo.ts';
 
@@ -292,8 +293,11 @@ describe('reports – a timeline with known dates (2026)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const zip = unzipSync(new Uint8Array(Buffer.from((res.body as ReportExcelFile).contentBase64, 'base64')));
     const text = strFromU8(zip['xl/worksheets/sheet1.xml']!) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array());
-    for (const expected of ['מכיל פרטים מזהים – לשימוש פנימי בלבד', 'Wheelit', 'מוסד לבדיקה', 'מטופל/ת', 'בדיקתדוח דוחפלוני']) expect(text, expected).toContain(expected);
-    expect(Object.keys(zip).filter((f) => f.startsWith('xl/media/'))).toHaveLength(2);
+    for (const expected of ['מכיל פרטים מזהים – לשימוש פנימי בלבד', 'מוסד לבדיקה', 'מטופל/ת', 'בדיקתדוח דוחפלוני']) expect(text, expected).toContain(expected);
+    const media = Object.keys(zip).filter((f) => f.startsWith('xl/media/'));
+    expect(media).toHaveLength(2);
+    // The Wheelit logo is the brand PNG itself (icon + word, 2026-12-15) – no separate name text.
+    expect(media.some((f) => Buffer.from(zip[f]!).toString('base64') === APP_LOGO_PNG_BASE64)).toBe(true);
     // The report's name and details are merged across the table width and centered.
     const sheetXml = strFromU8(zip['xl/worksheets/sheet1.xml']!);
     expect((sheetXml.match(/<mergeCell /g) ?? []).length).toBeGreaterThanOrEqual(5);

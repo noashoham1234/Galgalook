@@ -10,7 +10,7 @@ const jpeg = Uint8Array.from([
 
 describe('imageSize', () => {
   it('reads a PNG and a JPEG; anything else → null', () => {
-    expect(imageSize(Buffer.from(APP_LOGO_PNG_BASE64, 'base64'))).toEqual({ width: 192, height: 192 });
+    expect(imageSize(Buffer.from(APP_LOGO_PNG_BASE64, 'base64'))).toEqual({ width: 744, height: 160 });
     expect(imageSize(jpeg)).toEqual({ width: 3, height: 2 });
     expect(imageSize(Uint8Array.from([1, 2, 3]))).toBeNull();
   });

@@ -43,7 +43,7 @@ test('login screen: the logo in the middle; no old name before logging in', asyn
   expect(await texts(page)).not.toMatch(OLD);
 });
 
-test('inside the app: the white logo on the navy menu, the name nowhere old', async ({ page, isMobile }) => {
+test('inside the app: the navy-strip logo on the menu, the name nowhere old', async ({ page, isMobile }) => {
   await loginViaApi(page, BOARD);
   for (const path of ['/dashboard', '/locations', '/wheelchairs', '/physio-requests']) {
     await page.goto(path);
@@ -55,9 +55,9 @@ test('inside the app: the white logo on the navy menu, the name nowhere old', as
     await phoneMenuButton(page).click();
   }
   const menu = isMobile ? page.getByRole('dialog', { name: 'תפריט' }) : page.locator('aside');
-  const white = await loaded(page, 'img[data-app-logo="white"]', menu);
+  const white = await loaded(page, 'img[data-app-logo="bar"]', menu);
   if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/menu-${isMobile ? 'phone' : 'computer'}.png` });
-  await expect(white).toHaveAttribute('src', '/brand/wheelit-logo-white.svg');
+  await expect(white).toHaveAttribute('src', '/brand/wheelit-logo-bar.svg');
   const h = (await white.boundingBox())!.height;
   expect(h).toBeGreaterThanOrEqual(28);
   expect(h).toBeLessThanOrEqual(33);

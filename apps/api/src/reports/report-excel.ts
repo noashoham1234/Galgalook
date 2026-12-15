@@ -64,12 +64,11 @@ export async function reportToExcel(view: ReportView, institution: ExcelInstitut
     });
   }
 
-  // Row 1: the logos (institution on the right = column A, Wheelit on the left = the last column);
-  // row 2: the names under them. Then the header lines and the notes.
+  // Row 1: the logos (institution on the right = column A, the Wheelit logo – icon + word, 2026-12-15 – on
+  // the left = the last column); row 2: the institution's name under its logo. Then the header lines and the notes.
   const last = widest;
   const nameRow: Row = Array.from({ length: last }, () => null);
   if (header.institution) nameRow[0] = { value: header.institution, type: String, fontWeight: 'bold', fontSize: 13 } as CellObject;
-  nameRow[last - 1] = { value: REPORT_APP_NAME, type: String, fontWeight: 'bold', fontSize: 13, align: 'left' } as CellObject;
   const rows: Row[] = [[{ value: '', type: String, height: LOGO_HEIGHT } as CellObject], nameRow];
   // The report's name and details centered across the width of the tables (user, 2026-12-09).
   const centered = { columnSpan: last, align: 'center' };
@@ -87,7 +86,7 @@ export async function reportToExcel(view: ReportView, institution: ExcelInstitut
   if (institution.logo && instSize) {
     images.push({ content: Buffer.from(institution.logo.bytes), contentType: institution.logo.mime, ...fitTo(instSize, LOGO_HEIGHT, 160), dpi: 96, anchor: { row: 1, column: 1 }, offsetX: 4, offsetY: 4, title: 'לוגו המוסד' });
   }
-  images.push({ content: Buffer.from(APP_LOGO_PNG_BASE64, 'base64'), contentType: 'image/png', ...fitTo(APP_LOGO_SIZE, LOGO_HEIGHT, LOGO_HEIGHT), dpi: 96, anchor: { row: 1, column: last }, offsetX: 4, offsetY: 4, title: REPORT_APP_NAME });
+  images.push({ content: Buffer.from(APP_LOGO_PNG_BASE64, 'base64'), contentType: 'image/png', ...fitTo(APP_LOGO_SIZE, LOGO_HEIGHT, 220), dpi: 96, anchor: { row: 1, column: last }, offsetX: 4, offsetY: 4, title: REPORT_APP_NAME });
 
   return writeExcelFile(rows, {
     sheet: 'דוח',
