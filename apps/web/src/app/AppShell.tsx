@@ -49,7 +49,8 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
     <>
       {/* The navy strip: the logo made for it, without the dark square (user, 2026-12-15). */}
       <div className="px-4 py-5">
-        <BrandLogo variant="bar" className="h-7" />
+        {/* 1.5rem = 27px (user, 2026-12-15: about 26–28px). */}
+        <BrandLogo variant="bar" className="h-6" />
         <p className="mt-1.5 text-sm text-navy-200">ניהול כיסאות גלגלים</p>
       </div>
       <nav aria-label="ניווט ראשי" className="flex-1 px-3 pb-6">

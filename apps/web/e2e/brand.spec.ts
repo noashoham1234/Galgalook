@@ -58,8 +58,10 @@ test('inside the app: the navy-strip logo on the menu, the name nowhere old', as
   const white = await loaded(page, 'img[data-app-logo="bar"]', menu);
   if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/menu-${isMobile ? 'phone' : 'computer'}.png` });
   await expect(white).toHaveAttribute('src', '/brand/wheelit-logo-bar.svg');
-  const h = (await white.boundingBox())!.height;
-  expect(h).toBeGreaterThanOrEqual(28);
-  expect(h).toBeLessThanOrEqual(33);
+  // About 26–28px (user, 2026-12-15), in the file's own proportions (viewBox 4465 × 1050).
+  const bar = (await white.boundingBox())!;
+  expect(bar.height).toBeGreaterThanOrEqual(26);
+  expect(bar.height).toBeLessThanOrEqual(28);
+  expect(Math.abs(bar.width / bar.height - 4465 / 1050)).toBeLessThan(0.1);
   expect(await texts(page)).not.toMatch(OLD);
 });
