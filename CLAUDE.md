@@ -589,6 +589,9 @@ User goal: someone using the app for the first time, without an explanation, und
 - **Not changed** (user, 2026-12-14): what management already sees (dashboard, existing screens and reports) – a separate spec will follow.
 - **Tests**: `physio-requests.db.test.ts` (recipients, permissions, steps + bell, skip to "טופל", visibility / order / "רק שלי" / history, statistics, the report without names or text, SQL rules), permission rows, `AppShell.test.tsx` (menu), browser `physio-requests.spec.ts` (computer + phone: the full flow, same names, patient tag + history, statistics, the report) and `a11y.spec.ts` (the screen, the sending window with errors, the "טופל" window).
 
+## Round of 2026-12-15 (user request – 5 parts, a stop at the end)
+- **Part 1 – one request = one notice**: `NotificationsService.list` shows of the unread `physio_request_status` notices of a request only the newest (the last step); `markRead` of one reads all the user's unread step notices of that request. The bell shows them as "הפנייה לגבי X:" + `PhysioStatusTag small` (`data-physio-notice`; the tag lives in `pages/physio-requests/PhysioStatusTag.tsx`, so the bell does not load the requests screen) + who + the note. "לפנייה" → `/physio-requests?request=<id>` opens **"חלון הפנייה"** (`PhysioRequestWindow`, title "פנייה N – name", `data-physio-steps` – `data-physio-step=requested|in_progress|done` + `data-reached`: נשלחה / בטיפול / טופל with date + time + who, the note; the step buttons `StepButtons` for physiotherapy). Rows have "כל השלבים" (`data-physio-open`). `GET /physio-requests/:id` (the list's visibility; 404 otherwise), `usePhysioRequest`. Tag colors: בקשה amber, בטיפול sky, טופל emerald.
+
 ## Reports – requirements for Phase 6 (user, 2026-12-08; built in 6a / 6b – see "Phase 6 plan")
 From the physio manager and management. There is no existing report to copy.
 - **Periods**: quarter, half year, year – choose the period and the year.

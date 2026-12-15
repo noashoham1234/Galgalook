@@ -82,9 +82,16 @@ describe('"פניות לפיזיותרפיה" (2026-12-14)', () => {
     expect(done.body).toMatchObject({ status: 'done', doneBy: 'מנהלת פיזיו', doneNote: 'הוחלפה המשענת', takenBy: 'פיזיו עם כוכב' });
     expect((await manager.post(`/physio-requests/${r.id}/status`, { status: 'done' })).status).toBe(409);
 
-    const notices = (await bell(board)).items.filter((n) => n.kind === 'physio_request_status');
-    expect(notices.map((n) => n.physioRequestStatus).sort()).toEqual(['done', 'in_progress']);
-    expect(notices.find((n) => n.physioRequestStatus === 'done')?.physioRequest?.doneNote).toBe('הוחלפה המשענת');
+    // One request = one notice (2026-12-15): the two unread steps show as one, with the last step.
+    const boardBell = await bell(board);
+    const notices = boardBell.items.filter((n) => n.kind === 'physio_request_status');
+    expect(notices.map((n) => n.physioRequestStatus)).toEqual(['done']);
+    expect(notices[0]?.physioRequest?.doneNote).toBe('הוחלפה המשענת');
+    expect(boardBell.unread).toBe(1);
+    // Reading it reads both steps.
+    await board.post(`/notifications/${notices[0]!.id}/read`, {});
+    expect(await prisma.notification.count({ where: { userId: board.user.id, kind: 'physio_request_status', readAt: null } })).toBe(0);
+    expect((await bell(board)).items.some((n) => n.kind === 'physio_request_status')).toBe(false);
     // Once handled, the "new request" notice leaves the physiotherapy bells.
     expect((await bell(manager)).items.some((n) => n.kind === 'physio_request_new')).toBe(false);
     expect(await prisma.auditLog.count({ where: { action: 'physio_request.status_changed' } })).toBe(2);
@@ -116,6 +123,12 @@ describe('"פניות לפיזיותרפיה" (2026-12-14)', () => {
     await board2.post('/physio-requests', { patientId: patient.id, source: 'private_caregiver', content: 'אחרת' });
     expect(((await board.get('/physio-requests?tab=open&mine=1')).body as PhysioRequestView[]).length).toBe(2);
     expect(((await board.get('/physio-requests?tab=open')).body as PhysioRequestView[]).length).toBe(3);
+
+    // One request ("חלון הפנייה"): the same visibility as the list.
+    expect(((await board.get(`/physio-requests/${first.id}`)).body as PhysioRequestView).content).toBe('ראשונה');
+    expect((await starred.get(`/physio-requests/${first.id}`)).status).toBe(200);
+    expect((await other.get(`/physio-requests/${first.id}`)).status).toBe(404);
+    expect((await board.get('/physio-requests/not-an-id')).status).toBe(404);
 
     await starred.post(`/physio-requests/${first.id}/status`, { status: 'done' });
     expect(((await board.get('/physio-requests?tab=done')).body as PhysioRequestView[]).map((r) => r.id)).toEqual([first.id]);

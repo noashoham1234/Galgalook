@@ -23,6 +23,14 @@ export function usePhysioRequests(query: PhysioRequestQuery, enabled = true) {
   });
 }
 
+/** One request with its steps ("חלון הפנייה"). */
+export function usePhysioRequest(id: string) {
+  return useQuery({
+    queryKey: ['physio-requests', 'one', id] as const,
+    queryFn: () => authedRequest<PhysioRequestView>(`/physio-requests/${encodeURIComponent(id)}`),
+  });
+}
+
 export function usePhysioRequestStats(year: number, period: ReportPeriod) {
   return useQuery({
     queryKey: ['physio-requests', 'stats', year, period] as const,

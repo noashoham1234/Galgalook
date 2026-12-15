@@ -40,6 +40,12 @@ export class PhysioRequestsController {
     return this.requests.stats(y, period as ReportPeriod, department);
   }
 
+  /** One request with all its steps ("חלון הפנייה", from the list or the bell) – the same visibility as the list. */
+  @Get(':id')
+  one(@CurrentAuth() auth: AuthContext, @Param('id') id: string): Promise<PhysioRequestView> {
+    return this.requests.one(auth, id);
+  }
+
   @RequirePermission('physioRequests.send')
   @Post()
   create(

@@ -91,36 +91,54 @@ test('management sends → the physio manager: bell, "קיבלתי – בטיפ�
   // Management cannot move the steps.
   await expect(row.locator('[data-physio-take]')).toHaveCount(0);
 
-  // The physio manager: the bell → "לפנייה" → the request, marked.
+  // The physio manager: the bell → "לפנייה" → the request window (2026-12-15), the row marked behind it.
   await loginViaApi(page, ADMIN);
   await page.goto('/locations');
   const bell = await openBell(page);
   const notice = bell.getByRole('listitem').filter({ hasText: `פנייה חדשה לפיזיותרפיה: ${patient.displayName}` });
   await notice.getByRole('button', { name: 'לפנייה' }).click();
   await expect(page).toHaveURL(/\/physio-requests\?request=/);
-  const mine = page.locator('[data-physio-request][data-highlight]');
-  await expect(mine).toContainText(patient.displayName);
-  await mine.locator('[data-physio-take]').click();
+  const requestWindow = page.getByRole('dialog', { name: new RegExp(`^פנייה \\d+ – ${patient.displayName}$`) });
+  await expect(requestWindow.locator('[data-physio-step="requested"]')).toHaveAttribute('data-reached', 'yes');
+  await expect(requestWindow.locator('[data-physio-step="requested"]')).toContainText('נשלחה');
+  await expect(requestWindow.locator('[data-physio-step="in_progress"]')).toHaveAttribute('data-reached', 'no');
+  await expect(page.locator('[data-physio-request][data-highlight]')).toContainText(patient.displayName);
+  await requestWindow.locator('[data-physio-take]').click();
   await expect(page.getByTestId('toasts')).toContainText('סומן "בטיפול".');
-  await expect(mine.locator('[data-physio-status="in_progress"]')).toHaveText('בטיפול');
-  await mine.locator('[data-physio-finish]').click();
+  await expect(requestWindow.locator('[data-physio-step="in_progress"]')).toHaveAttribute('data-reached', 'yes');
+  await expect(requestWindow.locator('[data-physio-status="in_progress"]').first()).toHaveText('בטיפול');
+  await requestWindow.locator('[data-physio-finish]').click();
   const done = page.getByRole('dialog', { name: `טופל – ${patient.displayName}` });
   await done.getByLabel('מה נעשה? (רשות)').fill('הוגבהו המשענות');
   await done.locator('[data-physio-done-save]').click();
   await expect(page.getByTestId('toasts')).toContainText('סומן "טופל".');
+  // Every step with its date in the window.
+  await expect(requestWindow.locator('[data-physio-step="done"]')).toHaveAttribute('data-reached', 'yes');
+  await expect(requestWindow.locator('[data-physio-step="done"]')).toContainText('הוגבהו המשענות');
+  await expect(requestWindow.locator('[data-physio-step]').filter({ hasText: /\d{2}\/\d{2}\/\d{4}/ })).toHaveCount(3);
+  await requestWindow.getByRole('button', { name: 'סגירה' }).click();
+  await expect(requestWindow).toHaveCount(0);
+  await expect(page).not.toHaveURL(/request=/);
   // Handled: it moved to "טופלו", with the note.
   await expect(page.locator('[data-physio-list="open"] [data-physio-request]').filter({ hasText: patient.displayName })).toHaveCount(0);
   await page.getByRole('tab', { name: 'טופלו' }).click();
   const handled = page.locator('[data-physio-list="done"] [data-physio-request]').filter({ hasText: patient.displayName });
   await expect(handled.locator('[data-physio-done]')).toContainText('הוגבהו המשענות');
 
-  // The sender: both steps in the bell, the last with the note; "רק שלי".
+  // The sender: ONE notice for the request (2026-12-15) – the last step as a tag, with the note; it opens the window.
   await loginViaApi(page, BOARD);
   await page.goto('/locations');
   const boardBell = await openBell(page);
-  await expect(boardBell.getByRole('listitem').filter({ hasText: `הפנייה לגבי ${patient.displayName}: בטיפול` })).toHaveCount(1);
-  await expect(boardBell.getByRole('listitem').filter({ hasText: `הפנייה לגבי ${patient.displayName}: טופל` })).toContainText('הוגבהו המשענות');
-  await page.keyboard.press('Escape');
+  const notices = boardBell.getByRole('listitem').filter({ hasText: `הפנייה לגבי ${patient.displayName}` });
+  await expect(notices).toHaveCount(1);
+  await expect(notices.locator('[data-physio-status="done"]')).toHaveText('טופל');
+  await expect(notices).toContainText('הוגבהו המשענות');
+  await notices.getByRole('button', { name: 'לפנייה' }).click();
+  const senderWindow = page.getByRole('dialog', { name: new RegExp(`^פנייה \\d+ – ${patient.displayName}$`) });
+  await expect(senderWindow.locator('[data-physio-step][data-reached="yes"]')).toHaveCount(3);
+  // A sender (management) cannot move the steps.
+  await expect(senderWindow.locator('[data-physio-take], [data-physio-finish]')).toHaveCount(0);
+  await senderWindow.getByRole('button', { name: 'סגירה' }).click();
   await page.goto('/physio-requests');
   await page.getByRole('tab', { name: 'טופלו' }).click();
   await page.locator('[data-physio-mine]').click();

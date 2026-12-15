@@ -86,6 +86,13 @@ export class PhysioRequestsService {
     return rows.map(toView);
   }
 
+  async one(auth: AuthContext, id: string): Promise<PhysioRequestView> {
+    if (!UUID.test(id)) throw new NotFoundException(PHYSIO_REQUEST_MESSAGES.notFound);
+    const row = await this.prisma.physioRequest.findFirst({ where: { id, ...(await this.visibleTo(auth)) }, include });
+    if (!row) throw new NotFoundException(PHYSIO_REQUEST_MESSAGES.notFound);
+    return toView(row);
+  }
+
   async create(auth: AuthContext, body: z.output<typeof createPhysioRequestSchema>): Promise<PhysioRequestView> {
     const patient = await this.prisma.patient.findUnique({ where: { id: body.patientId } });
     if (!patient) throw new NotFoundException(PHYSIO_REQUEST_MESSAGES.patientNotFound);

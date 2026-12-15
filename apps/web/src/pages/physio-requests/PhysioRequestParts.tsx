@@ -10,12 +10,12 @@ import {
   type PhysioRequestStatus,
   type PhysioRequestView,
 } from '@galgalook/shared';
-import { Check, CheckCircle2, Clock, Hand, Inbox, MessageSquareText, Send, Users } from 'lucide-react';
+import { Check, Clock, Hand, MessageSquareText, Send, Users } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/http.ts';
 import { usePatients } from '../../api/patients.ts';
-import { useChangePhysioRequest, usePhysioRequests, useSendPhysioRequest } from '../../api/physioRequests.ts';
+import { useChangePhysioRequest, usePhysioRequest, usePhysioRequests, useSendPhysioRequest } from '../../api/physioRequests.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { Field } from '../../components/Field.tsx';
 import { Modal, ModalBody, ModalFooter, modalFormClass } from '../../components/Modal.tsx';
@@ -24,30 +24,15 @@ import { LoadingState } from '../../components/States.tsx';
 import { useToast } from '../../components/toast-context.ts';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
 import { focusFirstError } from '../../lib/focusError.ts';
-import { formatDate } from '../../lib/format.ts';
+import { formatDate, formatDateTime } from '../../lib/format.ts';
 import { Progress } from '../assignments/flow/Progress.tsx';
 import { PresenceTag } from '../patients/PresenceTag.tsx';
+import { PhysioStatusTag } from './PhysioStatusTag.tsx';
+
+export { PhysioStatusTag };
 
 /** A request waiting more than this many days is marked in orange. */
 const LATE_DAYS = 3;
-
-const STATUS_LOOK: Record<PhysioRequestStatus, { icon: typeof Inbox; className: string }> = {
-  requested: { icon: Inbox, className: 'bg-amber-100 text-amber-900 ring-amber-300' },
-  in_progress: { icon: Hand, className: 'bg-sky-100 text-sky-900 ring-sky-300' },
-  done: { icon: CheckCircle2, className: 'bg-emerald-100 text-emerald-900 ring-emerald-300' },
-};
-
-/** The step in words + icon + color. */
-export function PhysioStatusTag({ status }: { status: PhysioRequestStatus }) {
-  const look = STATUS_LOOK[status];
-  const Icon = look.icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ${look.className}`} data-physio-status={status}>
-      <Icon aria-hidden="true" className="size-4" />
-      {PHYSIO_REQUEST_STATUS_LABELS[status]}
-    </span>
-  );
-}
 
 /** "מחכה 3 ימים" – orange after LATE_DAYS. */
 export function WaitingTime({ request }: { request: PhysioRequestView }) {
@@ -62,21 +47,19 @@ export function WaitingTime({ request }: { request: PhysioRequestView }) {
 }
 
 /** One request: patient, step, who asked, the text, who sent it, and the buttons for physiotherapy. */
-export function PhysioRequestRow({ request, showPatient = true, highlight = false }: { request: PhysioRequestView; showPatient?: boolean; highlight?: boolean }) {
-  const canHandle = useCan('physioRequests.handle');
-  const change = useChangePhysioRequest();
-  const toast = useToast();
-  const [finishing, setFinishing] = useState(false);
+export function PhysioRequestRow({
+  request,
+  showPatient = true,
+  highlight = false,
+  onOpen,
+}: {
+  request: PhysioRequestView;
+  showPatient?: boolean;
+  highlight?: boolean;
+  /** "כל השלבים" – opens the request window (the requests screen). */
+  onOpen?: () => void;
+}) {
   const r = request;
-  // mutateAsync: the row may leave the list (refreshed) before the answer – the message must still come.
-  const take = async () => {
-    try {
-      await change.mutateAsync({ id: r.id, status: 'in_progress' });
-      toast.show('סומן "בטיפול".', 'success');
-    } catch (e) {
-      toast.show(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.', 'error');
-    }
-  };
   return (
     <li className={`space-y-2 px-4 py-4 sm:px-6 ${highlight ? 'bg-teal-50' : ''}`} data-physio-request={r.number} data-highlight={highlight ? '' : undefined}>
       <div className="flex flex-wrap items-center gap-2">
@@ -100,6 +83,14 @@ export function PhysioRequestRow({ request, showPatient = true, highlight = fals
       <p className="text-sm text-navy-600" data-physio-sent-by>
         נשלח על ידי {r.createdBy.fullName} · <span className="ltr-nums">{formatDate(r.createdAt)}</span>
         {r.takenBy && r.status !== 'done' ? ` · בטיפול: ${r.takenBy}` : ''}
+        {onOpen ? (
+          <>
+            {' · '}
+            <button type="button" className="min-h-11 font-medium text-teal-800 underline underline-offset-2" onClick={onOpen} data-physio-open>
+              כל השלבים
+            </button>
+          </>
+        ) : null}
       </p>
       {r.status === 'done' ? (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-950" data-physio-done>
@@ -107,6 +98,28 @@ export function PhysioRequestRow({ request, showPatient = true, highlight = fals
           {r.doneNote ? <span className="mt-1 block whitespace-pre-line text-navy-900">{r.doneNote}</span> : null}
         </p>
       ) : null}
+      <StepButtons request={r} />
+    </li>
+  );
+}
+
+/** "קיבלתי – בטיפול" / "טופל" for physiotherapy, while the request is not handled yet. */
+function StepButtons({ request: r }: { request: PhysioRequestView }) {
+  const canHandle = useCan('physioRequests.handle');
+  const change = useChangePhysioRequest();
+  const toast = useToast();
+  const [finishing, setFinishing] = useState(false);
+  // mutateAsync: the row may leave the list (refreshed) before the answer – the message must still come.
+  const take = async () => {
+    try {
+      await change.mutateAsync({ id: r.id, status: 'in_progress' });
+      toast.show('סומן "בטיפול".', 'success');
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : 'הפעולה נכשלה. נסו שוב.', 'error');
+    }
+  };
+  return (
+    <>
       {canHandle && r.status !== 'done' ? (
         <div className="flex flex-wrap gap-2 pt-1">
           {r.status === 'requested' ? (
@@ -127,9 +140,83 @@ export function PhysioRequestRow({ request, showPatient = true, highlight = fals
         </div>
       ) : null}
       {finishing ? <DoneDialog request={r} onClose={() => setFinishing(false)} /> : null}
-    </li>
+    </>
   );
 }
+
+/**
+ * "חלון הפנייה" (2026-12-15): the request with every step and its date – from "כל השלבים" in the list
+ * and from the bell. Physiotherapy can move it on from here too.
+ */
+export function PhysioRequestWindow({ requestId, onClose }: { requestId: string; onClose: () => void }) {
+  const request = usePhysioRequest(requestId);
+  const r = request.data;
+  const steps: Array<{ status: PhysioRequestStatus; label: string; at: string | null; by: string | null; note?: string | null }> = r
+    ? [
+        { status: 'requested', label: 'נשלחה', at: r.createdAt, by: r.createdBy.fullName },
+        { status: 'in_progress', label: 'בטיפול', at: r.takenAt, by: r.takenBy },
+        { status: 'done', label: 'טופל', at: r.doneAt, by: r.doneBy, note: r.doneNote },
+      ]
+    : [];
+  return (
+    <Modal open onClose={onClose} title={r ? `פנייה ${r.number} – ${r.patient.displayName}` : 'פנייה'} titleAttributes={{ 'data-physio-window': '' }}>
+      <ModalBody className="space-y-4 pt-2">
+        {request.isPending ? (
+          <LoadingState label="טוען…" />
+        ) : !r ? (
+          <p className="text-navy-700">{request.error instanceof ApiError ? request.error.message : PHYSIO_REQUEST_MESSAGES.notFound}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <PhysioStatusTag status={r.status} />
+              <Link to={`/patients/${r.patient.id}`} className="font-bold text-navy-950 underline-offset-2 hover:underline">
+                {r.patient.displayName}
+              </Link>
+              <span className="text-navy-700">· מחלקת {r.patient.departmentName}</span>
+              <PresenceTag presence={r.patient.presence} />
+            </div>
+            <p className="flex items-center gap-1.5 text-sm text-navy-700">
+              <Users aria-hidden="true" className="size-4" />
+              פנה/תה: {PHYSIO_REQUEST_SOURCE_LABELS[r.source]}
+            </p>
+            <p className="whitespace-pre-line rounded-lg bg-navy-50 px-3 py-2 text-navy-900">{r.content}</p>
+            <div>
+              <h3 className="mb-2 font-bold text-navy-950">שלבים</h3>
+              <ol className="space-y-3" data-physio-steps>
+                {steps.map((s) => (
+                  <li key={s.status} className="flex gap-3" data-physio-step={s.status} data-reached={s.at ? 'yes' : 'no'}>
+                    <span className={`mt-1.5 size-3 shrink-0 rounded-full ${s.at ? STEP_DOT[s.status] : 'border-2 border-navy-300 bg-white'}`} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className={s.at ? 'font-semibold text-navy-950' : 'text-navy-600'}>
+                        {s.label}
+                        {s.at ? null : <span className="font-normal"> – עוד לא</span>}
+                      </p>
+                      {s.at ? (
+                        <p className="text-sm text-navy-700">
+                          <span className="ltr-nums">{formatDateTime(s.at)}</span>
+                          {s.by ? ` · ${s.by}` : ''}
+                        </p>
+                      ) : null}
+                      {s.note ? <p className="mt-1 whitespace-pre-line text-sm text-navy-900">{s.note}</p> : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <StepButtons request={r} />
+          </>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <button type="button" className={buttonClass('secondary')} onClick={onClose}>
+          סגירה
+        </button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+const STEP_DOT: Record<PhysioRequestStatus, string> = { requested: 'bg-amber-500', in_progress: 'bg-sky-600', done: 'bg-emerald-600' };
 
 /** "טופל" with a short note on what was done (optional). */
 function DoneDialog({ request, onClose }: { request: PhysioRequestView; onClose: () => void }) {

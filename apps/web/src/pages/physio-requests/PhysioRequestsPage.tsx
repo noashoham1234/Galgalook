@@ -7,7 +7,7 @@ import { useCan } from '../../auth/useCan.ts';
 import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
-import { PhysioRequestRow, SendPhysioRequestDialog } from './PhysioRequestParts.tsx';
+import { PhysioRequestRow, PhysioRequestWindow, SendPhysioRequestDialog } from './PhysioRequestParts.tsx';
 
 type Tab = 'open' | 'done';
 
@@ -134,14 +134,29 @@ function Statistics() {
  */
 export function PhysioRequestsPage() {
   const canSend = useCan('physioRequests.send');
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>('open');
   const [mine, setMine] = useState(false);
   const [sending, setSending] = useState(false);
   const requests = usePhysioRequests({ tab, mine: canSend && mine });
   const highlight = params.get('request');
 
-  // From the bell: scroll to that request.
+  // From the bell ("?request=<id>"): the request window opens, and the row is scrolled to and marked.
+  const closeWindow = () =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('request');
+        return next;
+      },
+      { replace: true },
+    );
+  const openWindow = (id: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('request', id);
+      return next;
+    });
   useEffect(() => {
     if (!highlight || !requests.data) return;
     const number = requests.data.find((r) => r.id === highlight)?.number;
@@ -193,12 +208,13 @@ export function PhysioRequestsPage() {
         ) : (
           <ul className="divide-y divide-navy-100">
             {list.map((r) => (
-              <PhysioRequestRow key={r.id} request={r} highlight={r.id === highlight} />
+              <PhysioRequestRow key={r.id} request={r} highlight={r.id === highlight} onOpen={() => openWindow(r.id)} />
             ))}
           </ul>
         )}
       </section>
       <Statistics />
+      {highlight ? <PhysioRequestWindow key={highlight} requestId={highlight} onClose={closeWindow} /> : null}
       {sending ? <SendPhysioRequestDialog onClose={() => setSending(false)} /> : null}
     </>
   );

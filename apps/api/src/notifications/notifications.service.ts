@@ -106,7 +106,14 @@ export class NotificationsService {
           : null,
       };
     });
+    // "פניות לפיזיותרפיה" (2026-12-15): one request = one notice – of its unread step notices only the
+    // newest is shown (the rows are newest first); reading it reads the others (markRead).
+    const seenPhysio = new Set<string>();
     const relevant = all.filter((n) => {
+      if (n.kind === 'physio_request_status' && n.physioRequest) {
+        if (seenPhysio.has(n.physioRequest.id)) return false;
+        seenPhysio.add(n.physioRequest.id);
+      }
       // "הכיסא שביקשת הגיע": the request is already "התקבל" – shown while that chair is still free (2026-12-08).
       if (n.kind === 'requested_chair_arrived') return Boolean(n.chair?.stillAvailable);
       if (CHAIR_OFFER_KINDS.includes(n.kind)) return Boolean(n.chair?.stillAvailable && n.request?.active);
@@ -120,12 +127,14 @@ export class NotificationsService {
   }
 
   async markRead(userId: string, id: string): Promise<NotificationsResponse> {
-    const { count } = UUID.test(id)
-      ? await this.prisma.notification.updateMany({ where: { id, userId, readAt: null }, data: { readAt: new Date() } })
-      : { count: 0 };
-    if (count === 0 && !(UUID.test(id) && (await this.prisma.notification.count({ where: { id, userId } })) > 0)) {
-      throw new NotFoundException('ההודעה לא נמצאה.');
-    }
+    const notice = UUID.test(id) ? await this.prisma.notification.findFirst({ where: { id, userId }, select: { kind: true, physioRequestId: true } }) : null;
+    // A step notice of a physio request stands for all its unread step notices (one request = one notice).
+    const where =
+      notice?.kind === 'physio_request_status' && notice.physioRequestId
+        ? { userId, readAt: null, kind: 'physio_request_status' as const, physioRequestId: notice.physioRequestId }
+        : { id, userId, readAt: null };
+    if (!notice) throw new NotFoundException('ההודעה לא נמצאה.');
+    await this.prisma.notification.updateMany({ where, data: { readAt: new Date() } });
     return this.list(userId);
   }
 

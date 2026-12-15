@@ -450,6 +450,14 @@ test('"פניות לפיזיותרפיה" (2026-12-14): no WCAG 2.0 AA violation
     await finish.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await scan(page, 'טופל – חלון', found);
+    await page.keyboard.press('Escape');
+  }
+  // "חלון הפנייה" with every step (2026-12-15).
+  const open = page.locator('[data-physio-open]').first();
+  if (await open.count()) {
+    await open.click();
+    await expect(page.locator('[data-physio-steps]')).toBeVisible();
+    await scan(page, 'חלון הפנייה', found);
   }
   report(found, testInfo);
 });

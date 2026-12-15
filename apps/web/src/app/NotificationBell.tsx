@@ -1,4 +1,5 @@
 import { CHAIR_OFFER_KINDS, notificationText, REQUEST_ALREADY_HANDLED, type AppNotification, type TemporaryPasswordResponse } from '@galgalook/shared';
+import { PhysioStatusTag } from '../pages/physio-requests/PhysioStatusTag.tsx';
 import { Accessibility, Bell, ClipboardList, KeyRound, MessageSquareText, PackageOpen } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -165,7 +166,19 @@ export function NotificationBell() {
                 <li key={n.id} className={`space-y-2 py-3 ${n.readAt ? 'opacity-70' : ''}`}>
                   <p className={n.readAt ? 'text-navy-700' : 'font-semibold text-navy-950'}>
                     {n.readAt ? null : <span className="sr-only">חדש: </span>}
-                    {notificationText(n)}
+                    {n.kind === 'physio_request_status' && n.physioRequest && n.physioRequestStatus ? (
+                      // One request = one notice: the last step as a colored tag (2026-12-15).
+                      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1" data-physio-notice>
+                        <span>הפנייה לגבי {n.physioRequest.patientDisplayName}:</span>
+                        <PhysioStatusTag status={n.physioRequestStatus} small />
+                        {n.subject ? <span className="font-normal">({n.subject.fullName})</span> : null}
+                        {n.physioRequestStatus === 'done' && n.physioRequest.doneNote ? (
+                          <span className="block w-full font-normal">{n.physioRequest.doneNote}</span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      notificationText(n)
+                    )}
                   </p>
                   <p className="text-sm text-navy-600">
                     <span className="ltr-nums">{formatDateTime(n.createdAt)}</span>
