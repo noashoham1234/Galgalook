@@ -21,7 +21,13 @@ const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters (run npm run setup:env)'),
     /** Send the refresh cookie only over HTTPS. Required in production. */
     COOKIE_SECURE: booleanFlag,
-    /** Requests per IP address per minute (6d) – far above a day of work; stops a runaway script. */
+    /**
+     * Which proxies in front of the API are trusted to tell the client's real address (X-Forwarded-For) –
+     * Express "trust proxy" (6e). Default: only this computer. In the production Docker setup the web
+     * server (Caddy) is on the private Docker network: "loopback, uniquelocal".
+     */
+    TRUST_PROXY: z.string().trim().min(1).default('loopback'),
+    /** Requests per user (after login) or per IP address (before it) per minute (6d) – far above a day of work; stops a runaway script. */
     API_RATE_LIMIT: z.coerce.number().int().min(1).default(600),
     /** PDF / Excel files and document reading per IP address per minute (6d). */
     API_HEAVY_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
@@ -101,6 +107,7 @@ export type AppConfig = {
   cookieSecure: boolean;
   loginRateLimit: number;
   apiRateLimit: number;
+  trustProxy: string;
   apiHeavyRateLimit: number;
   sessionHours: number;
   rememberMeDays: number;
@@ -132,6 +139,7 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     cookieSecure: e.COOKIE_SECURE,
     loginRateLimit: e.LOGIN_RATE_LIMIT,
     apiRateLimit: e.API_RATE_LIMIT,
+    trustProxy: e.TRUST_PROXY,
     apiHeavyRateLimit: e.API_HEAVY_RATE_LIMIT,
     sessionHours: e.SESSION_HOURS,
     rememberMeDays: e.REMEMBER_ME_DAYS,

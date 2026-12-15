@@ -25,6 +25,7 @@ describe('parseConfig', () => {
       cookieSecure: false,
       loginRateLimit: 300,
       apiRateLimit: 600,
+      trustProxy: 'loopback',
       apiHeavyRateLimit: 20,
       sessionHours: 12,
       rememberMeDays: 14,

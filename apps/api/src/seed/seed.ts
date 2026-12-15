@@ -71,8 +71,17 @@ export async function seedCatalogs(prisma: PrismaClient): Promise<CatalogSummary
     await prisma.accessoryType.upsert({ where: { name }, update: {}, create: { name } });
   }
 
+  const modelsBefore = await prisma.wheelchairModel.count();
   for (const [i, m] of INITIAL_MODELS.entries()) {
     await prisma.wheelchairModel.upsert({ where: { name: m.name }, update: {}, create: { name: m.name, sortOrder: i + 1 } });
+  }
+  // A new install: a data migration that added a model to an EMPTY catalog ("כיסא קל משקל", 2026-12-08)
+  // gave it order 1. When the starting catalog is created now, every starting model gets its place in the
+  // list. An existing catalog (the user may have reordered it) is never touched.
+  if (modelsBefore <= 1) {
+    for (const [i, m] of INITIAL_MODELS.entries()) {
+      await prisma.wheelchairModel.update({ where: { name: m.name }, data: { sortOrder: i + 1 } });
+    }
   }
 
   for (const size of INITIAL_SEAT_SIZES) {

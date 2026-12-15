@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
 import { createPrismaClient } from '../prisma/create-client.ts';
+import { INITIAL_MODELS } from '@galgalook/shared';
 import { DEMO_IN_PRODUCTION_MESSAGE, fillDemoEnglishNames, seedCatalogs, seedDemoData } from './seed.ts';
 
 const url = testDatabaseUrl();
@@ -21,6 +22,14 @@ describe('seedCatalogs', () => {
     expect(await prisma.wheelchairModel.count()).toBe(7);
     expect(await prisma.seatSize.count()).toBe(6);
     expect((await prisma.accessoryType.findMany()).map((a) => a.name)).toEqual(['כרית ויסקואלסטית']);
+  });
+
+  it('a new install: the model a data migration put into the empty catalog (order 1) ends up in its place – last', async () => {
+    await prisma.wheelchairModel.create({ data: { name: 'כיסא קל משקל', sortOrder: 1 } });
+    await seedCatalogs(prisma);
+    const models = await prisma.wheelchairModel.findMany({ orderBy: { sortOrder: 'asc' } });
+    expect(models.map((m) => m.name)).toEqual(INITIAL_MODELS.map((m) => m.name));
+    expect(new Set(models.map((m) => m.sortOrder)).size).toBe(models.length);
   });
 
   it('is safe to run again: adds nothing and keeps later edits', async () => {

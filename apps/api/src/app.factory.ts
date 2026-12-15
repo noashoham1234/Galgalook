@@ -20,8 +20,9 @@ export async function createApp(config: AppConfig, options: { logger?: boolean }
   app.setGlobalPrefix(API_PREFIX);
   // Requests arrive through a proxy on this computer (the web dev server, or a
   // reverse proxy in production): take the client IP from X-Forwarded-For only
-  // when the proxy is local, for the login rate limit.
-  app.set('trust proxy', 'loopback');
+  // when the proxy is trusted (TRUST_PROXY: this computer by default; the private Docker network in
+  // production), for the login and request limits.
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   // Phase 6d: security headers + no caching, request limits per IP, and errors logged without their contents.
   app.use(securityHeaders({ https: config.cookieSecure }));

@@ -449,6 +449,7 @@ Phase 4R is complete (approved by the user 2026-12-03). Where this plan contradi
 - **User decisions (2026-12-08)**: quarters of the calendar year; purchases by the chair's acquisition date; the department filter of the purchases report = chairs bought in the period that are in that department at the end of the period; private chairs only in the private-chairs report (never in "all institution chairs"); reports on computers only (not in the phone menu); reports seen by all three roles.
 - (Phase 4e, done) The dashboard already shows "בקשות פתוחות לכיסאות" with the urgent count (a physiotherapist: their own) and "תנועות אחרונות".
 - Accurate dashboard, reports (stocktake moved to Phase 5d) (incl. open chair requests per model and size), exports, tests, accessibility review and deployment documentation.
+- **6e built (2026-12-15)**: a production Docker setup (database, API, web site with automatic HTTPS through Caddy), a management script (`deploy/galgalook.sh`: start, stop, first user, backup, restore into a new database, update) and a Hebrew installation guide for non-IT readers (`docs/installation-guide-he.md`), tested locally.
 - Later, after deployment with HTTPS: push notifications to phones for chair requests, and phone login with a one-time SMS code (direction change item 22).
 - Acceptance: report totals reconcile with stored records and are scoped to user permissions.
 

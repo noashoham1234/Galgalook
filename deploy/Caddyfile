@@ -1,0 +1,39 @@
+# GalgaLook – the web server (Phase 6e): the site, the API behind it, and automatic HTTPS.
+# SITE_ADDRESS = the site's address, e.g. galgalook.example.org (a real certificate from Let's Encrypt),
+# or "localhost" for a local test (Caddy's own certificate).
+{
+	# A proxy / load balancer of the institution in front of this server? List its address here so the
+	# real client address passes on (see the installation guide): servers { trusted_proxies static <address> }
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		# "?" = only when the answer has none: the API sends its own, stricter one (default-src 'none').
+		?Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# The API (it adds its own headers; X-Forwarded-For carries the client's address).
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	# The site: files with a hash in their name never change; the page itself and the app's
+	# update files are always checked again.
+	handle {
+		root * /srv
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@fresh path / /index.html /sw.js /registerSW.js /manifest.webmanifest
+		header @fresh Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
