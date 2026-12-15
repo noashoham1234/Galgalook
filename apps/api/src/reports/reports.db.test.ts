@@ -7,6 +7,8 @@ import { createTestApp, loginAs } from '../../test/app.ts';
 import { clearTestDatabase, testDatabaseUrl } from '../../test/db.ts';
 import { createPrismaClient } from '../prisma/create-client.ts';
 import { seedCatalogs, seedDemoData } from '../seed/seed.ts';
+import { reportToHtml } from './report-html.ts';
+import { WHEELIT_LOGO_SVG_BASE64 } from './wheelit-logo.ts';
 
 /** Phase 6a: reports. */
 const url = testDatabaseUrl();
@@ -309,8 +311,12 @@ describe('reports – a timeline with known dates (2026)', () => {
     const boxes = [...pdf.matchAll(/\/MediaBox \[([^\]]*)\]/g)].map((m) => m[1]!.split(' ').slice(2).map((n) => Math.round(Number(n))).join('x'));
     expect(boxes.length).toBeGreaterThan(0);
     expect(new Set(boxes)).toEqual(new Set(['595x842']));
-    // The Wheelit logo is a picture in the file (the institution has no logo here).
-    expect(pdf).toMatch(/\/Subtype\s*\/Image/);
+    // The Wheelit logo (2026-12-15) is the brand SVG – drawn as vector shapes in the file, not a picture:
+    // the page that prints it gets exactly the brand file (the institution has no logo here).
+    const view = (await physio.get('/reports?kind=inventory&year=2026&period=q1')).body as ReportView;
+    const html = reportToHtml(view, { name: null, logo: null });
+    expect(html).toContain(`data:image/svg+xml;base64,${WHEELIT_LOGO_SVG_BASE64}`);
+    expect(html).toContain('alt="Wheelit"');
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'report.exported' }, orderBy: { at: 'desc' } });
     expect(audit.after).toMatchObject({ kind: 'inventory', format: 'pdf', includesNames: true });
   }, 60_000);
