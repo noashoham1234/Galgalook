@@ -222,7 +222,8 @@ const cases: Case[] = [
       return a.get(`/purchase-documents/${doc.id}`);
     },
   },
-  { name: 'view stocktakes', allowed: ALL, run: (a) => a.get('/stocktakes') },
+  // Management does not see "ספירת מלאי" at all (2026-12-15).
+  { name: 'view stocktakes', allowed: EDITORS, run: (a) => a.get('/stocktakes') },
   // Phase 6d: who opened a patient page – physio manager + management only.
   { name: 'see who opened a patient page', allowed: ADMINS, run: (a) => a.get(`/patients/${ids.patient}/views`) },
   // "פניות לפיזיותרפיה" (2026-12-14): management sends, physiotherapy moves the steps, everyone views.
@@ -245,7 +246,7 @@ const cases: Case[] = [
   { name: 'record a printed report', allowed: ALL, run: (a) => a.post('/reports/printed', { kind: 'purchases', year: 2026, period: 'q1' }) },
   {
     name: 'open a stocktake',
-    allowed: ADMINS,
+    allowed: ['physio_manager'],
     // A different department per role (one open stocktake per place).
     run: async (a, role) => {
       const department = await prisma.department.findUniqueOrThrow({ where: { name: ['אודם', 'אחלמה', 'לשם'][ALL.indexOf(role)]! }, include: { location: true } });
@@ -254,7 +255,7 @@ const cases: Case[] = [
   },
   {
     name: 'count in an open stocktake (scan / tick)',
-    allowed: ALL,
+    allowed: EDITORS,
     run: async (a) => {
       const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
       const stocktake = await prisma.stocktake.create({ data: { locationId: ids.storage, openedById: user.id, closedAt: null } }).catch(() =>
@@ -265,7 +266,7 @@ const cases: Case[] = [
   },
   {
     name: 'close a stocktake',
-    allowed: ADMINS,
+    allowed: ['physio_manager'],
     run: async (a, role) => {
       const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
       const department = await prisma.department.findUniqueOrThrow({ where: { name: ['ברקת', 'יהלום', 'תרשיש'][ALL.indexOf(role)]! }, include: { location: true } });

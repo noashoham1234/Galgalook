@@ -8,16 +8,18 @@ import { LoadingState } from '../components/States.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppShell } from './AppShell.tsx';
 import { DesktopOnly } from './DesktopOnly.tsx';
+import { HomeRedirect, ManagementOrDesktop } from './HomeRedirect.tsx';
 import { PHONE_HOME } from './navigation.ts';
 
 // Pages are loaded on demand (code splitting) so the first load on a phone stays small.
-// The dashboard is for computers; a phone opening it goes to "מחלקות" (lib/device.ts).
+// The dashboard is for computers; a phone opening it goes to "מחלקות" (lib/device.ts) – except
+// management, whose first screen it is on every device (2026-12-15).
 const dashboard = () =>
   import('../pages/DashboardPage.tsx').then((m) => ({
     Component: () => (
-      <DesktopOnly fallback={PHONE_HOME} quiet>
+      <ManagementOrDesktop>
         <m.DashboardPage />
-      </DesktopOnly>
+      </ManagementOrDesktop>
     ),
   }));
 const list = () => import('../pages/wheelchairs/WheelchairListPage.tsx').then((m) => ({ Component: m.WheelchairListPage }));
@@ -135,7 +137,8 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <LoadingState />,
     children: [
       // The start screen is "מחלקות" on computers and phones (user, 2026-12-10); the dashboard has its own address.
-      { index: true, element: <Navigate to="/locations" replace /> },
+      // Management starts on the dashboard (every device, 2026-12-15); everyone else on "מחלקות" (2026-12-10).
+      { index: true, element: <HomeRedirect /> },
       { path: 'dashboard', lazy: dashboard },
       { path: 'wheelchairs', lazy: list },
       { path: 'wheelchairs/new', lazy: form },

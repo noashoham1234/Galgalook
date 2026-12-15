@@ -165,15 +165,19 @@ test('management: departments and patients are view-only (actions not shown at a
   await expect(page.getByText(/הרשאת צפייה בלבד|מותרת רק ל|אין לך הרשאה לפעולה/)).toHaveCount(0);
 });
 
-test('phone: no dashboard – the first screen is "מחלקות", also when the dashboard address is opened', async ({ page }, testInfo) => {
+// Management has the dashboard on a phone too (2026-12-15, e2e/management.spec.ts); everyone else does not.
+test('phone: no dashboard for a physiotherapist – the first screen is "מחלקות"', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'phone layout');
-  await loginViaApi(page, BOARD);
+  await loginViaApi(page, PHYSIO);
   await page.goto('/');
   await expect(page).toHaveURL(/\/locations$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'ניווט מהיר' }).getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
   await phoneMenuButton(page).click();
   await expect(page.getByRole('link', { name: 'לוח בקרה' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/locations$/);
 });
 
 test('dashboard (computer): per-model chart with legend and table view; 7 cards and the storage rooms', async ({ page }, testInfo) => {

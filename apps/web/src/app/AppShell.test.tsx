@@ -86,26 +86,46 @@ describe('AppShell', () => {
     expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
     unmount();
 
-    for (const role of ['physio_manager', 'management'] as const) {
-      setAuthStateForTests({ status: 'authenticated', user: { ...manager, role } });
-      const view = renderShell();
-      nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
-      expect(names(nav)).toEqual([
-        'מחלקות',
-        'כיסאות גלגלים',
-        'לוח בקרה',
-        ...(role === 'physio_manager' ? ['הדפסת מדבקות'] : []),
-        'בקשות לכיסאות',
-        'פניות לפיזיותרפיה',
-        'ציוד נלווה',
-        'תחזוקה',
-        'ספירת מלאי',
-        'דוחות',
-        'הגדרות מוסד',
-        'ניהול משתמשים',
-      ]);
-      view.unmount();
-    }
+    setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'physio_manager' } });
+    let view = renderShell();
+    nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(names(nav)).toEqual([
+      'מחלקות',
+      'כיסאות גלגלים',
+      'לוח בקרה',
+      'הדפסת מדבקות',
+      'בקשות לכיסאות',
+      'פניות לפיזיותרפיה',
+      'ציוד נלווה',
+      'תחזוקה',
+      'ספירת מלאי',
+      'דוחות',
+      'הגדרות מוסד',
+      'ניהול משתמשים',
+    ]);
+    view.unmount();
+
+    // Management (2026-12-15): ראשי = לוח בקרה · פניות לפיזיותרפיה · כיסאות גלגלים · מחלקות; no "ספירת מלאי".
+    setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'management' } });
+    view = renderShell();
+    nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(names(nav)).toEqual([
+      'לוח בקרה',
+      'פניות לפיזיותרפיה',
+      'כיסאות גלגלים',
+      'מחלקות',
+      'בקשות לכיסאות',
+      'ציוד נלווה',
+      'תחזוקה',
+      'דוחות',
+      'הגדרות מוסד',
+      'ניהול משתמשים',
+    ]);
+    expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
+    // The phone bottom bar: the same four after "תפריט".
+    const bar = screen.getByRole('navigation', { name: 'ניווט מהיר' });
+    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים', 'מחלקות']);
+    view.unmount();
   });
 
   it('the end of the menu: name, role, החלפת סיסמה, יציאה מכל המכשירים, יציאה', () => {

@@ -10,7 +10,7 @@ import { useAuth } from '../auth/useAuth.ts';
 import { useIsPhone } from '../lib/device.ts';
 import { BackButton, BackProvider } from './BackButton.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
-import { allNavItems, mobilePrimaryPaths, navGroups, type NavItem } from './navigation.ts';
+import { allNavItems, mobilePrimaryPathsFor, navGroupsFor, type NavItem } from './navigation.ts';
 import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
 
 function Logo({ className = '' }: { className?: string }) {
@@ -42,7 +42,7 @@ function useVisibleNavGroups() {
   const role = auth.status === 'authenticated' ? auth.user.role : null;
   const phone = useIsPhone();
   const fits = (item: NavItem) => (phone ? !item.desktopOnly : !item.phoneOnly);
-  return navGroups
+  return navGroupsFor(role)
     .map((group) => ({ ...group, items: group.items.filter((item) => fits(item) && (!item.permission || can(role, item.permission))) }))
     .filter((group) => group.items.length > 0);
 }
@@ -87,14 +87,17 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const items = mobilePrimaryPaths.map((p) => allNavItems.find((i) => i.to === p)!);
+  const auth = useAuth();
+  const role = auth.status === 'authenticated' ? auth.user.role : null;
+  const groups = navGroupsFor(role);
+  const items = mobilePrimaryPathsFor(role).map((p) => groups.flatMap((g) => g.items).find((i) => i.to === p) ?? allNavItems.find((i) => i.to === p)!);
   return (
     <nav
       aria-label="ניווט מהיר"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {/* Right to left (2026-12-02): תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים. */}
-      <ul className="grid grid-cols-4">
+      <ul className={items.length === 4 ? 'grid grid-cols-5' : 'grid grid-cols-4'}>
         <li>
           <button
             type="button"

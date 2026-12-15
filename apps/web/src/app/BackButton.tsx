@@ -2,6 +2,8 @@ import { ArrowRight } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { parentPath } from '../lib/backTarget.ts';
+import { useAuth } from '../auth/useAuth.ts';
+import { homePathFor } from './navigation.ts';
 
 /**
  * "חזרה" at the top of every page except "מחלקות" (user, 2026-12-10): the same place and look on
@@ -66,8 +68,10 @@ export function BackButton() {
   const ctx = useContext(BackContext);
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const auth = useAuth();
   const fallback = ctx?.parent && ctx.parent.path === pathname ? ctx.parent.to : parentPath(pathname);
-  if (!fallback) return null;
+  // Not on the first screen of this role (management: the dashboard – 2026-12-15).
+  if (!fallback || pathname === homePathFor(auth.status === 'authenticated' ? auth.user.role : null)) return null;
   return (
     <button
       type="button"

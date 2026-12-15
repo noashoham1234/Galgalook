@@ -14,7 +14,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { Permission } from '@galgalook/shared';
+import type { Permission, UserRole } from '@galgalook/shared';
 
 export interface NavItem {
   to: string;
@@ -81,8 +81,33 @@ export const navGroups: NavGroup[] = [
 
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
+const MANAGEMENT_MAIN = ['/dashboard', '/physio-requests', '/wheelchairs', '/locations'];
+
+/**
+ * Management (user, 2026-12-15): "ראשי" = לוח בקרה · פניות לפיזיותרפיה · כיסאות גלגלים · מחלקות – on the
+ * phone too (the dashboard opens on a management phone); the other groups lose those items.
+ */
+export function navGroupsFor(role: UserRole | null): NavGroup[] {
+  if (role !== 'management') return navGroups;
+  const main = MANAGEMENT_MAIN.map((to) => {
+    const item = allNavItems.find((i) => i.to === to)!;
+    return to === '/dashboard' ? { ...item, desktopOnly: false } : item;
+  });
+  return [{ label: 'ראשי', items: main }, ...navGroups.slice(1).map((g) => ({ ...g, items: g.items.filter((i) => !MANAGEMENT_MAIN.includes(i.to)) }))];
+}
+
 /** The phone bottom bar after "תפריט" (which is the first, right-most button – 2026-12-02). */
 export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
+
+/** The bottom bar of this role: management – its four main screens (2026-12-15). */
+export function mobilePrimaryPathsFor(role: UserRole | null): string[] {
+  return role === 'management' ? MANAGEMENT_MAIN : mobilePrimaryPaths;
+}
+
+/** The first screen: management – the dashboard (every device, 2026-12-15); everyone else – "מחלקות". */
+export function homePathFor(role: UserRole | null): string {
+  return role === 'management' ? '/dashboard' : PHONE_HOME;
+}
 
 /** The first screen (computers and phones since 2026-12-10), and where a phone goes from a computer-only screen. */
 export const PHONE_HOME = '/locations';

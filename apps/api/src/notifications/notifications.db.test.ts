@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 describe('"שכחתי סיסמה" and the bell', () => {
-  it('the same answer for any name; a real request notifies everyone who manages users, once per 10 minutes', async () => {
+  it('the same answer for any name; a real request notifies the physio managers only (not management – 2026-12-15), once per 10 minutes', async () => {
     const manager = await loginAs(app, prisma, 'מנהלת', 'physio_manager');
     const board = await loginAs(app, prisma, 'הנהלה', 'management');
     const physio = await loginAs(app, prisma, 'פיזיו', 'physiotherapist');
@@ -39,7 +39,12 @@ describe('"שכחתי סיסמה" and the bell', () => {
     const bell = await manager.get('/notifications');
     expect(bell.body.unread).toBe(1);
     expect(bell.body.items[0]).toMatchObject({ kind: 'password_reset_request', readAt: null, subject: { id: noa.id, fullName: 'נועה שהם' } });
-    expect((await board.get('/notifications')).body.unread).toBe(1);
+    // Management still manages users, but does not get (or see) these requests.
+    expect((await board.get('/notifications')).body.unread).toBe(0);
+    expect(await prisma.notification.count({ where: { userId: board.user.id } })).toBe(0);
+    // One sent to management before the change stays out of its bell.
+    await prisma.notification.create({ data: { userId: board.user.id, kind: 'password_reset_request', subjectUserId: noa.id } });
+    expect((await board.get('/notifications')).body).toMatchObject({ items: [], unread: 0 });
     expect((await physio.get('/notifications')).body.unread).toBe(0);
 
     // Again within 10 minutes: nothing new.
@@ -112,7 +117,7 @@ describe('patient names in Hebrew or English', () => {
 describe('a handled request disappears from every bell; a second reset is refused with who and when', () => {
   it('reset from the bell (with the request id) or from user management closes the request for all managers and is audited', async () => {
     const manager = await loginAs(app, prisma, 'מנהלת', 'physio_manager');
-    const board = await loginAs(app, prisma, 'הנהלה', 'management');
+    const board = await loginAs(app, prisma, 'מנהלת שנייה', 'physio_manager');
     const noa = await createTestUser(prisma, { name: 'נועה שהם' });
     await forgot('נועה שהם');
     const managerRequest = (await manager.get('/notifications')).body.items[0];
@@ -124,7 +129,7 @@ describe('a handled request disappears from every bell; a second reset is refuse
     // Gone from both bells (not only read).
     expect((await manager.get('/notifications')).body).toMatchObject({ items: [], unread: 0 });
     expect((await board.get('/notifications')).body).toMatchObject({ items: [], unread: 0 });
-    // Management opened it a moment before it disappeared: no second reset, a clear message.
+    // The second manager opened it a moment before it disappeared: no second reset, a clear message.
     const late = await board.post(`/users/${noa.id}/reset-password`, { requestId: boardRequest.id });
     expect(late.status).toBe(409);
     expect(late.body.code).toBe('request_already_handled');

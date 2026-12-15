@@ -55,7 +55,10 @@ describe('stocktakes', () => {
     expect(scan.status, JSON.stringify(scan.body)).toBe(200);
     expect((scan.body as StocktakeCountResult).item.result).toBe('here');
     expect((await physio.post(`/stocktakes/${s.id}/count`, { code: `WC-${chairs[1]!.assetNumber}` })).body.item.result).toBe('here');
-    expect((await board.post(`/stocktakes/${s.id}/count`, { wheelchairId: chairs[2]!.id })).body.item.result).toBe('here');
+    expect((await manager.post(`/stocktakes/${s.id}/count`, { wheelchairId: chairs[2]!.id })).body.item.result).toBe('here');
+    // Management does not see stocktakes at all (2026-12-15).
+    expect((await board.post(`/stocktakes/${s.id}/count`, { wheelchairId: chairs[3]!.id })).status).toBe(403);
+    expect((await board.get('/stocktakes')).status).toBe(403);
     // The same chair again = a repeat.
     const again = (await physio.post(`/stocktakes/${s.id}/count`, { code: `${chairs[1]!.assetNumber}` })).body as StocktakeCountResult;
     expect(again.repeat).toBe(true);
@@ -87,9 +90,9 @@ describe('stocktakes', () => {
     const s = await openFor(room.id);
     await physio.post(`/stocktakes/${s.id}/count`, { wheelchairId: chairs[0]!.id });
     expect((await physio.post(`/stocktakes/${s.id}/close`, {})).status).toBe(403);
-    const closed = await board.post(`/stocktakes/${s.id}/close`, { note: 'נבדק' });
+    const closed = await manager.post(`/stocktakes/${s.id}/close`, { note: 'נבדק' });
     expect(closed.status).toBe(200);
-    expect(closed.body).toMatchObject({ closedBy: 'board', closeNote: 'נבדק', summary: { here: 1, notCounted: chairs.length - 1 } });
+    expect(closed.body).toMatchObject({ closedBy: 'manager', closeNote: 'נבדק', summary: { here: 1, notCounted: chairs.length - 1 } });
     const after = await prisma.wheelchair.findMany({ orderBy: { id: 'asc' }, select: { id: true, condition: true, lifecycle: true, storageLocationId: true, updatedAt: true } });
     expect(after).toEqual(before);
     const late = await physio.post(`/stocktakes/${s.id}/count`, { wheelchairId: chairs[1]!.id });

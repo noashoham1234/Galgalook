@@ -6,7 +6,6 @@ import {
   formatSeatSize,
   normalizeLoginName,
   PASSWORD_REQUEST_COOLDOWN_MINUTES,
-  PERMISSIONS,
   type AppNotification,
   type NotificationKind,
   type NotificationsResponse,
@@ -33,9 +32,16 @@ export class NotificationsService {
     // deleted. Gone: a handled notice (password reset done, temporary chair returned), a status
     // notice once read, a matching chair that is no longer available or whose request is closed.
     // The record of requests is the "היסטוריה" tab of "בקשות לכיסאות".
+    // Password reset requests: the physio manager only (2026-12-15) – earlier ones of other roles stay hidden.
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     const [rows] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId, resolvedAt: null, OR: [{ kind: { notIn: ['chair_request_status', 'physio_request_status'] } }, { readAt: null }] },
+        where: {
+          userId,
+          resolvedAt: null,
+          OR: [{ kind: { notIn: ['chair_request_status', 'physio_request_status'] } }, { readAt: null }],
+          ...(me?.role === 'physio_manager' ? {} : { kind: { not: 'password_reset_request' } }),
+        },
         include: {
           subjectUser: { select: { id: true, fullName: true } },
           chairRequest: {
@@ -151,7 +157,8 @@ export class NotificationsService {
   }
 
   /**
-   * "שכחתי סיסמה": tells everyone who manages users (bell). The caller always
+   * "שכחתי סיסמה": tells every active physio manager (bell) – management manages users but does not get
+   * these requests (user, 2026-12-15). The caller always
    * gets the same answer, so it cannot be used to find out which names exist.
    * At most one request per name in PASSWORD_REQUEST_COOLDOWN_MINUTES; unknown
    * or deactivated names do nothing.
@@ -170,7 +177,7 @@ export class NotificationsService {
       });
       if (recent > 0) return;
       const managers = await tx.user.findMany({
-        where: { active: true, role: { in: [...PERMISSIONS['users.manage']] }, id: { not: user.id } },
+        where: { active: true, role: 'physio_manager', id: { not: user.id } },
         select: { id: true },
       });
       if (managers.length > 0) {

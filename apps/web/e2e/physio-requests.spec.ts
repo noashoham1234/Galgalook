@@ -24,8 +24,10 @@ async function newPatient(page: Page, firstName: string, lastName: string) {
 }
 
 async function openMenuItem(page: Page, isMobile: boolean, name: string) {
-  if (isMobile) await phoneMenuButton(page).click();
-  await page.getByRole('link', { name }).filter({ visible: true }).first().click();
+  if (!isMobile) return page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name }).click();
+  // Inside the opened menu (management also has the item in the bottom bar, behind the menu – 2026-12-15).
+  await phoneMenuButton(page).click();
+  await page.getByRole('dialog', { name: 'תפריט' }).getByRole('link', { name }).click();
 }
 
 /** "פנייה חדשה" → step 1 (type, pick) → "הבא" → step 2 (who asked, the text) → "שליחה". */

@@ -33,10 +33,10 @@ export const PERMISSIONS = {
   'accessories.manage': ['physiotherapist', 'physio_manager'],
   /** The "בקשות לכיסאות" screen: see all chair requests and mark them ordered / received / cancelled (2026-12-02: management too). */
   'requests.manage': ['physio_manager', 'management'],
-  /** Open and close a stocktake (Phase 5d, decision 4). */
-  'stocktake.manage': ['physio_manager', 'management'],
-  /** Count in an open stocktake – scan on a phone or tick a list (physiotherapists too, decision 4). */
-  'stocktake.count': ['physiotherapist', 'physio_manager', 'management'],
+  /** Open and close a stocktake (Phase 5d, decision 4; management no longer – user, 2026-12-15). */
+  'stocktake.manage': ['physio_manager'],
+  /** Count in an open stocktake – scan on a phone or tick a list (physiotherapists too, decision 4). Management does not see "ספירת מלאי" at all (2026-12-15). */
+  'stocktake.count': ['physiotherapist', 'physio_manager'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
