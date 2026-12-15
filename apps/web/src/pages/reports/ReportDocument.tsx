@@ -33,7 +33,8 @@ export function ReportDocument({
             {header.institution ? <p className="text-lg font-semibold text-navy-800">{header.institution}</p> : null}
           </div>
           <div className="flex min-h-14 shrink-0 items-center" data-report-app>
-            <BrandLogo className="h-12" />
+            {/* 36px ≈ 9.5 mm in print – smaller than the institution's logo, which should stand out (user, 2026-12-15). */}
+            <BrandLogo className="h-[36px]" />
           </div>
         </div>
         <h2 id={`${idPrefix}-title`} className="text-2xl font-bold text-navy-950">

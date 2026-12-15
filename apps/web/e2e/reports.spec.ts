@@ -164,7 +164,12 @@ test('user 2026-12-09: "תצוגה מקדימה", three buttons of one size unde
   await expect(logo).toHaveAttribute('alt', 'Wheelit');
   await expect(logo).toHaveAttribute('src', '/brand/wheelit-logo.svg');
   expect(await logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-  expect(Math.round((await logo.boundingBox())!.height)).toBeGreaterThanOrEqual(40);
+  // About 36px (≈ 9.5 mm in print), never larger than the institution's logo (2026-12-15).
+  const logoHeight = Math.round((await logo.boundingBox())!.height);
+  expect(logoHeight).toBeGreaterThanOrEqual(34);
+  expect(logoHeight).toBeLessThanOrEqual(38);
+  const instLogo = preview.locator('[data-report-institution] img');
+  if (await instLogo.count()) expect(logoHeight).toBeLessThanOrEqual(Math.round((await instLogo.boundingBox())!.height));
   await expect(page.locator('[data-report-print] [data-report-app] [data-app-logo]')).toHaveCount(1);
   // The report's name and details are centered under the logos.
   const header = (await preview.locator('[data-report-header]').boundingBox())!;

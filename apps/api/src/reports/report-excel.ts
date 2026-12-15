@@ -41,6 +41,8 @@ export interface ExcelInstitution {
 }
 
 const LOGO_HEIGHT = 44;
+/** The Wheelit logo is smaller than the institution's (user, 2026-12-15), centered in the logo row. */
+const APP_LOGO_HEIGHT = 36;
 
 export async function reportToExcel(view: ReportView, institution: ExcelInstitution): Promise<Buffer> {
   const header = reportHeaderLines(view, institution.name);
@@ -86,7 +88,7 @@ export async function reportToExcel(view: ReportView, institution: ExcelInstitut
   if (institution.logo && instSize) {
     images.push({ content: Buffer.from(institution.logo.bytes), contentType: institution.logo.mime, ...fitTo(instSize, LOGO_HEIGHT, 160), dpi: 96, anchor: { row: 1, column: 1 }, offsetX: 4, offsetY: 4, title: 'לוגו המוסד' });
   }
-  images.push({ content: Buffer.from(APP_LOGO_PNG_BASE64, 'base64'), contentType: 'image/png', ...fitTo(APP_LOGO_SIZE, LOGO_HEIGHT, 220), dpi: 96, anchor: { row: 1, column: last }, offsetX: 4, offsetY: 4, title: REPORT_APP_NAME });
+  images.push({ content: Buffer.from(APP_LOGO_PNG_BASE64, 'base64'), contentType: 'image/png', ...fitTo(APP_LOGO_SIZE, APP_LOGO_HEIGHT, 200), dpi: 96, anchor: { row: 1, column: last }, offsetX: 4, offsetY: 4 + (LOGO_HEIGHT - APP_LOGO_HEIGHT) / 2, title: REPORT_APP_NAME });
 
   return writeExcelFile(rows, {
     sheet: 'דוח',

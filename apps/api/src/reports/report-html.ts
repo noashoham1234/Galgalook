@@ -86,7 +86,7 @@ header { border-bottom: 2px solid #1b3354; padding-bottom: 8pt; margin-bottom: 1
 .brands { display: flex; justify-content: space-between; align-items: center; gap: 12pt; margin-bottom: 10pt; }
 .brand { display: flex; align-items: center; gap: 8pt; min-height: 40pt; font-weight: 600; font-size: 12pt; }
 .brand img { height: 40pt; width: auto; max-width: 120pt; object-fit: contain; border-radius: 8pt; }
-.brand img.app { height: 34pt; width: auto; max-width: none; border-radius: 0; }
+.brand img.app { height: 9.5mm; width: auto; max-width: none; border-radius: 0; }
 .details { text-align: center; }
 h2 { margin: 0 0 3pt; font-size: 17pt; }
 .line { margin: 1pt 0; }
