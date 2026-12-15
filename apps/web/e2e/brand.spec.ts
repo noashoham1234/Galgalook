@@ -37,6 +37,10 @@ test('login screen: the logo in the middle; no old name before logging in', asyn
   expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(4);
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(width);
+  // About 40–44px on a computer, 34–36px on a phone (user, 2026-12-15).
+  const [low, high] = width < 640 ? [34, 36] : [40, 44];
+  expect(box.height).toBeGreaterThanOrEqual(low);
+  expect(box.height).toBeLessThanOrEqual(high);
   expect(await texts(page)).not.toMatch(OLD);
   await page.goto('/accessibility');
   await loaded(page, 'img[data-app-logo]');

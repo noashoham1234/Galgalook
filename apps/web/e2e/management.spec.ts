@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { BOARD, loginViaApi, phoneMenuButton } from './fixtures.ts';
+import { BOARD, choose, loginViaApi, phoneMenuButton } from './fixtures.ts';
 
 /**
  * Management (user, 2026-12-15): the first screen is the dashboard (computer and phone); "ראשי" = לוח
@@ -24,7 +24,8 @@ test('management: the dashboard first, its own menu order, no "ספירת מלא
 
   if (isMobile) {
     const bar = page.getByRole('navigation', { name: 'ניווט מהיר' });
-    await expect(bar.getByRole('listitem')).toHaveText(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים', 'מחלקות']);
+    // Three buttons after "תפריט" (2026-12-15); "מחלקות" and the rest are in the menu.
+    await expect(bar.getByRole('listitem')).toHaveText(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים']);
     // The bar fits: every button inside the window.
     const width = page.viewportSize()!.width;
     for (const box of await bar.getByRole('listitem').evaluateAll((items) => items.map((i) => i.getBoundingClientRect().toJSON() as DOMRect))) {
@@ -37,6 +38,7 @@ test('management: the dashboard first, its own menu order, no "ספירת מלא
   const main = nav.getByRole('list', { name: 'ראשי' }).getByRole('link');
   await expect(main).toHaveText(['לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים', 'מחלקות']);
   await expect(nav.getByRole('link', { name: 'ספירת מלאי' })).toHaveCount(0);
+  await expect(nav.getByRole('list', { name: 'כלים' }).getByRole('link').first()).toHaveText('הוספת כיסאות');
   if (isMobile) await page.keyboard.press('Escape');
 
   await page.goto('/stocktake');
@@ -49,4 +51,29 @@ test('the physio manager: still "מחלקות" first and "ספירת מלאי" i
   await expect(page).toHaveURL(/\/locations$/);
   if (isMobile) await phoneMenuButton(page).click();
   await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'ספירת מלאי' })).toBeVisible();
+});
+
+test('management adds chairs (2026-12-15): from the menu, institution chairs by hand – no private chair, no printing, no stocktake', async ({ page, isMobile }) => {
+  await loginViaApi(page, BOARD);
+  await page.goto('/dashboard');
+  if (isMobile) await phoneMenuButton(page).click();
+  const menu = isMobile ? page.getByRole('dialog', { name: 'תפריט' }) : page.getByRole('navigation', { name: 'ניווט ראשי' });
+  await menu.getByRole('link', { name: 'הוספת כיסאות' }).click();
+  await expect(page.getByRole('heading', { name: 'הוספת כיסאות', level: 1 })).toBeVisible();
+  // Institution chairs only: no "של מי הכיסא", no single-chair form link.
+  await expect(page.locator('[data-addition-ownership]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /הוספת כיסא בודד/ })).toHaveCount(0);
+  const line = page.locator('[data-addition-line="0"]');
+  await choose(line, 'דגם', 'כיסא ממונע', { exact: true });
+  await choose(line, 'מידה', '51X40', { exact: true });
+  await page.getByRole('radio', { name: 'מחסן קומת כניסה' }).check();
+  await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();
+  await expect(page.getByRole('heading', { name: 'נוסף כיסא אחד', level: 1 }).or(page.getByRole('heading', { name: /^נוספ/, level: 1 }))).toBeVisible();
+  await expect(page.locator('[data-addition-codes]')).toContainText('WC-');
+  // Printing is not theirs: no button.
+  await expect(page.getByRole('button', { name: 'הדפסת ברקודים' })).toHaveCount(0);
+  // "פניות לפיזיותרפיה": no "רק שלי" for management.
+  await page.goto('/physio-requests');
+  await expect(page.getByRole('heading', { level: 1, name: 'פניות לפיזיותרפיה' })).toBeVisible();
+  await expect(page.locator('[data-physio-mine]')).toHaveCount(0);
 });

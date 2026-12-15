@@ -7,6 +7,7 @@ import {
   MapPin,
   MessageSquareText,
   Package,
+  PackagePlus,
   Printer,
   ScanLine,
   Settings,
@@ -93,15 +94,18 @@ export function navGroupsFor(role: UserRole | null): NavGroup[] {
     const item = allNavItems.find((i) => i.to === to)!;
     return to === '/dashboard' ? { ...item, desktopOnly: false } : item;
   });
-  return [{ label: 'ראשי', items: main }, ...navGroups.slice(1).map((g) => ({ ...g, items: g.items.filter((i) => !MANAGEMENT_MAIN.includes(i.to)) }))];
+  const rest = navGroups.slice(1).map((g) => ({ ...g, items: g.items.filter((i) => !MANAGEMENT_MAIN.includes(i.to)) }));
+  // "הוספת כיסאות" in management's menu, first in "כלים" (2026-12-15; others reach it from the chair list).
+  rest[0] = { ...rest[0]!, items: [{ to: '/wheelchairs/add', label: 'הוספת כיסאות', icon: PackagePlus, permission: 'chairs.add' }, ...rest[0]!.items] };
+  return [{ label: 'ראשי', items: main }, ...rest];
 }
 
 /** The phone bottom bar after "תפריט" (which is the first, right-most button – 2026-12-02). */
 export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
 
-/** The bottom bar of this role: management – its four main screens (2026-12-15). */
+/** The bottom bar of this role: management – three of its main screens (2026-12-15); "מחלקות" and the rest are in the menu. */
 export function mobilePrimaryPathsFor(role: UserRole | null): string[] {
-  return role === 'management' ? MANAGEMENT_MAIN : mobilePrimaryPaths;
+  return role === 'management' ? ['/dashboard', '/physio-requests', '/wheelchairs'] : mobilePrimaryPaths;
 }
 
 /** The first screen: management – the dashboard (every device, 2026-12-15); everyone else – "מחלקות". */

@@ -6,7 +6,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { ReceiptScanService } from './receipt-scan.service.ts';
 
 /** "סריקת קובץ ההזמנה" (5c; part of "הוספת כיסאות" since 2026-12-07): chairs.edit. */
-@RequirePermission('chairs.edit')
+@RequirePermission('chairs.add')
 @Controller()
 export class ReceiptScanController {
   constructor(private readonly scans: ReceiptScanService) {}

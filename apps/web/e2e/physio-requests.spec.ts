@@ -143,7 +143,8 @@ test('management sends → the physio manager: bell, "קיבלתי – בטיפ�
   await senderWindow.getByRole('button', { name: 'סגירה' }).click();
   await page.goto('/physio-requests');
   await page.getByRole('tab', { name: 'טופלו' }).click();
-  await page.locator('[data-physio-mine]').click();
+  // No "רק שלי" for management (2026-12-15) – the handled request is in "טופלו".
+  await expect(page.locator('[data-physio-mine]')).toHaveCount(0);
   await expect(page.locator('[data-physio-request]').filter({ hasText: patient.displayName })).toHaveCount(1);
 });
 

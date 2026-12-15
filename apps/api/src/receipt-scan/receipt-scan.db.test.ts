@@ -45,11 +45,11 @@ describe('reading an order document', () => {
     expect(await prisma.purchaseDocument.count()).toBe(0);
   });
 
-  it('refuses a file that is not really an image / PDF, and management (who cannot add chairs)', async () => {
+  it('refuses a file that is not really an image / PDF, and lets management read one too (chairs.add, 2026-12-15)', async () => {
     const fake = await physio.post('/receipt-scans', { file: `data:image/png;base64,${Buffer.from('not a png').toString('base64')}` });
     expect(fake.status).toBe(400);
     expect(fake.body.message).toBe(RECEIPT_SCAN_MESSAGES.badFile);
-    expect((await board.post('/receipt-scans', { file: PNG })).status).toBe(403);
+    expect((await board.post('/receipt-scans', { file: PNG })).status).toBe(200);
   });
 
   it('without a reader: 503 and the setting says it is off (the way is hidden)', async () => {
@@ -66,7 +66,7 @@ describe('reading an order document', () => {
     }
   });
 
-  it('the document is kept with the addition and can be opened (chairs.edit only)', async () => {
+  it('the document is kept with the addition and can be opened (everyone who adds chairs)', async () => {
     const tis = await prisma.wheelchairModel.findUniqueOrThrow({ where: { name: 'TIS' } });
     const s4545 = await prisma.seatSize.findFirstOrThrow({ where: { widthCm: 45, depthCm: 45 } });
     const storage = await prisma.location.findUniqueOrThrow({ where: { name: 'מחסן מבואה' } });
@@ -82,7 +82,7 @@ describe('reading an order document', () => {
     expect(addition.documentIds).toHaveLength(1);
     const file = await physio.get(`/purchase-documents/${addition.documentIds[0]}`);
     expect((file.body as PurchaseDocumentFile).dataUrl).toBe(PNG);
-    expect((await board.get(`/purchase-documents/${addition.documentIds[0]}`)).status).toBe(403);
+    expect((await board.get(`/purchase-documents/${addition.documentIds[0]}`)).status).toBe(200);
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: addition.id, action: 'wheelchairs.added' } });
     expect(audit.after).toMatchObject({ orderDocument: true });
     expect(JSON.stringify(audit.after)).not.toContain('iVBOR');

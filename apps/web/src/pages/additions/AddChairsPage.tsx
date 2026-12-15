@@ -14,6 +14,7 @@ import { newIdempotencyKey, useAddChairs } from '../../api/additions.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useReceiptReading } from '../../api/settings.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { Field } from '../../components/Field.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { buttonClass, cardClass, inputClass } from '../../components/ui.ts';
@@ -71,6 +72,10 @@ function WayCard({ icon, title, hint, chosen, onClick }: { icon: ReactNode; titl
  * chair form's fields, NewPrivateChairForm).
  */
 export function AddChairsPage() {
+  // Management adds chairs too (2026-12-15) – but only institution chairs (a private chair is assigned to
+  // its owner at once) and without printing; the single-chair form needs chairs.edit.
+  const canEditChairs = useCan('chairs.edit');
+  const canPrint = useCan('labels.print');
   const catalogs = useCatalogs();
   const reading = useReceiptReading();
   const add = useAddChairs();
@@ -169,10 +174,12 @@ export function AddChairsPage() {
           ) : null}
           <p className="text-navy-700">הכיסאות זמינים במחסן. כדאי להדביק על כל כיסא את הברקוד שלו.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass('primary')} onClick={() => navigate(`/labels?chairs=${done.chairIds.join(',')}`)}>
-              <Printer aria-hidden="true" className="size-5" />
-              הדפסת ברקודים
-            </button>
+            {canPrint ? (
+              <button type="button" className={buttonClass('primary')} onClick={() => navigate(`/labels?chairs=${done.chairIds.join(',')}`)}>
+                <Printer aria-hidden="true" className="size-5" />
+                הדפסת ברקודים
+              </button>
+            ) : null}
             <button type="button" className={buttonClass('secondary')} onClick={restart}>
               הוספה נוספת
             </button>
@@ -209,12 +216,14 @@ export function AddChairsPage() {
             onClick={() => setImporting(true)}
           />
         </div>
-        <Link to="/wheelchairs/new" className="inline-block text-sm text-teal-800 underline underline-offset-2">
-          הוספת כיסא בודד עם כל הפרטים (משענות, כיסא פרטי…)
-        </Link>
+        {canEditChairs ? (
+          <Link to="/wheelchairs/new" className="inline-block text-sm text-teal-800 underline underline-offset-2">
+            הוספת כיסא בודד עם כל הפרטים (משענות, כיסא פרטי…)
+          </Link>
+        ) : null}
       </section>
 
-      {way === 'manual' ? (
+      {way === 'manual' && canEditChairs ? (
         <fieldset className={`${cardClass} mb-4 p-4 sm:p-6`} data-addition-ownership>
           <legend className="sr-only">של מי הכיסא</legend>
           <p className="mb-2 font-medium text-navy-900">

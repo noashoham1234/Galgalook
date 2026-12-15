@@ -63,7 +63,7 @@ export function LoginPage() {
       {!serverError && auth.reason === 'logged-out' ? <FormAlert kind="info">יצאת מהמערכת.</FormAlert> : null}
       {!serverError && auth.reason === 'logged-out-all' ? <FormAlert kind="info">יצאת מכל המכשירים.</FormAlert> : null}
 
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form onSubmit={onSubmit} noValidate className="space-y-4 sm:space-y-5">
         <Field label="שם מלא" error={errors.fullName?.message}>
           {(p) => (
             <input
@@ -95,7 +95,7 @@ export function LoginPage() {
           {isSubmitting ? 'נכנסים…' : 'כניסה'}
         </button>
       </form>
-      <p className="mt-6 text-center">
+      <p className="mt-4 text-center sm:mt-6">
         <Link to="/forgot-password" className="font-medium text-teal-800 underline underline-offset-2 hover:text-teal-950">
           שכחתי סיסמה
         </Link>

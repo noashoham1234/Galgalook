@@ -114,6 +114,7 @@ describe('AppShell', () => {
       'פניות לפיזיותרפיה',
       'כיסאות גלגלים',
       'מחלקות',
+      'הוספת כיסאות',
       'בקשות לכיסאות',
       'ציוד נלווה',
       'תחזוקה',
@@ -122,9 +123,9 @@ describe('AppShell', () => {
       'ניהול משתמשים',
     ]);
     expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
-    // The phone bottom bar: the same four after "תפריט".
+    // The phone bottom bar (2026-12-15): three of them after "תפריט"; "מחלקות" is in the menu.
     const bar = screen.getByRole('navigation', { name: 'ניווט מהיר' });
-    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים', 'מחלקות']);
+    expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים']);
     view.unmount();
   });
 

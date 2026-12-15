@@ -82,11 +82,11 @@ const institution = () =>
       </DesktopOnly>
     ),
   }));
-// "הוספת כיסאות" (2026-12-07): by hand, from a scanned order document or from a CSV file.
+// "הוספת כיסאות" (2026-12-07): by hand, from a scanned order document or from a CSV file – management too (2026-12-15).
 const addChairs = () =>
   import('../pages/additions/AddChairsPage.tsx').then((m) => ({
     Component: () => (
-      <RequirePermission permission="chairs.edit">
+      <RequirePermission permission="chairs.add">
         <m.AddChairsPage />
       </RequirePermission>
     ),

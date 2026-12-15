@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router';
 import { useCatalogs } from '../../api/hooks.ts';
 import { ApiError } from '../../api/http.ts';
 import { useImportChairs } from '../../api/additions.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { buttonClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -36,6 +37,7 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
   const catalogs = useCatalogs();
   const importChairs = useImportChairs();
   const navigate = useNavigate();
+  const canPrint = useCan('labels.print');
   // The rows as read; matched to the catalog only once it is loaded (a file chosen at once must not be read against an empty catalog).
   const [raw, setRaw] = useState<{ name: string; rows: string[][] } | null>(null);
   const [allowed, setAllowed] = useState({ repeat: false, serial: false });
@@ -98,10 +100,12 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>
             סגירה
           </button>
-          <button type="button" className={buttonClass('primary')} data-autofocus onClick={() => navigate(`/labels?chairs=${done.chairs.map((c) => c.id).join(',')}`)}>
-            <Printer aria-hidden="true" className="size-5" />
-            הדפסת ברקודים
-          </button>
+          {canPrint ? (
+            <button type="button" className={buttonClass('primary')} data-autofocus onClick={() => navigate(`/labels?chairs=${done.chairs.map((c) => c.id).join(',')}`)}>
+              <Printer aria-hidden="true" className="size-5" />
+              הדפסת ברקודים
+            </button>
+          ) : null}
         </ModalFooter>
       </Modal>
     );

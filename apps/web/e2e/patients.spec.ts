@@ -213,7 +213,8 @@ test('dashboard (computer): per-model chart with legend and table view; 7 cards 
   const cards = region.getByRole('link');
   await expect(cards).toHaveCount(7);
   await expect(region.getByRole('link', { name: /כיסאות של מטופלים שעזבו/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'הוספת כיסא' })).toHaveCount(0);
+  // The dashboard itself has no add button (management adds chairs from the menu / the chair list since 2026-12-15).
+  await expect(page.getByRole('main').getByRole('link', { name: 'הוספת כיסא' })).toHaveCount(0);
   // The 3 storage rooms (tests may add more).
   expect(await page.locator('[data-storage-counts]').getByRole('link').count()).toBeGreaterThanOrEqual(3);
   await page.getByRole('link', { name: /^הוצאו משימוש/ }).click();

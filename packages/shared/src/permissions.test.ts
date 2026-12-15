@@ -20,9 +20,12 @@ describe('permissions (spec matrix)', () => {
     }
   });
 
-  it('management: only users and reports (view); no change to inventory', () => {
+  it('management: users, reports and adding chairs; no other change to inventory', () => {
     expect(can('management', 'users.manage')).toBe(true);
     expect(can('management', 'reports.view')).toBe(true);
+    // "הוספת כיסאות" (2026-12-15) – but no stocktake.
+    expect(can('management', 'chairs.add')).toBe(true);
+    expect(can('management', 'stocktake.count')).toBe(false);
     for (const p of ['chairs.edit', 'chairs.retire', 'assignments.manage', 'patients.edit', 'labels.print', 'requests.create'] as const) {
       expect(can('management', p)).toBe(false);
     }

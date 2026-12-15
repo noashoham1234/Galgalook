@@ -84,7 +84,7 @@ describe('adding chairs', () => {
     expect(await prisma.wheelchair.count()).toBe(3);
   });
 
-  it('an existing serial number (or one typed twice) needs a confirmation; a storage room only; management refused', async () => {
+  it('an existing serial number (or one typed twice) needs a confirmation; a storage room only; management may add chairs too (2026-12-15)', async () => {
     await manager.post('/wheelchair-additions', await body());
     const dup = await manager.post('/wheelchair-additions', await body());
     expect(dup.status).toBe(409);
@@ -95,7 +95,7 @@ describe('adding chairs', () => {
     const wrong = await manager.post('/wheelchair-additions', await body({ storageLocationId: dept.id, allowDuplicateSerials: true }));
     expect(wrong.status).toBe(400);
     expect(wrong.body.message).toBe(ADDITION_MESSAGES.storageMissing);
-    expect((await board.post('/wheelchair-additions', await body())).status).toBe(403);
+    expect((await board.post('/wheelchair-additions', await body({ allowDuplicateSerials: true }))).status).toBe(201);
   });
 
   it('patients waiting for that model + size get ONE "כיסא מתאים התפנה" per line', async () => {

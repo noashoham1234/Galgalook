@@ -3,6 +3,7 @@ import { BarChart3 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePhysioRequests, usePhysioRequestStats } from '../../api/physioRequests.ts';
+import { useAuth } from '../../auth/useAuth.ts';
 import { useCan } from '../../auth/useCan.ts';
 import { HBarChart } from '../../components/HBarChart.tsx';
 import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
@@ -100,7 +101,9 @@ export function PhysioRequestsPage() {
   const [tab, setTab] = useState<Tab>('open');
   const [mine, setMine] = useState(false);
   const [sending, setSending] = useState(false);
-  const requests = usePhysioRequests({ tab, mine: canSend && mine });
+  const auth = useAuth();
+  const isManagement = auth.status === 'authenticated' && auth.user.role === 'management';
+  const requests = usePhysioRequests({ tab, mine: canSend && !isManagement && mine });
   const highlight = params.get('request');
 
   // From the bell ("?request=<id>"): the request window opens, and the row is scrolled to and marked.
@@ -153,7 +156,8 @@ export function PhysioRequestsPage() {
             </button>
           ))}
         </div>
-        {canSend ? (
+        {/* "רק שלי" – not for management (user, 2026-12-15: one person sends, all of them are hers). Nobody else sends. */}
+        {canSend && !isManagement ? (
           <label className="flex min-h-11 items-center gap-2 font-medium text-navy-900">
             <input type="checkbox" className="size-5 accent-teal-700" checked={mine} onChange={(e) => setMine(e.target.checked)} data-physio-mine />
             רק שלי

@@ -6,7 +6,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { ReceiptsService } from './receipts.service.ts';
 
 /** "הוספת כיסאות" (2026-12-07): chairs.edit, like adding one chair. */
-@RequirePermission('chairs.edit')
+@RequirePermission('chairs.add')
 @Controller('wheelchair-additions')
 export class ReceiptsController {
   constructor(private readonly additions: ReceiptsService) {}

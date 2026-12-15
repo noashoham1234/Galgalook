@@ -173,7 +173,7 @@ export function WheelchairListPage() {
   // review, computer and phone); the print bar appears once something is chosen.
   const phone = useIsPhone();
   const selectable = useCan('labels.print');
-  const canAddChairs = useCan('chairs.edit');
+  const canAddChairs = useCan('chairs.add');
   const [selecting, setSelecting] = useState(false);
   const stopSelecting = () => {
     setSelecting(false);

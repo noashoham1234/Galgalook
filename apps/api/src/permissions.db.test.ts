@@ -192,7 +192,8 @@ const cases: Case[] = [
   { name: 'see the active request of a patient (chair picker)', allowed: EDITORS, run: (a) => a.get(`/patients/${ids.patient}/active-request`) },
   {
     name: 'add chairs ("הוספת כיסאות")',
-    allowed: EDITORS,
+    // Management too (2026-12-15).
+    allowed: ALL,
     run: (a) =>
       a.post('/wheelchair-additions', {
         idempotencyKey: `permissions-${unique()}-${Date.now()}`,
@@ -203,13 +204,15 @@ const cases: Case[] = [
   },
   {
     name: 'read a scanned order document',
-    allowed: EDITORS,
+    // Management too (2026-12-15).
+    allowed: ALL,
     run: (a) =>
       a.post('/receipt-scans', { file: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }),
   },
   {
     name: 'open a kept order document',
-    allowed: EDITORS,
+    // Management too (2026-12-15).
+    allowed: ALL,
     run: async (a) => {
       const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
       const addition = await prisma.receipt.create({
@@ -276,7 +279,8 @@ const cases: Case[] = [
   },
   {
     name: 'import chairs from a CSV file (5e)',
-    allowed: EDITORS,
+    // Management too (2026-12-15).
+    allowed: ALL,
     run: (a) =>
       a.post('/wheelchair-imports', {
         fileName: 'הרשאות.csv',

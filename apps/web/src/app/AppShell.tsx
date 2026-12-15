@@ -92,7 +92,7 @@ function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {/* Right to left (2026-12-02): תפריט · מחלקות · סריקת ברקוד · כיסאות גלגלים. */}
-      <ul className={items.length === 4 ? 'grid grid-cols-5' : 'grid grid-cols-4'}>
+      <ul className="grid grid-cols-4">
         <li>
           <button
             type="button"

@@ -63,3 +63,23 @@ test('every phone form can be scrolled to its end above the bottom bar (2026-12-
     }).toPass({ timeout: 10_000 });
   }
 });
+
+test('the login screen fits the phone screen without scrolling; the logo ~35px, the subtitle ~14px (2026-12-15)', async ({ page }) => {
+  await page.goto('/login');
+  const logo = page.locator('[data-auth-brand] img[data-app-logo]');
+  await expect(logo).toBeVisible();
+  const h = (await logo.boundingBox())!.height;
+  expect(h).toBeGreaterThanOrEqual(34);
+  expect(h).toBeLessThanOrEqual(36);
+  const subtitle = page.locator('[data-auth-brand] p');
+  const size = await subtitle.evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+  expect(size).toBeGreaterThanOrEqual(13);
+  expect(size).toBeLessThanOrEqual(15);
+  // Everything up to "שכחתי סיסמה" is on the screen, and the page does not scroll.
+  const viewport = page.viewportSize()!;
+  for (const target of [page.getByRole('button', { name: 'כניסה' }), page.getByRole('link', { name: 'שכחתי סיסמה' })]) {
+    const b = (await target.boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(viewport.height);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
+});

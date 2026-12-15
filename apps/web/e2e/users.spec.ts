@@ -145,8 +145,10 @@ test('management: view-only on chairs (actions not shown), may manage users', as
   await loginViaApi(page, BOARD);
   await page.goto('/wheelchairs');
   await expect(page.getByRole('heading', { level: 1, name: 'כיסאות גלגלים' })).toBeVisible();
+  // Management may ADD chairs (2026-12-15): the list's "הוספת כיסאות" + the menu item; no other chair action.
   await expect(page.getByRole('button', { name: /הוספת כיסא/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /הוספת כיסא/ })).toHaveCount(0);
+  await expect(page.locator('[data-header-main]').getByRole('link', { name: 'הוספת כיסאות' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'הוספת כיסאות' })).toBeVisible();
   // No selection for QR labels either (management cannot print).
   await expect(page.locator('[data-selection-mode]')).toHaveCount(0);
   // No greyed-out buttons and no "no permission" hints anywhere (decided 2026-11-29).

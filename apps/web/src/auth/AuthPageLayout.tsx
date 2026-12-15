@@ -6,15 +6,16 @@ import { BrandLogo } from '../components/BrandLogo.tsx';
 /** Centered card with the Wheelit logo, for the login and change-password screens. */
 export function AuthPageLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main id="main" className="flex min-h-dvh items-center justify-center bg-[#f8fafc] px-4 py-10">
+    <main id="main" className="flex min-h-dvh items-center justify-center bg-[#f8fafc] px-4 py-4 sm:py-8">
       <div className="w-full max-w-md">
-        {/* The logo in the middle (user, 2026-12-15). */}
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <BrandLogo className="h-14" />
-          <p className="text-sm text-navy-600">ניהול כיסאות גלגלים</p>
+        {/* The logo in the middle (user, 2026-12-15): ~35px on a phone, ~42px on a computer, the subtitle
+            small (~14px) and close – the whole card fits on a phone screen without scrolling. */}
+        <div className="mb-3 flex flex-col items-center gap-0.5 sm:mb-4" data-auth-brand>
+          <BrandLogo className="h-[35px] sm:h-[42px]" />
+          <p className="text-[0.78rem] leading-tight text-navy-600">ניהול כיסאות גלגלים</p>
         </div>
-        <section className={`${cardClass} p-6 sm:p-8`} aria-labelledby="auth-title">
-          <h1 id="auth-title" className="mb-6 text-xl font-bold text-navy-950">
+        <section className={`${cardClass} p-5 sm:p-8`} aria-labelledby="auth-title">
+          <h1 id="auth-title" className="mb-4 text-xl font-bold text-navy-950 sm:mb-6">
             {title}
           </h1>
           {children}

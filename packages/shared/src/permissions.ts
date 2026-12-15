@@ -17,6 +17,8 @@ export const PERMISSIONS = {
   'reports.view': ['physiotherapist', 'physio_manager', 'management'],
   /** Add / edit chairs, move to repair and back, move between storage rooms. */
   'chairs.edit': ['physiotherapist', 'physio_manager'],
+  /** "הוספת כיסאות" (by hand, a scanned order document, a CSV file): management too (user, 2026-12-15). Editing a chair stays chairs.edit. */
+  'chairs.add': ['physiotherapist', 'physio_manager', 'management'],
   'chairs.retire': ['physio_manager'],
   'assignments.manage': ['physiotherapist', 'physio_manager'],
   /** QR labels and patient name labels. */
