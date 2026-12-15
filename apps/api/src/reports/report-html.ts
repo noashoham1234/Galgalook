@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { PARTIAL_PERIOD_NOTE, REPORT_APP_NAME, REPORT_NAMES_WARNING, reportHeaderLines, type ReportCell, type ReportColumn, type ReportView } from '@galgalook/shared';
-import { APP_LOGO_PNG_BASE64 } from './app-logo.ts';
+import { WHEELIT_LOGO_SVG_BASE64 } from './wheelit-logo.ts';
 
 /**
  * The report as one HTML page for the PDF ("שמירה כ-PDF", user 2026-12-09) – the same layout as the
- * screen and the printed page: the institution's logo + name on the right, GalgaLook's on the left,
+ * screen and the printed page: the institution's logo + name on the right, Wheelit's on the left,
  * the header lines, the warning of a report with patient names, notes, tables (headers repeat on
  * every page, rows never split). Hebrew in the Heebo font, embedded, so the server needs no fonts.
  * Every text from the database is escaped. Decorator-free.
@@ -86,7 +86,7 @@ header { border-bottom: 2px solid #1b3354; padding-bottom: 8pt; margin-bottom: 1
 .brands { display: flex; justify-content: space-between; align-items: center; gap: 12pt; margin-bottom: 10pt; }
 .brand { display: flex; align-items: center; gap: 8pt; min-height: 40pt; font-weight: 600; font-size: 12pt; }
 .brand img { height: 40pt; width: auto; max-width: 120pt; object-fit: contain; border-radius: 8pt; }
-.brand img.app { width: 40pt; }
+.brand img.app { height: 34pt; width: auto; max-width: none; border-radius: 0; }
 .details { text-align: center; }
 h2 { margin: 0 0 3pt; font-size: 17pt; }
 .line { margin: 1pt 0; }
@@ -117,7 +117,7 @@ figcaption { font-weight: 700; font-size: 11pt; margin-bottom: 4pt; }
 <header>
   <div class="brands">
     <div class="brand">${institution.logo ? `<img src="${escapeHtml(institution.logo)}" alt="">` : ''}${header.institution ? `<span>${escapeHtml(header.institution)}</span>` : ''}</div>
-    <div class="brand"><span>${REPORT_APP_NAME}</span><img class="app" src="data:image/png;base64,${APP_LOGO_PNG_BASE64}" alt="${REPORT_APP_NAME}"></div>
+    <div class="brand"><img class="app" src="data:image/svg+xml;base64,${WHEELIT_LOGO_SVG_BASE64}" alt="${REPORT_APP_NAME}"></div>
   </div>
   <div class="details">
     <h2>${escapeHtml(view.title)}</h2>

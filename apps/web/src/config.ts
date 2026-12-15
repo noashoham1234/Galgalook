@@ -10,5 +10,5 @@ export const config = {
   dataSource: (import.meta.env.VITE_DATA_SOURCE ?? 'http') as 'mock' | 'http',
 } as const;
 
-export const APP_NAME_HE = 'גלגלוק';
-export const APP_NAME_EN = 'GalgaLook';
+/** The product name (user, 2026-12-15) – the logo itself is components/BrandLogo.tsx. */
+export const APP_NAME = 'Wheelit';

@@ -12,7 +12,7 @@ test('app loads in Hebrew RTL and the main inventory flow works', async ({ page 
   // Hebrew + RTL document
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'he');
-  await expect(page).toHaveTitle('גלגלוק');
+  await expect(page).toHaveTitle('Wheelit');
 
   // Dashboard with the visible demo-data badge
   await expect(homeHeading(page)).toBeVisible();
@@ -46,7 +46,8 @@ test('web app manifest is Hebrew and RTL', async ({ request }) => {
   const response = await request.get('/manifest.webmanifest');
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
-  expect(manifest.short_name).toBe('גלגלוק');
+  expect(manifest.name).toBe('Wheelit');
+  expect(manifest.short_name).toBe('Wheelit');
   expect(manifest.lang).toBe('he');
   expect(manifest.dir).toBe('rtl');
   expect(manifest.display).toBe('standalone');

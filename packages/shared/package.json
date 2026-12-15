@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared domain types, validation schemas and pure business rules for GalgaLook",
+  "description": "Shared domain types, validation schemas and pure business rules for Wheelit",
   "exports": {
     ".": "./src/index.ts",
     "./demo": "./src/demo.ts"

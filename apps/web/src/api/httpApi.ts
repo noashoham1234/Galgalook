@@ -1,7 +1,7 @@
 import { toWheelchairSearchParams, type WheelchairFormValues, type WheelchairQuery } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 import { ApiError } from './http.ts';
-import { NotFoundError, type GalgaLookApi } from './types.ts';
+import { NotFoundError, type WheelitApi } from './types.ts';
 
 /** A 404 from the API becomes NotFoundError, which the chair page shows as "הכיסא לא נמצא". */
 async function notFoundAware<T>(request: Promise<T>): Promise<T> {
@@ -14,7 +14,7 @@ async function notFoundAware<T>(request: Promise<T>): Promise<T> {
 }
 
 /** The real data source: the NestJS API (always as the logged-in user). */
-export function createHttpApi(): GalgaLookApi {
+export function createHttpApi(): WheelitApi {
   return {
     getCatalogs: () => authedRequest('/catalogs'),
     listWheelchairs: (query: WheelchairQuery) => {

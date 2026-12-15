@@ -1,4 +1,4 @@
-# GalgaLook (גלגלוק)
+# Wheelit
 
 Hebrew-first wheelchair inventory and assignment system for a single nursing home with multiple departments and storage rooms. One web application that staff use on Windows desktops and install on phones as a PWA.
 

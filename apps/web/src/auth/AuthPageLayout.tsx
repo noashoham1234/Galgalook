@@ -1,19 +1,17 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cardClass } from '../components/ui.ts';
-import { APP_NAME_HE } from '../config.ts';
+import { BrandLogo } from '../components/BrandLogo.tsx';
 
-/** Centered card with the app name, for the login and change-password screens. */
+/** Centered card with the Wheelit logo, for the login and change-password screens. */
 export function AuthPageLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main id="main" className="flex min-h-dvh items-center justify-center bg-[#f8fafc] px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-3">
-          <img src="/icons/favicon.svg" alt="" aria-hidden="true" className="size-12 rounded-xl" />
-          <div>
-            <p className="text-2xl font-bold text-navy-900">{APP_NAME_HE}</p>
-            <p className="text-sm text-navy-600">ניהול כיסאות גלגלים</p>
-          </div>
+        {/* The logo in the middle (user, 2026-12-15). */}
+        <div className="mb-6 flex flex-col items-center gap-2">
+          <BrandLogo className="h-14" />
+          <p className="text-sm text-navy-600">ניהול כיסאות גלגלים</p>
         </div>
         <section className={`${cardClass} p-6 sm:p-8`} aria-labelledby="auth-title">
           <h1 id="auth-title" className="mb-6 text-xl font-bold text-navy-950">

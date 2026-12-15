@@ -64,10 +64,10 @@ describe('mobile phone and the ready-made temporary-password message', () => {
 
   it('builds the two messages (new user / reset), bold only in WhatsApp, and the links (nothing is sent by the system)', () => {
     expect(temporaryPasswordMessage('נועה שהם', 'jq9c-8ht3-aif6', 'created', 'whatsapp')).toBe(
-      ['שלום נועה שהם,', 'נפתח לך משתמש במערכת גלגלוק!', 'שם לכניסה: *נועה שהם*', 'סיסמה זמנית לכניסה: *jq9c-8ht3-aif6*', 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
+      ['שלום נועה שהם,', 'נפתח לך משתמש במערכת Wheelit!', 'שם לכניסה: *נועה שהם*', 'סיסמה זמנית לכניסה: *jq9c-8ht3-aif6*', 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
     );
     expect(temporaryPasswordMessage('נועה שהם', 'jq9c-8ht3-aif6', 'reset', 'sms')).toBe(
-      ['שלום נועה שהם,', 'הסיסמה שלך במערכת גלגלוק אופסה.', 'שם לכניסה: נועה שהם', 'סיסמה זמנית לכניסה: jq9c-8ht3-aif6', 'בכניסה הבאה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
+      ['שלום נועה שהם,', 'הסיסמה שלך במערכת Wheelit אופסה.', 'שם לכניסה: נועה שהם', 'סיסמה זמנית לכניסה: jq9c-8ht3-aif6', 'בכניסה הבאה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n'),
     );
     expect(whatsAppLink('+972501234567', 'שלום', 'phone')).toBe('https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D');
     expect(whatsAppLink('+972501234567', 'a b', 'computer')).toBe('https://web.whatsapp.com/send?phone=972501234567&text=a%20b');

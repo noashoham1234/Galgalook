@@ -16,7 +16,7 @@ type ScanState = 'starting' | 'scanning' | 'found' | 'error';
 
 /**
  * "סריקת ברקוד": on a phone the camera reads a chair label and opens the chair
- * page (through /c/<token>); a QR that is not a GalgaLook label is ignored
+ * page (through /c/<token>); a QR that is not a Wheelit label is ignored
  * with a note. The chair code can always be typed instead.
  */
 export function ScanPage() {
@@ -101,7 +101,7 @@ function CameraScan() {
           </p>
           {foreignCode && state === 'scanning' ? (
             <p role="alert" className="mt-2 rounded-lg bg-amber-50 p-3 text-center text-amber-900 ring-1 ring-amber-200">
-              הקוד שנסרק אינו מדבקת כיסא של גלגלוק.
+              הקוד שנסרק אינו מדבקת כיסא של Wheelit.
             </p>
           ) : null}
           {state === 'error' && errorKind ? (

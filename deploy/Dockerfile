@@ -1,4 +1,4 @@
-# GalgaLook – production images (Phase 6e). Built from the repo root:
+# Wheelit – production images (Phase 6e). Built from the repo root:
 #   docker compose -f docker-compose.prod.yml --env-file .env.production build
 # Two images: "api" (NestJS + Prisma + Chromium for PDF reports) and "web" (Caddy: the site + HTTPS).
 

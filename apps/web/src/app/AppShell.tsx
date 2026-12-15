@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigation } from 'react-router'
 import { DemoBadge } from '../components/DemoBadge.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
-import { APP_NAME_HE } from '../config.ts';
+import { BrandLogo } from '../components/BrandLogo.tsx';
 import { can } from '@galgalook/shared';
 import { useAuth } from '../auth/useAuth.ts';
 import { useIsPhone } from '../lib/device.ts';
@@ -12,10 +12,6 @@ import { BackButton, BackProvider } from './BackButton.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
 import { allNavItems, mobilePrimaryPathsFor, navGroupsFor, type NavItem } from './navigation.ts';
 import { HeaderUserMenu, UserPanel } from './UserPanel.tsx';
-
-function Logo({ className = '' }: { className?: string }) {
-  return <img src="/icons/favicon.svg" alt="" aria-hidden="true" className={`size-9 rounded-lg ${className}`} />;
-}
 
 function SideNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const Icon = item.icon;
@@ -51,12 +47,10 @@ function SideNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const groups = useVisibleNavGroups();
   return (
     <>
-      <div className="flex items-center gap-3 px-4 py-5">
-        <Logo />
-        <div>
-          <p className="text-xl font-bold text-white">{APP_NAME_HE}</p>
-          <p className="text-sm text-navy-200">ניהול כיסאות גלגלים</p>
-        </div>
+      {/* The navy strip: the white logo (user, 2026-12-15). */}
+      <div className="px-4 py-5">
+        <BrandLogo variant="white" className="h-7" />
+        <p className="mt-1.5 text-sm text-navy-200">ניהול כיסאות גלגלים</p>
       </div>
       <nav aria-label="ניווט ראשי" className="flex-1 px-3 pb-6">
         {/* Small group titles; a group with nothing to show is left out (useVisibleNavGroups). */}
@@ -171,10 +165,8 @@ export function AppShell() {
             aria-haspopup="dialog"
             className="-ms-2 flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-navy-50 lg:hidden"
           >
-            <Logo className="size-8" />
-            {/* A phone shows only the logo (nothing is cut or covered); the name from 640px up. */}
-            <span className="hidden text-lg font-bold text-navy-900 sm:inline">{APP_NAME_HE}</span>
-            <span className="sr-only sm:hidden">{APP_NAME_HE}</span>
+            {/* The white top bar: the logo on a light background (2026-12-15); its alt "Wheelit" names the button. */}
+            <BrandLogo className="h-7" />
             <span className="sr-only"> – פתיחת התפריט</span>
           </button>
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-3">

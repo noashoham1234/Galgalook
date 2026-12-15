@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "GalgaLook (גלגלוק) - wheelchair inventory and assignment system",
+  "description": "Wheelit - wheelchair inventory and assignment system",
   "workspaces": [
     "packages/shared",
     "apps/api",

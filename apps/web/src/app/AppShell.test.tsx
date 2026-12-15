@@ -53,9 +53,9 @@ describe('AppShell', () => {
     expect(within(account).getByRole('button', { name: 'יציאה' })).toBeInTheDocument();
   });
 
-  it('shows the Hebrew app name and, in demo mode, the demo-data badge', async () => {
+  it('shows the Wheelit logo and, in demo mode, the demo-data badge', async () => {
     renderShell();
-    expect(screen.getAllByText('גלגלוק').length).toBeGreaterThan(0);
+    expect(screen.getAllByAltText('Wheelit').length).toBeGreaterThan(0);
     expect(await screen.findByText('נתוני הדגמה')).toBeInTheDocument();
   });
 
@@ -161,7 +161,7 @@ describe('AppShell', () => {
   it('on phones, the logo and app name in the top bar open the full menu', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(screen.getByRole('button', { name: /גלגלוק – פתיחת התפריט/ }));
+    await user.click(screen.getByRole('button', { name: /Wheelit – פתיחת התפריט/ }));
     const dialog = screen.getByRole('dialog', { name: 'תפריט' });
     expect(within(dialog).getByRole('navigation', { name: 'ניווט ראשי' })).toBeInTheDocument();
     await user.keyboard('{Escape}');

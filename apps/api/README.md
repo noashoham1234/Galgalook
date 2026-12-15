@@ -1,4 +1,4 @@
-# apps/api – GalgaLook API
+# apps/api – Wheelit API
 
 NestJS 12 (ESM) + Prisma 7 + PostgreSQL 18 (Docker). Status: **Phase 2 complete** – login, roles,
 user management, chairs, patients, departments and storage rooms, audit log.

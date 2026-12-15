@@ -20,7 +20,7 @@ export function PwaUpdatePrompt() {
       className="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-md flex-wrap items-center gap-3 rounded-xl border border-navy-200 bg-white p-4 shadow-xl lg:bottom-6"
     >
       <RefreshCw aria-hidden="true" className="size-5 text-teal-700" />
-      <p className="flex-1 font-medium text-navy-900">גרסה חדשה של גלגלוק זמינה.</p>
+      <p className="flex-1 font-medium text-navy-900">גרסה חדשה של Wheelit זמינה.</p>
       <button type="button" className={buttonClass('ghost')} onClick={() => setNeedRefresh(false)}>
         אחר כך
       </button>

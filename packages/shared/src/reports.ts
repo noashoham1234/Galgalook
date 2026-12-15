@@ -252,7 +252,7 @@ export const REPORT_NOT_ASSIGNED = 'לא משויך';
 export const REPORT_PATIENT_COLUMN = 'מטופל/ת';
 
 /** The app's own name in the report header (left side, next to its logo). */
-export const REPORT_APP_NAME = 'גלגלוק';
+export const REPORT_APP_NAME = 'Wheelit';
 
 export const REPORT_EXPORT_FORMATS = ['xlsx', 'pdf', 'print'] as const;
 export type ReportExportFormat = (typeof REPORT_EXPORT_FORMATS)[number];

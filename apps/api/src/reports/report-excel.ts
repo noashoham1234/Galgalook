@@ -6,7 +6,7 @@ import type { CellObject, Row } from 'write-excel-file/node';
 
 /**
  * The report as an Excel file (Phase 6b): one right-to-left sheet "דוח" – the institution's logo and
- * name on the right and GalgaLook's on the left (user, 2026-12-09), the header lines (report, period,
+ * name on the right and Wheelit's on the left (user, 2026-12-09), the header lines (report, period,
  * department, produced at / by, the warning of a report with patient names), the notes, then every table with
  * its title, a bold header row and the "סה״כ" row. Numbers are numbers, dates are real dates
  * (DD/MM/YYYY), chair codes are text. Decorator-free.
@@ -64,7 +64,7 @@ export async function reportToExcel(view: ReportView, institution: ExcelInstitut
     });
   }
 
-  // Row 1: the logos (institution on the right = column A, GalgaLook on the left = the last column);
+  // Row 1: the logos (institution on the right = column A, Wheelit on the left = the last column);
   // row 2: the names under them. Then the header lines and the notes.
   const last = widest;
   const nameRow: Row = Array.from({ length: last }, () => null);

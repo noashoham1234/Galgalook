@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "GalgaLook API (NestJS + Prisma + PostgreSQL)",
+  "description": "Wheelit API (NestJS + Prisma + PostgreSQL)",
   "scripts": {
     "postinstall": "prisma generate",
     "setup:env": "node scripts/setup-env.ts",

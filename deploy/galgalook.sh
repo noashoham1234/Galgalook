@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GalgaLook – running the production server (Phase 6e). Run from the main folder:
+# Wheelit – running the production server (Phase 6e). Run from the main folder:
 #   ./deploy/galgalook.sh <command>
 # Commands: start · stop · status · logs [api|web|db] · first-admin · backup · restore <file> [name] · update
 set -euo pipefail
@@ -24,7 +24,7 @@ backup() {
 case "${1:-}" in
   start)
     "${COMPOSE[@]}" up -d --build
-    echo "✔ גלגלוק פועלת: ${PUBLIC_APP_URL}"
+    echo "✔ Wheelit פועלת: ${PUBLIC_APP_URL}"
     ;;
   stop)
     "${COMPOSE[@]}" stop

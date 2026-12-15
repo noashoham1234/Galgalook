@@ -3,7 +3,7 @@ import { formatReportDate, type AccessibilityStatementInfo } from '@galgalook/sh
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { rawRequest } from '../../api/http.ts';
-import { AppLogoMark } from '../../components/AppLogoMark.tsx';
+import { BrandLogo } from '../../components/BrandLogo.tsx';
 import { cardClass } from '../../components/ui.ts';
 
 /**
@@ -26,15 +26,14 @@ export function AccessibilityStatementPage() {
     <main id="main" className="min-h-dvh bg-[#f8fafc] px-4 py-8">
       <div className="mx-auto max-w-3xl">
         <div className="mb-6 flex items-center gap-3">
-          <AppLogoMark className="size-12 rounded-xl" />
-          <p className="text-2xl font-bold text-navy-900">גלגלוק</p>
+          <BrandLogo className="h-12" />
         </div>
         <article className={`${cardClass} p-6 leading-relaxed text-navy-900 sm:p-8`} aria-labelledby="statement-title" data-accessibility-statement>
           <h1 id="statement-title" className="text-2xl font-bold text-navy-950">
             הצהרת נגישות
           </h1>
           <p className="mt-3">
-            גלגלוק היא מערכת לניהול כיסאות גלגלים ולשיוך שלהם למטופלים{institution ? ` ב${institution}` : ''}. המערכת משמשת את צוות המוסד, במחשב
+            Wheelit היא מערכת לניהול כיסאות גלגלים ולשיוך שלהם למטופלים{institution ? ` ב${institution}` : ''}. המערכת משמשת את צוות המוסד, במחשב
             ובטלפון.
           </p>
 
@@ -113,7 +112,7 @@ export function AccessibilityStatementPage() {
         <p className="mt-6">
           <Link to="/" className="inline-flex items-center gap-1.5 font-medium text-teal-800 underline underline-offset-2 hover:text-teal-950">
             <ArrowRight aria-hidden="true" className="size-4" />
-            חזרה לגלגלוק
+            חזרה ל-Wheelit
           </Link>
         </p>
       </div>

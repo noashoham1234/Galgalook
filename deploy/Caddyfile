@@ -1,4 +1,4 @@
-# GalgaLook – the web server (Phase 6e): the site, the API behind it, and automatic HTTPS.
+# Wheelit – the web server (Phase 6e): the site, the API behind it, and automatic HTTPS.
 # SITE_ADDRESS = the site's address, e.g. galgalook.example.org (a real certificate from Let's Encrypt),
 # or "localhost" for a local test (Caddy's own certificate).
 {

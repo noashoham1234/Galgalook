@@ -1,5 +1,5 @@
 /**
- * The GalgaLook logo for report headers (Excel image, PDF) – a copy of
+ * The Wheelit logo for report headers (Excel image, PDF) – a copy of
  * apps/web/public/icons/pwa-192x192.png (192 × 192 PNG). `app-logo.test.ts` fails when the icon is
  * replaced (`npm run icons`) and this copy is not – then paste the new file's base64 here.
  */

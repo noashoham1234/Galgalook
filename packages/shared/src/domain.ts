@@ -1,5 +1,5 @@
 /**
- * Core domain types for GalgaLook.
+ * Core domain types for Wheelit.
  *
  * These types describe the data the UI works with. In Phase 2 the NestJS API
  * and Prisma schema will be designed to match them (or they will be updated

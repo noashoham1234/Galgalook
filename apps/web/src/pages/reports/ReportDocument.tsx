@@ -1,14 +1,14 @@
 import { Fragment } from 'react';
 import { HBarChart } from '../../components/HBarChart.tsx';
-import { PARTIAL_PERIOD_NOTE, REPORT_APP_NAME, REPORT_NAMES_WARNING, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
+import { PARTIAL_PERIOD_NOTE, REPORT_NAMES_WARNING, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
 import { TriangleAlert } from 'lucide-react';
-import { AppLogoMark } from '../../components/AppLogoMark.tsx';
+import { BrandLogo } from '../../components/BrandLogo.tsx';
 
 /**
  * One report as a document (Phase 6a): the header the Ministry of Health audits need – the
  * institution's name and logo, the report, the period, the department, when and by whom it was
  * produced – then the notes and the tables. The same component prints (6b). The institution's logo
- * and name on the right, GalgaLook's on the left (user, 2026-12-09). Patient names only when the
+ * and name on the right, Wheelit's on the left (user, 2026-12-09). Patient names only when the
  * report was asked "כולל שמות מטופלים" – then the warning line says so.
  */
 export function ReportDocument({
@@ -25,16 +25,15 @@ export function ReportDocument({
   return (
     <article className="space-y-6" aria-labelledby={`${idPrefix}-title`} data-report={view.kind}>
       <header className="space-y-1 border-b-2 border-navy-900 pb-4 text-center" data-report-header>
-        {/* Top row (user, 2026-12-09): the institution on the right, GalgaLook on the left – the same
-            logo height (rounded corners) and the same name size. */}
+        {/* Top row (user, 2026-12-09): the institution on the right, the Wheelit logo on the left (the brand
+            file as it is, 2026-12-15) – the same height. */}
         <div className="mb-4 flex items-center justify-between gap-6 text-start">
           <div className="flex min-h-14 min-w-0 items-center gap-3" data-report-institution>
             {institution.logo ? <img src={institution.logo} alt="" className="h-14 w-auto max-w-40 shrink-0 rounded-xl object-contain" /> : null}
             {header.institution ? <p className="text-lg font-semibold text-navy-800">{header.institution}</p> : null}
           </div>
-          <div className="flex min-h-14 shrink-0 items-center gap-3" data-report-app>
-            <p className="text-lg font-semibold text-navy-800">{REPORT_APP_NAME}</p>
-            <AppLogoMark className="size-14 shrink-0 rounded-xl" />
+          <div className="flex min-h-14 shrink-0 items-center" data-report-app>
+            <BrandLogo className="h-12" />
           </div>
         </div>
         <h2 id={`${idPrefix}-title`} className="text-2xl font-bold text-navy-950">

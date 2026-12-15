@@ -106,7 +106,7 @@ export interface AuthTokenResponse {
   /** Seconds until the access token expires. */
   expiresIn: number;
   user: AuthUser;
-  /** Only for native apps (header X-GalgaLook-Client: native). Browsers get an httpOnly cookie instead. */
+  /** Only for native apps (header x-galgalook-client: native). Browsers get an httpOnly cookie instead. */
   refreshToken?: string;
 }
 

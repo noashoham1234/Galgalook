@@ -113,7 +113,7 @@ export function temporaryPasswordMessage(
   const bold = (text: string) => (channel === 'whatsapp' ? `*${text}*` : text);
   return [
     `שלום ${fullName},`,
-    kind === 'created' ? 'נפתח לך משתמש במערכת גלגלוק!' : 'הסיסמה שלך במערכת גלגלוק אופסה.',
+    kind === 'created' ? 'נפתח לך משתמש במערכת Wheelit!' : 'הסיסמה שלך במערכת Wheelit אופסה.',
     `שם לכניסה: ${bold(fullName)}`,
     `סיסמה זמנית לכניסה: ${bold(temporaryPassword)}`,
     kind === 'created' ? 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.' : 'בכניסה הבאה תתבקש/י לבחור סיסמה חדשה.',

@@ -71,7 +71,7 @@ function main(): void {
 
   const header = existing
     ? ''
-    : '# GalgaLook local settings – created by "npm run setup:env".\n# Contains secrets: never commit or share this file.\n';
+    : '# Wheelit local settings – created by "npm run setup:env".\n# Contains secrets: never commit or share this file.\n';
   const separator = existing && !existing.endsWith('\n') ? '\n' : '';
   const body = added.map((e) => `${e.key}=${e.value}`).join('\n') + '\n';
   writeFileSync(envPath, existing + separator + header + body, 'utf8');

@@ -1,4 +1,4 @@
-// GalgaLook database schema (PostgreSQL).
+// Wheelit database schema (PostgreSQL).
 // Conventions: UUID v7 primary keys, snake_case table/column names, created_at/updated_at.
 // Rules that Prisma cannot express (partial unique indexes, CHECK constraints)
 // are added as raw SQL in the migration files – see prisma/migrations.

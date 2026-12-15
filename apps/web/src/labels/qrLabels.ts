@@ -24,7 +24,7 @@ export interface QrLabelTemplate {
   tieHole: boolean;
   /** Safe area inside each label: nothing is drawn closer to the edge. */
   paddingMm: number;
-  /** "גלגלוק" at the top. */
+  /** "Wheelit" at the top. */
   titleSizePt: number;
   /** The chair code under the QR (shrinks to fit the label width if needed). */
   codeSizePt: number;
@@ -113,7 +113,7 @@ export function qrLabelItems(t: QrLabelTemplate, cell: Cell, label: QrLabelData)
   const items: PageItem[] = [];
   if (t.tieHole) items.push({ kind: 'circle', cx, cy: cell.y + p + 2.5, r: 2.5, color: CUT, lineWidthMm: 0.3 });
   items.push(
-    { kind: 'text', x: cx, y: top + titleMm * 1.07, text: 'גלגלוק', sizePt: t.titleSizePt, font: 'sans-bold', align: 'center', color: NAVY },
+    { kind: 'text', x: cx, y: top + titleMm * 1.07, text: 'Wheelit', sizePt: t.titleSizePt, font: 'sans-bold', align: 'center', color: NAVY },
     { kind: 'qr', x: cx - qrSize / 2, y: top + titleBlock + 2, size: qrSize, value: label.link },
     {
       kind: 'text',

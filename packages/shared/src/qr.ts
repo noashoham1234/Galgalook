@@ -28,7 +28,7 @@ export function chairQrLink(baseUrl: string, token: string): string {
 }
 
 /**
- * Reads the chair token from scanned text: a GalgaLook link from ANY address
+ * Reads the chair token from scanned text: a Wheelit link from ANY address
  * (labels printed on a test address still work in the in-app scanner), a
  * path "/c/<token>", or the bare token. Returns null for anything else.
  */
@@ -47,7 +47,7 @@ export function parseChairQrText(text: string): string | null {
 }
 
 /** Shown when a scanned or opened token belongs to no chair. */
-export const QR_NOT_FOUND_MESSAGE = 'המדבקה לא מזוהה. ייתכן שהוחלפה במדבקה חדשה, או שהקוד אינו של גלגלוק.';
+export const QR_NOT_FOUND_MESSAGE = 'המדבקה לא מזוהה. ייתכן שהוחלפה במדבקה חדשה, או שהקוד אינו של Wheelit.';
 
 /** Answer of GET /wheelchairs/by-qr/:token – only the id, nothing about the patient. */
 export interface QrLookupResult {

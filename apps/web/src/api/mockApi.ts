@@ -24,7 +24,7 @@ import {
   NotFoundError,
   type AssignmentView,
   type DashboardSummary,
-  type GalgaLookApi,
+  type WheelitApi,
   type LocationEventView,
   type WheelchairDetail,
   type WheelchairListItem,
@@ -55,7 +55,7 @@ export class MockValidationError extends Error {
  * In-browser implementation of the API used until the screens move to the
  * real server (Phase 2e). Data lives in memory only: a refresh resets everything.
  */
-export function createMockApi(options: MockApiOptions = {}): GalgaLookApi {
+export function createMockApi(options: MockApiOptions = {}): WheelitApi {
   const delayMs = options.delayMs ?? 300;
   const db = options.db ?? createMockDb();
 

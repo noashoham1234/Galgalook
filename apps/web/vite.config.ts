@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { listAddresses, phoneBanner, pickLanAddress } from './scripts/lanAddress.ts';
 
-const APP_NAME = 'גלגלוק';
+const APP_NAME = 'Wheelit';
 const NAVY = '#1b3354';
 const WEB_PORT = 5173;
 /** Set by npm run dev:tunnel (apps/web/scripts/dev-tunnel.ts). */
@@ -61,7 +61,7 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/favicon.svg', 'icons/apple-touch-icon-180x180.png'],
       manifest: {
-        name: `${APP_NAME} – ניהול כיסאות גלגלים`,
+        name: APP_NAME,
         short_name: APP_NAME,
         description: 'מערכת לניהול מלאי ושיוך כיסאות גלגלים',
         lang: 'he',

@@ -24,8 +24,15 @@ test('top bar: only the logo, icons that do not overlap, nothing cut', async ({ 
   // No user button on a phone (2026-12-02): the account items are at the end of the menu.
   await expect(header.getByRole('button', { name: /תפריט החשבון/ })).toHaveCount(0);
   for (const l of [logo, badge, bell]) await expect(l).toBeVisible();
-  // The app name is not shown in the phone top bar (only for screen readers).
-  await expect(header.locator('span.text-lg', { hasText: 'גלגלוק' })).toBeHidden();
+  // The Wheelit logo (2026-12-15): the brand file, about 28–32px high, whole (not cut).
+  const brand = logo.locator('img[data-app-logo]');
+  await expect(brand).toHaveAttribute('alt', 'Wheelit');
+  const brandBox = (await brand.boundingBox())!;
+  expect(brandBox.height).toBeGreaterThanOrEqual(28);
+  expect(brandBox.height).toBeLessThanOrEqual(33);
+  // Its own proportions (the file's viewBox is 4877 × 1050) – not squeezed.
+  expect(Math.abs(brandBox.width / brandBox.height - 4877 / 1050)).toBeLessThan(0.1);
+  if (process.env.SCREENSHOTS_DIR) await header.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/top-bar-phone.png` });
   const boxes = await Promise.all([logo, badge, bell].map(box));
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i]!, boxes[j]!), `${i} overlaps ${j}`).toBe(false);

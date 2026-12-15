@@ -34,7 +34,7 @@ export function ScanChairDialog({ onFound, onClose }: { onFound: (chair: Wheelch
         signal: controller.signal,
         accept: (text) => {
           const ok = parseChairQrText(text) !== null;
-          if (!ok) setProblem('הקוד שנסרק אינו מדבקת כיסא של גלגלוק.');
+          if (!ok) setProblem('הקוד שנסרק אינו מדבקת כיסא של Wheelit.');
           return ok;
         },
       })

@@ -42,7 +42,7 @@ test('manager: add a user (temporary password shown once), then deactivate; both
   // Ready-made message to the user's phone (the manager presses "send" in their own app):
   // one detail per line, bold (*…*) only in WhatsApp.
   const lines = (bold: (t: string) => string) =>
-    [`שלום ${fullName},`, 'נפתח לך משתמש במערכת גלגלוק!', `שם לכניסה: ${bold(fullName)}`, `סיסמה זמנית לכניסה: ${bold(temporaryPassword)}`, 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n');
+    [`שלום ${fullName},`, 'נפתח לך משתמש במערכת Wheelit!', `שם לכניסה: ${bold(fullName)}`, `סיסמה זמנית לכניסה: ${bold(temporaryPassword)}`, 'בכניסה הראשונה תתבקש/י לבחור סיסמה חדשה.', 'יום טוב 😊'].join('\n');
   const whatsapp = encodeURIComponent(lines((t) => `*${t}*`));
   const sms = encodeURIComponent(lines((t) => t));
   const waLink = shown.getByRole('link', { name: 'שליחה בוואטסאפ' });
@@ -210,7 +210,7 @@ test('"שכחתי סיסמה": the same answer for any name; the manager gets a 
   const shown = manager.getByRole('alertdialog', { name: 'הסיסמה אופסה' });
   await expect(shown).toContainText(`הסיסמה הזמנית של ${user.fullName}`);
   // The reset message wording.
-  await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', new RegExp(encodeURIComponent('הסיסמה שלך במערכת גלגלוק אופסה.')));
+  await expect(shown.getByRole('link', { name: 'שליחה בוואטסאפ' })).toHaveAttribute('href', new RegExp(encodeURIComponent('הסיסמה שלך במערכת Wheelit אופסה.')));
   if (testInfo.project.name === 'phone') {
     // Phone: tap the password to copy it (no "העתקה" button), "הסיסמה הועתקה" for a moment.
     await managerContext.grantPermissions(['clipboard-read', 'clipboard-write']);

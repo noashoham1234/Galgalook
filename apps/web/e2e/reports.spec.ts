@@ -154,14 +154,16 @@ test('user 2026-12-09: "תצוגה מקדימה", three buttons of one size unde
   const preview = page.locator('[data-report-preview]');
   await expect(page.getByRole('heading', { level: 2, name: 'תצוגה מקדימה' })).toBeVisible();
   await expect(preview.locator('[data-report-table]').first()).toBeVisible();
-  // The institution on the right, GalgaLook on the left.
+  // The institution on the right, Wheelit on the left.
   const inst = (await preview.locator('[data-report-institution]').boundingBox())!;
   const app = (await preview.locator('[data-report-app]').boundingBox())!;
   expect(app.x + app.width).toBeLessThan(inst.x + inst.width);
-  await expect(preview.locator('[data-report-app]')).toContainText('גלגלוק');
-  // The GalgaLook logo is really drawn – on the screen and in the print copy (2026-12-09).
+  // The Wheelit logo – the brand file as it is (2026-12-15), really drawn – on the screen and in the print copy.
   const logo = preview.locator('[data-report-app] [data-app-logo]');
   await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('alt', 'Wheelit');
+  await expect(logo).toHaveAttribute('src', '/brand/wheelit-logo.svg');
+  expect(await logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   expect(Math.round((await logo.boundingBox())!.height)).toBeGreaterThanOrEqual(40);
   await expect(page.locator('[data-report-print] [data-report-app] [data-app-logo]')).toHaveCount(1);
   // The report's name and details are centered under the logos.

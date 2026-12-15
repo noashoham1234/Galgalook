@@ -30,7 +30,7 @@ export type {
  * mock; Phase 2 adds an HTTP implementation against the NestJS API.
  * Screens depend on this interface only.
  */
-export interface GalgaLookApi {
+export interface WheelitApi {
   getCatalogs(): Promise<Catalogs>;
   listWheelchairs(query: WheelchairQuery): Promise<Paginated<WheelchairListItem>>;
   getWheelchair(id: string): Promise<WheelchairDetail>;
