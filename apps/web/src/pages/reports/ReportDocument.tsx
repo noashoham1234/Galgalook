@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { HBarChart } from '../../components/HBarChart.tsx';
 import { PARTIAL_PERIOD_NOTE, REPORT_APP_NAME, REPORT_NAMES_WARNING, reportHeaderLines, type ReportColumn, type ReportTable, type ReportView } from '@galgalook/shared';
 import { TriangleAlert } from 'lucide-react';
 import { AppLogoMark } from '../../components/AppLogoMark.tsx';
@@ -64,8 +66,18 @@ export function ReportDocument({
         </ul>
       ) : null}
 
-      {view.tables.map((table) => (
-        <ReportTableView key={table.title} table={table} />
+      {view.tables.map((table, i) => (
+        <Fragment key={table.title}>
+          <ReportTableView table={table} />
+          {/* The charts come after the first (summary) table (2026-12-15). */}
+          {i === 0 && view.charts.length ? (
+            <section aria-label="גרפים" className="grid gap-6 break-inside-avoid-page sm:grid-cols-2 xl:grid-cols-3 print:grid-cols-2" data-report-charts>
+              {view.charts.map((chart) => (
+                <HBarChart key={chart.title} chart={chart} idPrefix={idPrefix} />
+              ))}
+            </section>
+          ) : null}
+        </Fragment>
       ))}
     </article>
   );

@@ -1,9 +1,10 @@
-import { durationText, REPORT_PERIOD_LABELS, REPORT_PERIODS, type ReportPeriod } from '@galgalook/shared';
+import { durationText, physioRequestCharts, REPORT_PERIOD_LABELS, REPORT_PERIODS, type ReportPeriod } from '@galgalook/shared';
 import { BarChart3 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePhysioRequests, usePhysioRequestStats } from '../../api/physioRequests.ts';
 import { useCan } from '../../auth/useCan.ts';
+import { HBarChart } from '../../components/HBarChart.tsx';
 import { HeaderAction, PageHeader } from '../../components/PageHeader.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.tsx';
 import { cardClass, inputClass } from '../../components/ui.ts';
@@ -22,7 +23,6 @@ function Statistics() {
   const stats = usePhysioRequestStats(choice.year, choice.period);
   const years = Array.from({ length: 5 }, (_, i) => currentQuarter().year - i);
   const s = stats.data;
-  const cell = 'px-2 py-2 text-start [overflow-wrap:normal] sm:px-3';
   return (
     <details className={`${cardClass} p-4 sm:p-6`} data-physio-stats>
       <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-lg font-bold text-navy-950">
@@ -62,64 +62,26 @@ function Statistics() {
           <ErrorState onRetry={() => void stats.refetch()} />
         ) : (
           <>
-            <dl className="grid gap-3 sm:grid-cols-3" data-physio-stats-summary>
-              <div className="rounded-lg bg-navy-50 p-3">
-                <dt className="text-sm text-navy-700">טופלו</dt>
-                <dd className="text-2xl font-bold text-navy-950" data-stat="handled">
-                  {s.handled}
-                </dd>
-              </div>
-              <div className="rounded-lg bg-navy-50 p-3">
-                <dt className="text-sm text-navy-700">זמן טיפול ממוצע</dt>
-                <dd className="text-2xl font-bold text-navy-950" data-stat="average">
-                  {durationText(s.averageHours)}
-                </dd>
-              </div>
-              <div className="rounded-lg bg-navy-50 p-3">
-                <dt className="text-sm text-navy-700">נשלחו בתקופה</dt>
-                <dd className="text-2xl font-bold text-navy-950" data-stat="sent">
-                  {s.sent}
-                </dd>
-              </div>
+            {/* The number stands out, the words under it are small and quiet (2026-12-15). */}
+            <dl className="grid grid-cols-3 gap-2 sm:gap-3 sm:max-w-xl" data-physio-stats-summary>
+              {[
+                { key: 'handled', label: 'טופלו', value: String(s.handled) },
+                { key: 'average', label: 'זמן טיפול ממוצע', value: durationText(s.averageHours) },
+                { key: 'sent', label: 'נשלחו בתקופה', value: String(s.sent) },
+              ].map((box) => (
+                <div key={box.key} className="flex flex-col-reverse rounded-lg bg-navy-50 px-3 py-2.5">
+                  <dt className="mt-0.5 text-xs text-navy-600">{box.label}</dt>
+                  <dd className={`font-bold text-navy-950 ${box.key === 'average' ? 'text-sm leading-tight sm:text-lg' : 'text-3xl leading-none'}`} data-stat={box.key}>
+                    {box.value}
+                  </dd>
+                </div>
+              ))}
             </dl>
-            {[
-              { title: 'לפי מחלקה', rows: s.byDepartment, head: 'מחלקה', key: 'department' },
-              { title: 'לפי מי פנה', rows: s.bySource, head: 'מי פנה', key: 'source' },
-            ].map((t) => (
-              <div key={t.key} className="overflow-x-auto">
-                <h3 className="mb-2 font-bold text-navy-950">{t.title}</h3>
-                {t.rows.length === 0 ? (
-                  <p className="text-navy-600">אין בקשות שטופלו בתקופה.</p>
-                ) : (
-                  <table className="w-full text-navy-900" data-physio-stats-table={t.key}>
-                    <thead>
-                      <tr className="border-b border-navy-100 text-sm text-navy-600">
-                        <th scope="col" className={cell}>
-                          {t.head}
-                        </th>
-                        <th scope="col" className={cell}>
-                          טופלו
-                        </th>
-                        <th scope="col" className={cell}>
-                          זמן טיפול ממוצע
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {t.rows.map((r) => (
-                        <tr key={r.label} className="border-b border-navy-50">
-                          <th scope="row" className={`${cell} font-semibold`}>
-                            {r.label}
-                          </th>
-                          <td className={`${cell} ltr-nums`}>{r.handled}</td>
-                          <td className={cell}>{durationText(r.averageHours)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            ))}
+            <div className="grid gap-6 lg:grid-cols-3" data-physio-charts>
+              {physioRequestCharts(s).map((chart) => (
+                <HBarChart key={chart.title} chart={chart} idPrefix="physio-stats-" />
+              ))}
+            </div>
           </>
         )}
       </div>

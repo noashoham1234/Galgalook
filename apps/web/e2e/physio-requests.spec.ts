@@ -210,10 +210,30 @@ test('at the patient: "פנייה פתוחה" until handled, and "היסטורי
   await page.goto('/physio-requests');
   await page.locator('[data-physio-stats] summary').click();
   await expect(page.locator('[data-stat="handled"]')).not.toHaveText('0');
+  // Simple charts (2026-12-15): by department, by who asked, the average time – each with a hidden table.
+  const charts = page.locator('[data-physio-charts] [data-bar-chart]');
+  await expect(charts).toHaveCount(3);
+  await expect(page.locator('[data-bar-chart="לפי מי פנה"] [data-bar-row="בן/בת משפחה"]')).toContainText('%');
+  await expect(page.locator('[data-bar-chart="טופלו לפי מחלקה"] table')).toHaveClass(/sr-only/);
+  // The number stands out, its words are small.
+  const [number, words] = await page.locator('[data-physio-stats-summary] > div').first().evaluate((box) => [
+    parseFloat(getComputedStyle(box.querySelector('dd')!).fontSize),
+    parseFloat(getComputedStyle(box.querySelector('dt')!).fontSize),
+  ]);
+  expect(number).toBeGreaterThan(words * 2);
+  // Nothing sticks out sideways (phones too).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
-  // The report in "דוחות" (computers).
+  // The report in "דוחות" (computers): the same charts in the preview and in print; the list without names
+  // unless "כולל שמות מטופלים".
   if (!isMobile) {
     await page.goto('/reports?kind=physio_requests&period=year');
     await expect(page.locator('main [data-report-table="לפי מי פנה"]')).toContainText('בן/בת משפחה');
+    await expect(page.locator('main [data-report-charts] [data-bar-chart]')).toHaveCount(3);
+    await expect(page.locator('.print-root [data-report-charts] [data-bar-chart]')).toHaveCount(3);
+    const list = page.locator('main [data-report-table="הפניות שטופלו בתקופה"]');
+    await expect(list).not.toContainText(patient.displayName);
+    await page.locator('[data-report-names]').click();
+    await expect(list).toContainText(patient.displayName);
   }
 });

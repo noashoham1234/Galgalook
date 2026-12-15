@@ -2,6 +2,9 @@ import {
   compareSeatSizes,
   durationText,
   type PhysioRequestStatsRow,
+  physioRequestCharts,
+  PHYSIO_REQUEST_SOURCE_LABELS,
+  waitingText,
   formatAssetCode,
   formatPatientName,
   parseChairCodeQuery,
@@ -16,6 +19,7 @@ import {
   REPORT_MESSAGES,
   REPORT_STATE_LABELS,
   type ReportCell,
+  type ReportChart,
   type ReportChairState,
   type ReportColumn,
   type ReportQuery,
@@ -109,7 +113,7 @@ export async function buildReport(db: Db, query: ReportQuery, producedById: stri
   }
 
   const producer = await db.user.findUnique({ where: { id: producedById }, select: { fullName: true } });
-  const ctx: Ctx = { db, startAt, endAt, asOf, range, department };
+  const ctx: Ctx = { db, startAt, endAt, asOf, range, department, includeNames: query.includeNames };
   const built = await BUILDERS[query.kind](ctx);
   if (query.includeNames) await addPatientColumn(db, asOf, built.tables);
 
@@ -128,6 +132,7 @@ export async function buildReport(db: Db, query: ReportQuery, producedById: stri
     producedAt: now.toISOString(),
     producedBy: producer?.fullName ?? '',
     tables: built.tables,
+    charts: built.charts ?? [],
     notes: built.notes,
   };
 }
@@ -167,9 +172,11 @@ interface Ctx {
   asOf: Date;
   range: { start: string; end: string; lastDay: string };
   department: { id: string; name: string; locationId: string } | null;
+  /** "כולל שמות מטופלים" was chosen. */
+  includeNames: boolean;
 }
 
-type Built = { tables: ReportTable[]; notes: string[] };
+type Built = { tables: ReportTable[]; notes: string[]; charts?: ReportChart[] };
 
 const BUILDERS: Record<ReportQuery['kind'], (ctx: Ctx) => Promise<Built>> = {
   purchases,
@@ -463,6 +470,30 @@ async function requests(ctx: Ctx): Promise<Built> {
  */
 async function physioRequestsReport(ctx: Ctx): Promise<Built> {
   const stats = await physioRequestStatsForRange(ctx.db, ctx.range, ctx.department?.id);
+  // The handled requests one by one (2026-12-15): never the text; the patient only with "כולל שמות מטופלים".
+  const handled = await ctx.db.physioRequest.findMany({
+    where: { status: 'done', doneAt: { gte: ctx.startAt, lt: ctx.endAt }, ...(ctx.department ? { patient: { departmentId: ctx.department.id } } : {}) },
+    select: { requestNumber: true, createdAt: true, doneAt: true, source: true, patient: { select: { firstName: true, lastName: true, firstNameEn: true, lastNameEn: true, department: { select: { name: true } } } } },
+    orderBy: [{ doneAt: 'asc' }, { requestNumber: 'asc' }],
+  });
+  const listColumns: ReportColumn[] = [
+    num('מספר פנייה'),
+    { label: 'נשלחה', type: 'date' },
+    { label: 'טופלה', type: 'date' },
+    text('מחלקה'),
+    text('מי פנה'),
+    text('זמן טיפול'),
+    ...(ctx.includeNames ? [text(REPORT_PATIENT_COLUMN)] : []),
+  ];
+  const listRows = handled.map((r) => [
+    r.requestNumber,
+    formatReportDate(r.createdAt),
+    formatReportDate(r.doneAt!),
+    r.patient.department.name,
+    PHYSIO_REQUEST_SOURCE_LABELS[r.source],
+    waitingText(r.createdAt, r.doneAt!, '').trim(),
+    ...(ctx.includeNames ? [formatPatientName(r.patient)] : []),
+  ]);
   const rowsOf = (rows: PhysioRequestStatsRow[]) => rows.map((r) => [r.label, r.handled, durationText(r.averageHours)]);
   const notes = ['זמן טיפול = מהשליחה ועד "טופל".'];
   if (ctx.department) notes.push(`רק פניות של מטופלים שנמצאים היום במחלקת ${ctx.department.name}.`);
@@ -489,7 +520,9 @@ async function physioRequestsReport(ctx: Ctx): Promise<Built> {
         totals: null,
         emptyText: 'אין פניות שטופלו בתקופה הזו.',
       },
+      { title: 'הפניות שטופלו בתקופה', columns: listColumns, rows: listRows, totals: null, emptyText: 'אין פניות שטופלו בתקופה הזו.' },
     ],
+    charts: physioRequestCharts(stats),
     notes,
   };
 }

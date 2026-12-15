@@ -40,8 +40,25 @@ export interface HtmlInstitution {
 export function reportToHtml(view: ReportView, institution: HtmlInstitution): string {
   const header = reportHeaderLines(view, institution.name);
   const notes = [...(view.partial ? [PARTIAL_PERIOD_NOTE(view.asOf)] : []), ...view.notes];
+  // Bar charts after the first table (2026-12-15) – the same as the screen: one color, the value written by each bar.
+  const charts = view.charts.length
+    ? `<div class="charts">${view.charts
+        .map((c) => {
+          const max = Math.max(0, ...c.rows.map((r) => r.value));
+          const rows = c.rows.length
+            ? c.rows
+                .map(
+                  (r) =>
+                    `<div class="bar-row"><span class="bar-label">${escapeHtml(r.label)}</span><span class="bar-track"><span class="bar" style="width:${max > 0 ? Math.max(1, (r.value / max) * 100).toFixed(1) : 1}%"></span></span><span class="bar-value">${escapeHtml(r.text)}</span></div>`,
+                )
+                .join('')
+            : `<p class="empty">${escapeHtml(c.emptyText)}</p>`;
+          return `<figure><figcaption>${escapeHtml(c.title)}</figcaption>${rows}</figure>`;
+        })
+        .join('')}</div>`
+    : '';
   const tables = view.tables
-    .map((t) => {
+    .map((t, index) => {
       const body =
         t.rows.length === 0
           ? `<p class="empty">${escapeHtml(t.emptyText)}</p>`
@@ -50,7 +67,7 @@ export function reportToHtml(view: ReportView, institution: HtmlInstitution): st
   <tbody>${t.rows.map((r) => `<tr>${r.map((v, i) => cellHtml(v, t.columns[i]!, i === 0 ? 'th' : 'td')).join('')}</tr>`).join('\n')}</tbody>
   ${t.totals ? `<tfoot><tr>${t.totals.map((v, i) => (i === 0 ? `<th scope="row">${escapeHtml(String(v))}</th>` : `<td>${v === '' ? '' : `<span class="ltr">${escapeHtml(String(v))}</span>`}</td>`)).join('')}</tr></tfoot>` : ''}
 </table>`;
-      return `<section><h3>${escapeHtml(t.title)}</h3>${body}</section>`;
+      return `<section><h3>${escapeHtml(t.title)}</h3>${body}</section>${index === 0 ? charts : ''}`;
     })
     .join('\n');
 
@@ -86,6 +103,14 @@ thead th { border-bottom: 2px solid #c7d2e0; font-size: 9.5pt; color: #334155; }
 tbody th { font-weight: 600; }
 tfoot th, tfoot td { font-weight: 700; border-top: 2px solid #94a3b8; border-bottom: 0; }
 .empty { background: #f1f5f9; padding: 6pt; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt 16pt; margin-bottom: 12pt; }
+figure { margin: 0; break-inside: avoid; }
+figcaption { font-weight: 700; font-size: 11pt; margin-bottom: 4pt; }
+.bar-row { display: grid; grid-template-columns: 30mm 1fr auto; align-items: center; gap: 4pt; margin: 2pt 0; font-size: 9.5pt; }
+.bar-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar-track { display: block; }
+.bar { display: block; height: 7pt; background: #0f766e; border-radius: 0 0 0 0; border-start-end-radius: 3pt; border-end-end-radius: 3pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bar-value { font-weight: 600; white-space: nowrap; }
 </style>
 </head>
 <body>

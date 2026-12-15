@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PatientPresence } from './patients.ts';
+import type { ReportChart } from './reports.ts';
 
 /**
  * "פניות לפיזיותרפיה" (user spec 2026-12-14, replaces the earlier "פניות משפחה" draft – nothing of it
@@ -140,4 +141,33 @@ export interface PhysioRequestStats {
   sent: number;
   byDepartment: PhysioRequestStatsRow[];
   bySource: PhysioRequestStatsRow[];
+}
+
+/**
+ * The charts of the statistics (2026-12-15) – the requests screen and the "פניות לפיזיותרפיה" report draw
+ * the same: handled by department, by who asked (with the share), and the average handling time by department.
+ */
+export function physioRequestCharts(stats: Pick<PhysioRequestStats, 'handled' | 'byDepartment' | 'bySource'>): ReportChart[] {
+  const none = 'אין פניות שטופלו בתקופה הזו.';
+  const share = (n: number) => (stats.handled ? ` (${Math.round((n / stats.handled) * 100)}%)` : '');
+  return [
+    {
+      title: 'טופלו לפי מחלקה',
+      valueLabel: 'טופלו',
+      rows: stats.byDepartment.map((r) => ({ label: r.label, value: r.handled, text: String(r.handled) })),
+      emptyText: none,
+    },
+    {
+      title: 'לפי מי פנה',
+      valueLabel: 'טופלו',
+      rows: stats.handled ? stats.bySource.map((r) => ({ label: r.label, value: r.handled, text: `${r.handled}${share(r.handled)}` })) : [],
+      emptyText: none,
+    },
+    {
+      title: 'זמן טיפול ממוצע לפי מחלקה',
+      valueLabel: 'זמן טיפול ממוצע',
+      rows: stats.byDepartment.map((r) => ({ label: r.label, value: r.averageHours ?? 0, text: durationText(r.averageHours) })),
+      emptyText: none,
+    },
+  ];
 }

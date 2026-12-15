@@ -153,6 +153,19 @@ export interface ReportTable {
   emptyText: string;
 }
 
+/**
+ * A simple horizontal bar chart (2026-12-15): one bar per row, the length by `value`, `text` written next
+ * to it. Drawn the same on the screen, in print and in the PDF; the numbers are also in the report's tables
+ * (Excel) and in a table hidden for screen readers.
+ */
+export interface ReportChart {
+  title: string;
+  /** The column name of the value in the screen-reader table (e.g. "טופלו"). */
+  valueLabel: string;
+  rows: Array<{ label: string; value: number; text: string }>;
+  emptyText: string;
+}
+
 export interface ReportView {
   kind: ReportKind;
   title: string;
@@ -172,6 +185,8 @@ export interface ReportView {
   producedAt: string;
   producedBy: string;
   tables: ReportTable[];
+  /** Bar charts, drawn after the first table (the "פניות לפיזיותרפיה" report). */
+  charts: ReportChart[];
   /** Short notes under the header (e.g. chairs without an acquisition date). */
   notes: string[];
 }
