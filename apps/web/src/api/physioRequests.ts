@@ -43,7 +43,7 @@ function useRequestMutation<TVars>(fn: (vars: TVars) => Promise<PhysioRequestVie
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSettled: () => Promise.all(['physio-requests', 'notifications'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(['physio-requests', 'notifications', 'dashboard'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

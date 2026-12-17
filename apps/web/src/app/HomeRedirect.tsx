@@ -1,3 +1,4 @@
+import { can } from '@galgalook/shared';
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { useAuth } from '../auth/useAuth.ts';
@@ -11,11 +12,9 @@ export function HomeRedirect() {
   return <Navigate to={homePathFor(roleOf(useAuth()))} replace />;
 }
 
-/** Computers only – management also on a phone (the dashboard, 2026-12-15). */
-export function ManagementOrDesktop({ children }: { children: ReactNode }) {
-  const auth = useAuth();
-  const role = roleOf(auth);
-  if (role === 'management' || role === 'senior_management') return <>{children}</>;
+/** `children` for computers only – management gets its own dashboard, also on a phone (2026-12-15, 2026-12-17). */
+export function ManagementOrDesktop({ management, children }: { management: ReactNode; children: ReactNode }) {
+  if (can(roleOf(useAuth()), 'dashboard.management')) return <>{management}</>;
   return (
     <DesktopOnly fallback={PHONE_HOME} quiet>
       {children}

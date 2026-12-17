@@ -15,9 +15,9 @@ import { PHONE_HOME } from './navigation.ts';
 // The dashboard is for computers; a phone opening it goes to "מחלקות" (lib/device.ts) – except
 // management, whose first screen it is on every device (2026-12-15).
 const dashboard = () =>
-  import('../pages/DashboardPage.tsx').then((m) => ({
+  Promise.all([import('../pages/DashboardPage.tsx'), import('../pages/dashboard/ManagementDashboardPage.tsx')]).then(([m, management]) => ({
     Component: () => (
-      <ManagementOrDesktop>
+      <ManagementOrDesktop management={<management.ManagementDashboardPage />}>
         <m.DashboardPage />
       </ManagementOrDesktop>
     ),

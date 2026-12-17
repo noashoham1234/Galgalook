@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { WheelchairFormValues, WheelchairQuery } from '@galgalook/shared';
+import type { ManagementDashboard, WheelchairFormValues, WheelchairQuery } from '@galgalook/shared';
+import { authedRequest } from '../auth/session.ts';
 import { api } from './index.ts';
 
 export const queryKeys = {
@@ -12,6 +13,11 @@ export const queryKeys = {
 
 export function useCatalogs() {
   return useQuery({ queryKey: queryKeys.catalogs, queryFn: () => api.getCatalogs(), staleTime: Infinity });
+}
+
+/** The dashboard of "מנהל/ת מוסד" and "הנהלה בכירה" (2026-12-17) – always the real API. */
+export function useManagementDashboard() {
+  return useQuery({ queryKey: [...queryKeys.dashboard, 'management'] as const, queryFn: () => authedRequest<ManagementDashboard>('/dashboard/management') });
 }
 
 export function useDashboard() {

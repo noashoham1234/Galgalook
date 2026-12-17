@@ -36,16 +36,15 @@ test('cards, chart with patients, "מה דורש טיפול היום", storage r
 });
 
 test('"מה דורש טיפול היום" is for the physio manager only (2026-12-08); others get the storage rooms across', async ({ page }) => {
-  for (const user of [PHYSIO, BOARD]) {
-    await loginViaApi(page, user);
-    await page.goto('/dashboard');
-    await expect(page.locator('[data-storage-counts]')).toBeVisible();
-    await expect(page.locator('[data-attention]')).toHaveCount(0);
-  }
-  // "מנהל/ת מוסד" has no "בקשות לכיסאות" screen since 2026-12-17 – no link to it.
+  // Management has its own dashboard since 2026-12-17 (management.spec.ts).
+  await loginViaApi(page, BOARD);
+  await page.goto('/dashboard');
+  await expect(page.locator('[data-management-dashboard]')).toBeVisible();
+  await expect(page.locator('[data-storage-counts]')).toHaveCount(0);
   await expect(page.locator('a[href="/requests"]')).toHaveCount(0);
   await loginViaApi(page, PHYSIO);
   await page.goto('/dashboard');
   await expect(page.locator('[data-storage-counts]')).toBeVisible();
+  await expect(page.locator('[data-attention]')).toHaveCount(0);
   await expect(page.locator('a[href="/requests"]')).toHaveCount(0);
 });

@@ -15,6 +15,8 @@ export const PERMISSIONS = {
   /** "פניות לפיזיותרפיה" (2026-12-14): management sends; physiotherapy moves the steps. Viewing needs only a login (a physiotherapist sees the starred departments). */
   'physioRequests.send': ['management'],
   'physioRequests.handle': ['physiotherapist', 'physio_manager'],
+  /** The management dashboard (2026-12-17): counts only, no patient names. The other roles keep their own dashboard. */
+  'dashboard.management': ['management', 'senior_management'],
   /** "דוחות" (Phase 6a, user decision 2026-12-08): every role; computers only (the menu item is desktopOnly). */
   'reports.view': ['physiotherapist', 'physio_manager', 'management', 'senior_management'],
   /** "כולל שמות מטופלים" in a report (2026-12-17): never for "הנהלה בכירה" – the server refuses it too. */

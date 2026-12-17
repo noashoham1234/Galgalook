@@ -22,3 +22,4 @@ export * from './stocktake.ts';
 export * from './csv-import.ts';
 export * from './reports.ts';
 export * from './physio-requests.ts';
+export * from './management-dashboard.ts';

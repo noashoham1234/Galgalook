@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { BOARD, choose, loginViaApi, phoneMenuButton, SENIOR } from './fixtures.ts';
+import { BOARD, choose, loginViaApi, phoneMenuButton, PHYSIO, SENIOR } from './fixtures.ts';
 
 /**
  * Management (user, 2026-12-15): the first screen is the dashboard (computer and phone); "ראשי" = לוח
@@ -13,6 +13,24 @@ test('management: the dashboard first, its own menu order, no "ספירת מלא
   await page.goto('/');
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('לוח בקרה');
+  // The dashboard of "מנהל/ת מוסד" (2026-12-17): five numbers that add up, the two request cards, two charts.
+  const number = async (label: string) => Number(await page.locator(`[data-number-card="${label}"] [data-number]`).textContent());
+  await expect(page.locator('[data-management-dashboard]')).toBeVisible();
+  await expect(page.locator('[data-page-header]')).toContainText('תמונת מצב · נכון ל');
+  await expect(page.locator('[data-view-only]')).toHaveCount(0);
+  expect((await number('בשימוש')) + (await number('פנויים')) + (await number('בתיקון'))).toBe(await number('כיסאות במוסד'));
+  expect(await number('כיסאות פרטיים')).toBeLessThanOrEqual(await number('כיסאות במוסד'));
+  for (const title of ['פניות לפיזיותרפיה · הרבעון', /^בקשות לכיסאות חדשים/, 'כיסאות לפי מחלקה', /^נקנו מול הוצאו משימוש · \d{4}$/]) {
+    await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'לכל הפניות' })).toHaveAttribute('href', '/physio-requests');
+  await expect(page.locator('[data-panel="requests"]').getByRole('link', { name: 'הוספת כיסאות' })).toHaveAttribute('href', '/wheelchairs/add');
+  // Never a patient: the demo patients are all called "הדגמה".
+  await expect(page.locator('main')).not.toContainText('הדגמה מטופל');
+  await page.locator('[data-panel="physio"]').getByRole('button', { name: 'פנייה חדשה' }).click();
+  await expect(page.getByRole('dialog', { name: 'לאיזה מטופל/ת?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   // The first screen has no "חזרה".
   await expect(page.locator('[data-back-button]')).toHaveCount(0);
   // Nothing sticks out sideways on the phone; no WCAG 2.0 AA violation (the dashboard opens on a phone now).
@@ -85,6 +103,16 @@ test('"הנהלה בכירה" (2026-12-17): the dashboard first, only לוח ב�
   await loginViaApi(page, SENIOR);
   await page.goto('/');
   await expect(page).toHaveURL(/\/dashboard$/);
+  // Only the five numbers and the two charts, view only.
+  await expect(page.locator('[data-view-only]')).toHaveText('תצוגה בלבד · ללא פרטי מטופלים');
+  await expect(page.locator('[data-number-card]')).toHaveCount(5);
+  await expect(page.locator('[data-panel]')).toHaveCount(2);
+  await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+  await expect(page.locator('main').getByRole('link')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/senior-dashboard-${isMobile ? 'phone' : 'computer'}.png`, fullPage: true });
   if (isMobile) await phoneMenuButton(page).click();
   const menu = isMobile ? page.getByRole('dialog', { name: 'תפריט' }) : page.getByRole('navigation', { name: 'ניווט ראשי' });
   // "דוחות" is a computer screen (every role) – on a phone only the dashboard.
@@ -113,4 +141,49 @@ test('"הנהלה בכירה" (2026-12-17): the dashboard first, only לוח ב�
     await expect(page.locator('main [data-report-table]').first()).toBeVisible();
     await expect(page.locator('[data-report-names-warning]')).toHaveCount(0);
   }
+});
+
+test('the chairs to order on the dashboard of "מנהל/ת מוסד" (2026-12-17): model, size, department, reason, days – never the patient', async ({ page, isMobile }) => {
+  const login = await page.request.post('/api/v1/auth/login', { headers: { 'x-galgalook-client': 'web' }, data: { fullName: PHYSIO.fullName, password: PHYSIO.password } });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  const catalogs = await (await page.request.get('/api/v1/catalogs', { headers })).json();
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/v1${path}`, { headers, data });
+    expect(res.status(), await res.text()).toBeLessThan(400);
+    return res.json();
+  };
+  const unique = `${isMobile ? 'טלפון' : 'מחשב'} ${Date.now() % 100000}`;
+  const patient = await post('/patients', {
+    firstName: `סודי ${unique}`,
+    lastName: 'ללוח',
+    departmentId: catalogs.departments.find((d: { name: string }) => d.name === 'טופז').id,
+    active: true,
+    allowDuplicateName: true,
+  });
+  const request = await post('/chair-requests', {
+    patientId: patient.id,
+    modelId: catalogs.models.find((m: { name: string }) => m.name === 'כורסא גריאטרית מרופדת').id,
+    seatSizeId: catalogs.seatSizes.find((s: { widthCm: number }) => s.widthCm === 60).id,
+    note: `כיסא קיים הוצא משימוש ${unique}`,
+  });
+
+  await loginViaApi(page, BOARD);
+  await page.goto('/dashboard');
+  const panel = page.locator('[data-panel="requests"]');
+  await expect(panel).toBeVisible();
+  // The longest waiting first: a new one may be behind "הצגת כל הבקשות".
+  const more = panel.getByRole('button', { name: /^הצגת כל הבקשות/ });
+  if (await more.count()) await more.click();
+  const row = panel.locator('[data-chair-request]').filter({ hasText: unique });
+  await expect(row).toContainText('כורסא גריאטרית מרופדת · 60X45');
+  await expect(row).toContainText('טופז');
+  await expect(row).toContainText('פחות מיום');
+  await expect(page.locator('main')).not.toContainText(`סודי ${unique}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  if (process.env.SCREENSHOTS_DIR) await page.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/management-requests-${isMobile ? 'phone' : 'computer'}.png`, fullPage: true });
+
+  // Leave nothing waiting for the other tests.
+  await post(`/chair-requests/${request.id}/status`, { status: 'cancelled' });
 });

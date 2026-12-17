@@ -27,6 +27,8 @@ All under `/api/v1`. "Login" = any logged-in role.
 | POST | `/auth/logout-all` | login | end every session of the caller ("יציאה מכל המכשירים") |
 | GET | `/auth/me` | login | the caller |
 | POST | `/auth/change-password` | login | `{currentPassword, newPassword, confirmPassword}` |
+| GET | `/dashboard/management` | dashboard.management | the dashboard of "מנהל/ת מוסד" and "הנהלה בכירה" – counts only |
+| GET | `/chair-requests/waiting` | chairs.add | the waiting requests a new chair may answer |
 | GET | `/catalogs` · `/dashboard` | login | models, sizes, accessories, departments, locations · dashboard counts |
 | GET | `/wheelchairs` | login | list; query string as in the web URL: `q, status, model, size, location, sort, dir, page, pageSize` |
 | GET | `/wheelchairs/:id` | login | chair page data (derived status and location, history) |

@@ -108,6 +108,7 @@ const cases: Case[] = [
   { name: 'view a chair', allowed: ALL, run: (a) => a.get(`/wheelchairs/${ids.chair}`) },
   { name: 'open a scanned QR label', allowed: ALL, run: (a) => a.get(`/wheelchairs/by-qr/${ids.qrToken}`) },
   { name: 'view catalogs', allowed: EVERYONE, run: (a) => a.get('/catalogs') },
+  { name: 'the management dashboard', allowed: ['management', 'senior_management'], run: (a) => a.get('/dashboard/management') },
   { name: 'view dashboard', allowed: ALL, run: (a) => a.get('/dashboard') },
   { name: 'view patients (names)', allowed: ALL, run: (a) => a.get('/patients') },
   { name: 'view places', allowed: ALL, run: (a) => a.get('/places') },

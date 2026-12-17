@@ -14,9 +14,9 @@ describe('permissions (spec matrix)', () => {
     }
   });
 
-  it('physio manager: everything – except sending a "פנייה לפיזיותרפיה" (management only, 2026-12-14)', () => {
+  it('physio manager: everything – except sending a "פנייה לפיזיותרפיה" and the management dashboard (management only)', () => {
     for (const p of Object.keys(PERMISSIONS) as Array<keyof typeof PERMISSIONS>) {
-      expect(can('physio_manager', p)).toBe(p !== 'physioRequests.send');
+      expect(can('physio_manager', p)).toBe(p !== 'physioRequests.send' && p !== 'dashboard.management');
     }
   });
 
@@ -34,9 +34,9 @@ describe('permissions (spec matrix)', () => {
     for (const p of ['settings.edit', 'reports.names', 'physioRequests.send'] as const) expect(can('management', p)).toBe(true);
   });
 
-  it('"הנהלה בכירה" (2026-12-17): reports only – without patient names – and nothing else', () => {
+  it('"הנהלה בכירה" (2026-12-17): its dashboard and reports – without patient names – and nothing else', () => {
     for (const p of Object.keys(PERMISSIONS) as Array<keyof typeof PERMISSIONS>) {
-      expect(can('senior_management', p), p).toBe(p === 'reports.view');
+      expect(can('senior_management', p), p).toBe(p === 'reports.view' || p === 'dashboard.management');
     }
   });
 

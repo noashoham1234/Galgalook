@@ -211,7 +211,7 @@ export function RequestDialog({
               {select(ids.size, 'מידה', seatSizeId, setSeatSizeId, (catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]), 'בחרו מידה')}
             </div>
             <UrgencyPicker value={urgency} onChange={setUrgency} />
-            <NoteField label="הערה" value={note} onChange={setNote} />
+            <NoteField label="הערה" hint="הסיבה מוצגת גם להנהלה – בלי שמות ובלי מידע רפואי." value={note} onChange={setNote} />
             <DialogAlert message={error} />
           </ModalBody>
           <ModalFooter>

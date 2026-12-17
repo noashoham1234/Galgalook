@@ -115,6 +115,14 @@ After talking with a physiotherapist the user changed direction. **Where any lat
 Wheelit replaces scattered paper/spreadsheets used by a physiotherapy department to track wheelchairs. Staff must quickly identify each physical chair, find an available chair of a specific model and seat size, see where it is (its patient's department or its storage room), assign it to a patient, return it to storage, track maintenance, receive orders, and analyze demand. The system is initially for one institution; design entities cleanly but do not build multi-tenant complexity now.
 
 ### Users and permissions (final roles for Phase 2)
+> **Changed by the user on 2026-12-17 – this overrides the tables and texts below and above about management, "הוזמן" and the management dashboard. There are FOUR roles:**
+> - **"מנהל/ת מוסד"** (`management`, before: "הנהלה"): its own dashboard, "פניות לפיזיותרפיה" (sends), "הוספת כיסאות" (institution chairs), chairs, departments, reports (also with names), users, "הגדרות מוסד". Not shown and refused by the server: "בקשות לכיסאות", "ציוד נלווה", "תחזוקה", "ספירת מלאי".
+> - **"הנהלה בכירה"** (`senior_management`, new, view only): only its dashboard and the reports, never a patient's name; the server refuses everything else.
+> - **Physio manager** and **physiotherapist**: unchanged; "בקשות לכיסאות" is handled by the physio manager only.
+> - **"הוזמן" was removed**: a request goes from "פתוחה" to "התקבל" when a chair is added and the person adding it chooses the request it belongs to (nothing is marked by itself). Old "הוזמן" requests stay as they are and still wait. Marking "התקבל" by hand and cancelling stay with the physio manager (the requester may cancel their own).
+> - **Management dashboards** (mockups in `docs/design/manegment`): five numbers – chairs in the institution (private ones included, so in use + available + in repair = all), in use, available, in repair (how many over 30 days), private; "כיסאות לפי מחלקה" (institution / private) and "נקנו מול הוצאו משימוש" per quarter. "מנהל/ת מוסד" also sees the requests to physiotherapy of the quarter and the chairs to order (model, size, department, reason, waiting time, the average from request to chair).
+> - **A handling time is written in words, rounded to half a day**: "פחות מיום", "יום אחד", "יום וחצי", "יומיים", "יומיים וחצי", "3 ימים", "3 וחצי ימים".
+
 These three roles **replace** the earlier draft list (Administrator, Physiotherapist, Storekeeper, Department Viewer, Management Viewer). Each user has exactly one role.
 
 **Revised 2026-12-02** (direction change, items 9, 10, 13, 14, 17): management is no longer view-only – it also handles chair requests, edits the institution settings and (later) stocktake and orders.
