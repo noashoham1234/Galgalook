@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
-/** The three final roles – one per user. */
-export const USER_ROLES = ['physiotherapist', 'physio_manager', 'management'] as const;
+/**
+ * The roles – one per user. `management` is shown as "מנהל/ת מוסד" since 2026-12-17 (the value stays, so existing
+ * users keep it); `senior_management` ("הנהלה בכירה") only looks at the dashboard and the reports, never at a patient.
+ */
+export const USER_ROLES = ['physiotherapist', 'physio_manager', 'management', 'senior_management'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 /** Session and lockout rules (approved by the user). */

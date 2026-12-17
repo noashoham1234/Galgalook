@@ -17,6 +17,13 @@ export const IS_PUBLIC = 'galgalook:isPublic';
 /** Endpoint open without login (health, login, refresh, logout). Everything else requires a login. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+/**
+ * "הנהלה בכירה" (`senior_management`, 2026-12-17) sees only the dashboard and the reports – never patient data.
+ * The guard refuses that role everywhere except on an endpoint (or controller) marked with this.
+ */
+export const ALLOW_SENIOR = 'galgalook:allowSeniorManagement';
+export const AllowSeniorManagement = () => SetMetadata(ALLOW_SENIOR, true);
+
 export const ALLOW_PENDING_PASSWORD = 'galgalook:allowPendingPassword';
 /** Endpoint usable before a temporary password was replaced (me, change-password). */
 export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD, true);

@@ -14,7 +14,8 @@ export function HomeRedirect() {
 /** Computers only – management also on a phone (the dashboard, 2026-12-15). */
 export function ManagementOrDesktop({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  if (roleOf(auth) === 'management') return <>{children}</>;
+  const role = roleOf(auth);
+  if (role === 'management' || role === 'senior_management') return <>{children}</>;
   return (
     <DesktopOnly fallback={PHONE_HOME} quiet>
       {children}

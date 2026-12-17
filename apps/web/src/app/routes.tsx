@@ -34,7 +34,14 @@ const form = () =>
     ),
   }));
 const patientDetail = () => import('../pages/patients/PatientDetailPage.tsx').then((m) => ({ Component: m.PatientDetailPage }));
-const maintenance = () => import('../pages/repairs/MaintenancePage.tsx').then((m) => ({ Component: m.MaintenancePage }));
+const maintenance = () =>
+  import('../pages/repairs/MaintenancePage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="maintenance.view">
+        <m.MaintenancePage />
+      </RequirePermission>
+    ),
+  }));
 // "בקשות לכיסאות": physio manager and management only (2026-12-02).
 const requests = () =>
   import('../pages/requests/RequestsPage.tsx').then((m) => ({
@@ -108,7 +115,14 @@ const stocktakeDetail = () =>
       </RequirePermission>
     ),
   }));
-const accessories = () => import('../pages/admin/AccessoriesPage.tsx').then((m) => ({ Component: m.AccessoriesPage }));
+const accessories = () =>
+  import('../pages/admin/AccessoriesPage.tsx').then((m) => ({
+    Component: () => (
+      <RequirePermission permission="accessories.view">
+        <m.AccessoriesPage />
+      </RequirePermission>
+    ),
+  }));
 const users = () =>
   import('../pages/admin/UsersPage.tsx').then((m) => ({
     Component: () => (

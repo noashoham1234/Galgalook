@@ -3,7 +3,9 @@ import { fullNameSchema, USER_ROLES, type UserRole } from './auth.ts';
 
 /**
  * What each role may do – the single source for the server (enforcement) and the
- * UI (hide / disable). Viewing screens is allowed to every logged-in user. Matches the matrix in the spec ("Users and permissions").
+ * UI (hide / disable). Viewing screens is allowed to every logged-in user – except "הנהלה בכירה"
+ * (`senior_management`), which the server lets through only endpoints marked @AllowSeniorManagement()
+ * (the dashboard, reports, catalogs, its own account, the bell) – never patient data. Matches the matrix in the spec ("Users and permissions").
  */
 export const PERMISSIONS = {
   /** Add / edit users, roles, reset passwords, deactivate, log users out everywhere. */
@@ -13,8 +15,10 @@ export const PERMISSIONS = {
   /** "פניות לפיזיותרפיה" (2026-12-14): management sends; physiotherapy moves the steps. Viewing needs only a login (a physiotherapist sees the starred departments). */
   'physioRequests.send': ['management'],
   'physioRequests.handle': ['physiotherapist', 'physio_manager'],
-  /** "דוחות" (Phase 6a, user decision 2026-12-08): all three roles; computers only (the menu item is desktopOnly). */
-  'reports.view': ['physiotherapist', 'physio_manager', 'management'],
+  /** "דוחות" (Phase 6a, user decision 2026-12-08): every role; computers only (the menu item is desktopOnly). */
+  'reports.view': ['physiotherapist', 'physio_manager', 'management', 'senior_management'],
+  /** "כולל שמות מטופלים" in a report (2026-12-17): never for "הנהלה בכירה" – the server refuses it too. */
+  'reports.names': ['physiotherapist', 'physio_manager', 'management'],
   /** Add / edit chairs, move to repair and back, move between storage rooms. */
   'chairs.edit': ['physiotherapist', 'physio_manager'],
   /** "הוספת כיסאות" (by hand, a scanned order document, a CSV file): management too (user, 2026-12-15). Editing a chair stays chairs.edit. */
@@ -33,8 +37,12 @@ export const PERMISSIONS = {
   'settings.edit': ['physio_manager', 'management'],
   /** The accessories catalog ("ציוד נלווה"): add, rename, deactivate (2026-12-02: physiotherapists too). */
   'accessories.manage': ['physiotherapist', 'physio_manager'],
-  /** The "בקשות לכיסאות" screen: see all chair requests and mark them ordered / received / cancelled (2026-12-02: management too). */
-  'requests.manage': ['physio_manager', 'management'],
+  /** The "ציוד נלווה" screen and its list (2026-12-17: not for "מנהל/ת מוסד"). */
+  'accessories.view': ['physiotherapist', 'physio_manager'],
+  /** "תחזוקה": the list of chairs in repair (2026-12-17: not for "מנהל/ת מוסד"). */
+  'maintenance.view': ['physiotherapist', 'physio_manager'],
+  /** The "בקשות לכיסאות" screen: see all chair requests, mark "התקבל" by hand, cancel (2026-12-17: the physio manager only – "מנהל/ת מוסד" sees the open requests on the dashboard). */
+  'requests.manage': ['physio_manager'],
   /** Open and close a stocktake (Phase 5d, decision 4; management no longer – user, 2026-12-15). */
   'stocktake.manage': ['physio_manager'],
   /** Count in an open stocktake – scan on a phone or tick a list (physiotherapists too, decision 4). Management does not see "ספירת מלאי" at all (2026-12-15). */

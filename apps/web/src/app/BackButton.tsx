@@ -71,7 +71,8 @@ export function BackButton() {
   const auth = useAuth();
   const fallback = ctx?.parent && ctx.parent.path === pathname ? ctx.parent.to : parentPath(pathname);
   // Not on the first screen of this role (management: the dashboard – 2026-12-15).
-  if (!fallback || pathname === homePathFor(auth.status === 'authenticated' ? auth.user.role : null)) return null;
+  const role = auth.status === 'authenticated' ? auth.user.role : null;
+  if (!fallback || pathname === homePathFor(role)) return null;
   return (
     <button
       type="button"
@@ -80,7 +81,8 @@ export function BackButton() {
       onClick={() => {
         const steps = ctx?.stepsBack() ?? 0;
         if (steps > 0) void navigate(-steps);
-        else void navigate(fallback);
+        // "הנהלה בכירה" has only the dashboard and the reports – its parent is always the dashboard (2026-12-17).
+        else void navigate(role === 'senior_management' ? homePathFor(role) : fallback);
       }}
       className="-ms-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 font-medium text-teal-800 hover:bg-teal-50 hover:text-teal-950"
     >

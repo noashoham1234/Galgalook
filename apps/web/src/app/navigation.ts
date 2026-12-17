@@ -63,13 +63,13 @@ export const navGroups: NavGroup[] = [
       { to: '/requests', label: 'בקשות לכיסאות', icon: ClipboardPlus, permission: 'requests.manage' },
       // 2026-12-14: all three roles, computer and phone.
       { to: '/physio-requests', label: 'פניות לפיזיותרפיה', icon: MessageSquareText },
-      { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package },
+      { to: '/admin/accessories', label: 'ציוד נלווה', icon: Package, permission: 'accessories.view' },
     ],
   },
   {
     label: 'ניהול',
     items: [
-      { to: '/maintenance', label: 'תחזוקה', icon: Wrench },
+      { to: '/maintenance', label: 'תחזוקה', icon: Wrench, permission: 'maintenance.view' },
       // Phones and computers; physiotherapists count, the physio manager and management open / close.
       { to: '/stocktake', label: 'ספירת מלאי', icon: ClipboardCheck, permission: 'stocktake.count' },
       // Phase 6a: all three roles, computers only; in "ניהול" after "ספירת מלאי" (user, 2026-12-09).
@@ -82,35 +82,44 @@ export const navGroups: NavGroup[] = [
 
 export const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
-const MANAGEMENT_MAIN = ['/dashboard', '/physio-requests', '/wheelchairs', '/locations'];
+const item = (to: string, changes: Partial<NavItem> = {}): NavItem => ({ ...allNavItems.find((i) => i.to === to)!, ...changes });
 
 /**
- * Management (user, 2026-12-15): "ראשי" = לוח בקרה · פניות לפיזיותרפיה · כיסאות גלגלים · מחלקות – on the
- * phone too (the dashboard opens on a management phone); the other groups lose those items.
+ * "מנהל/ת מוסד" (`management`, user 2026-12-17 – the approved mockup): ראשי = לוח בקרה · פניות לפיזיותרפיה;
+ * כלים = הוספת כיסאות · כיסאות גלגלים · מחלקות; ניהול = דוחות · משתמשים · הגדרות מוסד.
+ * "הנהלה בכירה" (`senior_management`): לוח בקרה · דוחות only. Everyone else: `navGroups`.
  */
 export function navGroupsFor(role: UserRole | null): NavGroup[] {
-  if (role !== 'management') return navGroups;
-  const main = MANAGEMENT_MAIN.map((to) => {
-    const item = allNavItems.find((i) => i.to === to)!;
-    return to === '/dashboard' ? { ...item, desktopOnly: false } : item;
-  });
-  const rest = navGroups.slice(1).map((g) => ({ ...g, items: g.items.filter((i) => !MANAGEMENT_MAIN.includes(i.to)) }));
-  // "הוספת כיסאות" in management's menu, first in "כלים" (2026-12-15; others reach it from the chair list).
-  rest[0] = { ...rest[0]!, items: [{ to: '/wheelchairs/add', label: 'הוספת כיסאות', icon: PackagePlus, permission: 'chairs.add' }, ...rest[0]!.items] };
-  return [{ label: 'ראשי', items: main }, ...rest];
+  if (role === 'management') {
+    return [
+      { label: 'ראשי', items: [item('/dashboard', { desktopOnly: false }), item('/physio-requests')] },
+      {
+        label: 'כלים',
+        items: [{ to: '/wheelchairs/add', label: 'הוספת כיסאות', icon: PackagePlus, permission: 'chairs.add' }, item('/wheelchairs'), item('/locations')],
+      },
+      { label: 'ניהול', items: [item('/reports'), item('/admin/users', { label: 'משתמשים' }), item('/admin/institution')] },
+    ];
+  }
+  if (role === 'senior_management') return [{ label: 'ראשי', items: [item('/dashboard', { desktopOnly: false }), item('/reports')] }];
+  return navGroups;
 }
 
 /** The phone bottom bar after "תפריט" (which is the first, right-most button – 2026-12-02). */
 export const mobilePrimaryPaths = ['/locations', '/scan', '/wheelchairs'];
 
-/** The bottom bar of this role: management – three of its main screens (2026-12-15); "מחלקות" and the rest are in the menu. */
+/**
+ * The bottom bar of this role: "מנהל/ת מוסד" – לוח בקרה · פניות לפיזיותרפיה · כיסאות גלגלים (2026-12-15);
+ * "הנהלה בכירה" works on a computer – on a phone only the dashboard (2026-12-17).
+ */
 export function mobilePrimaryPathsFor(role: UserRole | null): string[] {
-  return role === 'management' ? ['/dashboard', '/physio-requests', '/wheelchairs'] : mobilePrimaryPaths;
+  if (role === 'management') return ['/dashboard', '/physio-requests', '/wheelchairs'];
+  if (role === 'senior_management') return ['/dashboard'];
+  return mobilePrimaryPaths;
 }
 
-/** The first screen: management – the dashboard (every device, 2026-12-15); everyone else – "מחלקות". */
+/** The first screen: both management roles – the dashboard (every device); everyone else – "מחלקות". */
 export function homePathFor(role: UserRole | null): string {
-  return role === 'management' ? '/dashboard' : PHONE_HOME;
+  return role === 'management' || role === 'senior_management' ? '/dashboard' : PHONE_HOME;
 }
 
 /** The first screen (computers and phones since 2026-12-10), and where a phone goes from a computer-only screen. */

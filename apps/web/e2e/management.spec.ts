@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { BOARD, choose, loginViaApi, phoneMenuButton } from './fixtures.ts';
+import { BOARD, choose, loginViaApi, phoneMenuButton, SENIOR } from './fixtures.ts';
 
 /**
  * Management (user, 2026-12-15): the first screen is the dashboard (computer and phone); "ראשי" = לוח
@@ -36,7 +36,10 @@ test('management: the dashboard first, its own menu order, no "ספירת מלא
   }
   const nav = page.getByRole('navigation', { name: 'ניווט ראשי' });
   const main = nav.getByRole('list', { name: 'ראשי' }).getByRole('link');
-  await expect(main).toHaveText(['לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים', 'מחלקות']);
+  // The approved mockup (2026-12-17): ראשי = לוח בקרה · פניות; כלים = הוספת כיסאות · כיסאות גלגלים · מחלקות; ניהול = דוחות · משתמשים · הגדרות מוסד.
+  await expect(main).toHaveText(['לוח בקרה', 'פניות לפיזיותרפיה']);
+  await expect(nav.getByRole('list', { name: 'כלים' }).getByRole('link')).toHaveText(['הוספת כיסאות', 'כיסאות גלגלים', 'מחלקות']);
+  for (const gone of ['בקשות לכיסאות', 'ציוד נלווה', 'תחזוקה']) await expect(nav.getByRole('link', { name: gone })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'ספירת מלאי' })).toHaveCount(0);
   await expect(nav.getByRole('list', { name: 'כלים' }).getByRole('link').first()).toHaveText('הוספת כיסאות');
   if (isMobile) await page.keyboard.press('Escape');
@@ -76,4 +79,38 @@ test('management adds chairs (2026-12-15): from the menu, institution chairs by 
   await page.goto('/physio-requests');
   await expect(page.getByRole('heading', { level: 1, name: 'פניות לפיזיותרפיה' })).toBeVisible();
   await expect(page.locator('[data-physio-mine]')).toHaveCount(0);
+});
+
+test('"הנהלה בכירה" (2026-12-17): the dashboard first, only לוח בקרה · דוחות, no patient data anywhere – also in the server', async ({ page, isMobile }) => {
+  await loginViaApi(page, SENIOR);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  if (isMobile) await phoneMenuButton(page).click();
+  const menu = isMobile ? page.getByRole('dialog', { name: 'תפריט' }) : page.getByRole('navigation', { name: 'ניווט ראשי' });
+  // "דוחות" is a computer screen (every role) – on a phone only the dashboard.
+  await expect(menu.getByRole('list', { name: 'ראשי' }).getByRole('link')).toHaveText(isMobile ? ['לוח בקרה'] : ['לוח בקרה', 'דוחות']);
+  if (isMobile) await page.keyboard.press('Escape');
+  // Every other screen: "אין הרשאה".
+  for (const path of ['/locations', '/wheelchairs', '/physio-requests', '/admin/users']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: 'אין הרשאה' }), path).toBeVisible();
+    await expect(page.getByRole('link', { name: 'חזרה ללוח הבקרה' })).toBeVisible();
+  }
+  // The server refuses the data itself (not only the screens).
+  const login = await page.request.post('/api/v1/auth/login', { headers: { 'x-galgalook-client': 'web' }, data: { fullName: SENIOR.fullName, password: SENIOR.password } });
+  const headers = { 'x-galgalook-client': 'web', Authorization: `Bearer ${(await login.json()).accessToken}` };
+  for (const api of ['/api/v1/patients', '/api/v1/wheelchairs', '/api/v1/places', '/api/v1/physio-requests', '/api/v1/chair-requests']) {
+    expect((await page.request.get(api, { headers })).status(), api).toBe(403);
+  }
+  expect((await page.request.get('/api/v1/reports?kind=inventory&year=2026&period=q1&includeNames=1', { headers })).status()).toBe(403);
+  // Reports without "כולל שמות מטופלים" (a computer screen).
+  if (!isMobile) {
+    await page.goto('/reports');
+    await expect(page.locator('main [data-report-table]').first()).toBeVisible();
+    await expect(page.locator('[data-report-names]')).toHaveCount(0);
+    // Even a hand-written address does not bring the names in.
+    await page.goto('/reports?kind=inventory&names=1');
+    await expect(page.locator('main [data-report-table]').first()).toBeVisible();
+    await expect(page.locator('[data-report-names-warning]')).toHaveCount(0);
+  }
 });

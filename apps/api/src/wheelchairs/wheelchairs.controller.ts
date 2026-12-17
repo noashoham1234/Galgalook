@@ -15,7 +15,7 @@ import {
 } from '@galgalook/shared';
 import type { Request } from 'express';
 import type { z } from 'zod';
-import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { AllowSeniorManagement, CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { WheelchairsService } from './wheelchairs.service.ts';
 
@@ -95,6 +95,8 @@ export class InventoryController {
   constructor(private readonly chairs: WheelchairsService) {}
 
   /** Models, sizes, accessories, departments and locations for filters and forms. */
+  // Models, sizes, places – no patient data; the reports' department choice needs them ("הנהלה בכירה" too).
+  @AllowSeniorManagement()
   @Get('catalogs')
   catalogs(): Promise<Catalogs> {
     return this.chairs.catalogs();

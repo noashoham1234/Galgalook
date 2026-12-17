@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal.tsx';
 import { OfflineBanner } from '../components/OfflineBanner.tsx';
 import { BrandLogo } from '../components/BrandLogo.tsx';
 import { can } from '@galgalook/shared';
+import { SeniorManagementGate } from '../auth/permissions.tsx';
 import { useAuth } from '../auth/useAuth.ts';
 import { useIsPhone } from '../lib/device.ts';
 import { BackButton, BackProvider } from './BackButton.tsx';
@@ -184,7 +185,9 @@ export function AppShell() {
             <div key={location.pathname} className="mx-auto w-full max-w-7xl">
               {/* "חזרה" above every page's title, the same place everywhere (2026-12-10). */}
               <BackButton />
-              <Outlet />
+              <SeniorManagementGate>
+                <Outlet />
+              </SeniorManagementGate>
             </div>
           </BackProvider>
         </main>

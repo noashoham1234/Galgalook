@@ -52,8 +52,9 @@ describe('repairs (Phase 4b, simplified in 4R-d)', () => {
     expect(d.currentAssignment?.patientId).toBe(patientId);
     expect(d.repairs[0]).toEqual({ id: expect.any(String), openedAt: expect.any(String), openedBy: 'physio', faultNote: 'בלם שמאלי רופף', closedAt: null, closedBy: null });
 
-    // The "תחזוקה" list shows it with its patient and place.
-    const list = (await board.get('/repairs')).body as OpenRepairItem[];
+    // The "תחזוקה" list shows it with its patient and place – not to "מנהל/ת מוסד" (2026-12-17).
+    expect((await board.get('/repairs')).status).toBe(403);
+    const list = (await physio.get('/repairs')).body as OpenRepairItem[];
     expect(list.find((r) => r.wheelchairId === chair.id)).toMatchObject({ faultNote: 'בלם שמאלי רופף', patientDisplayName: expect.any(String) });
     // No photo endpoint any more (old photos stay in the database, unseen).
     expect((await board.get('/repair-photos/00000000-0000-0000-0000-000000000000')).status).toBe(404);

@@ -359,6 +359,8 @@ enum UserRole {
   physiotherapist
   physio_manager
   management
+  /// "הנהלה בכירה" (2026-12-17): the dashboard and the reports only – never patient data.
+  senior_management
 }
 
 /// A staff user. Never deleted – deactivated with active = false.

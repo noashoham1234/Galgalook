@@ -268,11 +268,10 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   await other.close();
 });
 
-test('management handles requests (2026-12-02) but creates none', async ({ page }) => {
+test('"מנהל/ת מוסד" has no "בקשות לכיסאות" screen (2026-12-17 – the open requests are on its dashboard)', async ({ page }) => {
   await loginViaApi(page, BOARD);
   await page.goto('/requests');
-  await expect(page.getByRole('heading', { level: 1, name: 'בקשות לכיסאות' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'בקשה חדשה' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
   // Everyone has the bell now.
   await expect(page.getByRole('button', { name: /^התראות/ })).toBeVisible();
 });

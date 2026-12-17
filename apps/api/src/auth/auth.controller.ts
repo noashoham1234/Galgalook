@@ -15,7 +15,7 @@ import { parseCookies } from '../common/cookies.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { APP_CONFIG, type AppConfig } from '../config/env.ts';
 import { AuthService, type IssuedTokens } from './auth.service.ts';
-import { AllowPendingPasswordChange, CurrentAuth, Public, type AuthContext } from './decorators.ts';
+import { AllowPendingPasswordChange, AllowSeniorManagement, CurrentAuth, Public, type AuthContext } from './decorators.ts';
 
 /** Name and path of the httpOnly refresh cookie used by browsers. */
 export const REFRESH_COOKIE = 'galgalook_rt';
@@ -31,6 +31,8 @@ function clientKind(req: Request): ClientKind {
   throw new BadRequestException('בקשה לא תקינה');
 }
 
+// The own account – every role, "הנהלה בכירה" too.
+@AllowSeniorManagement()
 @Controller('auth')
 export class AuthController {
   constructor(

@@ -199,7 +199,7 @@ test('management: institution settings (computer) but no name-label printing and
   // Since 2026-12-02 management sees and edits "הגדרות מוסד" (a computer-only screen).
   if (isMobile) await expect(page.getByRole('link', { name: 'הגדרות מוסד' })).toHaveCount(0);
   else await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name: 'הגדרות מוסד' })).toBeVisible();
+  // No "ציוד נלווה" for "מנהל/ת מוסד" (2026-12-17).
   await page.goto('/admin/accessories');
-  await expect(page.getByText('כרית ויסקואלסטית')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'הוספת ציוד' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
 });

@@ -149,13 +149,11 @@ test('the edit form has no condition (2026-12-08) and saving never changes it', 
   await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toBeVisible();
 });
 
-test('management sees the maintenance screen without repair buttons', async ({ page }) => {
+test('"מנהל/ת מוסד" has no "תחזוקה" (2026-12-17) and no repair buttons on a chair', async ({ page }) => {
   const chair = await newChair(page);
   await loginViaApi(page, BOARD);
   await page.goto('/maintenance');
-  await expect(page.getByRole('heading', { level: 1, name: 'תחזוקה' })).toBeVisible();
-  await expect(page.locator('[data-repair-row]').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'חזר מתיקון' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'אין הרשאה' })).toBeVisible();
   await page.goto(`/wheelchairs/${chair.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(chair.assetCode);
   await expect(page.getByRole('button', { name: /שליחה לתיקון|חזר מתיקון/ })).toHaveCount(0);

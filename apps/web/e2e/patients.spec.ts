@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu, flowDialog, choose } from './fixtures.ts';
+import { ADMIN, BOARD, homeHeading, loginViaApi, openDepartment, openPatient, phoneMenuButton, PHYSIO, starUser, patientMenu, flowDialog, choose } from './fixtures.ts';
 
 test('a patient is added on the department page (department fixed, may be expected); same name warns but may continue', async ({ page }, testInfo) => {
   const firstName = `דנה ${testInfo.project.name}`;
@@ -182,7 +182,8 @@ test('phone: no dashboard for a physiotherapist – the first screen is "מחל�
 
 test('dashboard (computer): per-model chart with legend and table view; 7 cards and the storage rooms', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the dashboard is for computers');
-  await loginViaApi(page, BOARD);
+  // The physio manager's dashboard (the management roles get their own since 2026-12-17).
+  await loginViaApi(page, ADMIN);
   await page.goto('/dashboard');
   const chart = page.getByRole('region', { name: 'כיסאות לפי מחלקה' });
   await expect(chart.getByRole('list', { name: 'מקרא דגמים' }).getByRole('listitem').first()).toBeVisible();

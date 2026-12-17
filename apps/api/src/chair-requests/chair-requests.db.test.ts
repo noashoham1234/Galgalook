@@ -267,16 +267,17 @@ describe('chair requests (waiting list)', () => {
 });
 
 describe('the full request flow (2026-12-08)', () => {
-  it('a new request tells the physio manager and management in the bell (not the requester); gone once it is no longer "פתוחה"', async () => {
+  it('a new request tells the physio manager in the bell (not the requester, not "מנהל/ת מוסד" – 2026-12-17); gone once it is no longer "פתוחה"', async () => {
     const r = await request(physio, (await newPatient()).id, 8);
     const [forManager] = ofKind(await bell(manager), 'new_chair_request');
     expect(forManager).toMatchObject({ subject: { fullName: physio.user.fullName }, request: { id: r.id, urgency: 8, status: 'open' } });
-    expect(ofKind(await bell(board), 'new_chair_request')).toHaveLength(1);
+    expect(ofKind(await bell(board), 'new_chair_request')).toHaveLength(0);
     expect(ofKind(await bell(physio), 'new_chair_request')).toHaveLength(0);
     expect(ofKind(await bell(otherPhysio), 'new_chair_request')).toHaveLength(0);
-    // "הוזמן" only by the physio manager / management; the requester may cancel their own.
+    // "הוזמן" only by the physio manager (2026-12-17: not "מנהל/ת מוסד"); the requester may cancel their own.
     expect((await physio.post(`/chair-requests/${r.id}/status`, { status: 'ordered' })).status).toBe(403);
-    expect((await board.post(`/chair-requests/${r.id}/status`, { status: 'ordered' })).status).toBe(200);
+    expect((await board.post(`/chair-requests/${r.id}/status`, { status: 'ordered' })).status).toBe(403);
+    expect((await manager.post(`/chair-requests/${r.id}/status`, { status: 'ordered' })).status).toBe(200);
     expect(ofKind(await bell(manager), 'new_chair_request')).toHaveLength(0);
   });
 

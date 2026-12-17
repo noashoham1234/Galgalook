@@ -15,6 +15,7 @@ import { fileOutput } from '../../adapters/files.ts';
 import { ApiError } from '../../api/http.ts';
 import { useCatalogs } from '../../api/hooks.ts';
 import { useInstitutionSettings } from '../../api/institution.ts';
+import { useCan } from '../../auth/useCan.ts';
 import { downloadReportExcel, downloadReportPdf, recordReportPrinted, useReport, type ReportChoice } from '../../api/reports.ts';
 import { Field } from '../../components/Field.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -38,7 +39,9 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
   const yearParam = Number(params.get('year'));
   const year = Number.isInteger(yearParam) && yearParam >= REPORT_MIN_YEAR && yearParam <= thisYear ? yearParam : thisYear;
   const departmentId = params.get('department') || null;
-  const includeNames = params.get('names') === '1';
+  // "כולל שמות מטופלים" – not offered (and refused by the server) for "הנהלה בכירה" (2026-12-17).
+  const canNames = useCan('reports.names');
+  const includeNames = canNames && params.get('names') === '1';
   const choice: ReportChoice = { kind, period, year, departmentId, includeNames };
   const update = (patch: Partial<ReportChoice>) => {
     const next = { ...choice, ...patch };
@@ -69,6 +72,7 @@ function useReportChoice(): [ReportChoice, (patch: Partial<ReportChoice>) => voi
  */
 export function ReportsPage() {
   const [choice, update] = useReportChoice();
+  const canNames = useCan('reports.names');
   const catalogs = useCatalogs();
   const institution = useInstitutionSettings();
   const report = useReport(choice);
@@ -150,6 +154,7 @@ export function ReportsPage() {
             )}
           </Field>
         </div>
+        {canNames ? (
         <div>
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 font-medium text-navy-900">
             <input
@@ -166,6 +171,7 @@ export function ReportsPage() {
             רשימות הכיסאות יכללו את שם המטופל/ת שהכיסא משויך אליו/ה בסוף התקופה. דוח כזה מיועד לשימוש פנימי בלבד, וההפקה שלו נרשמת ביומן.
           </p>
         </div>
+        ) : null}
       </section>
 
       {/* Above the preview, one row of three equal buttons (user, 2026-12-09). */}

@@ -31,6 +31,7 @@ beforeAll(async () => {
   agents.physiotherapist = await loginAs(app, prisma, 'physio', 'physiotherapist');
   agents.physio_manager = await loginAs(app, prisma, 'manager', 'physio_manager');
   agents.management = await loginAs(app, prisma, 'board', 'management');
+  agents.senior_management = await loginAs(app, prisma, 'senior', 'senior_management');
   const free = await prisma.wheelchair.findMany({
     where: { lifecycle: 'active', condition: 'ready', assignments: { none: { endedAt: null } } },
     orderBy: { assetNumber: 'asc' },
@@ -54,7 +55,7 @@ beforeAll(async () => {
     await prisma.wheelchair.update({ where: { id: chair.id }, data: { storageLocationId: null } });
     return { chair, patient };
   };
-  for (const role of ['physiotherapist', 'physio_manager', 'management'] as const) {
+  for (const role of ['physiotherapist', 'physio_manager', 'management', 'senior_management'] as const) {
     const returning = await withChair(`החזרה ${role}`);
     const replacing = await withChair(`החלפה ${role}`);
     const transferring = await withChair(`העברה ${role}`);
@@ -95,7 +96,10 @@ interface Case {
   run: (agent: Agent, role: UserRole) => Promise<request.Response>;
 }
 
+/** Every role that sees the institution's data ("הנהלה בכירה" does not – 2026-12-17). */
 const ALL: UserRole[] = ['physiotherapist', 'physio_manager', 'management'];
+/** Every role, "הנהלה בכירה" too: the dashboard, reports, catalogs, its own account and bell. */
+const EVERYONE: UserRole[] = [...ALL, 'senior_management'];
 const EDITORS: UserRole[] = ['physiotherapist', 'physio_manager'];
 const ADMINS: UserRole[] = ['physio_manager', 'management'];
 
@@ -103,7 +107,7 @@ const cases: Case[] = [
   { name: 'view chairs', allowed: ALL, run: (a) => a.get('/wheelchairs') },
   { name: 'view a chair', allowed: ALL, run: (a) => a.get(`/wheelchairs/${ids.chair}`) },
   { name: 'open a scanned QR label', allowed: ALL, run: (a) => a.get(`/wheelchairs/by-qr/${ids.qrToken}`) },
-  { name: 'view catalogs', allowed: ALL, run: (a) => a.get('/catalogs') },
+  { name: 'view catalogs', allowed: EVERYONE, run: (a) => a.get('/catalogs') },
   { name: 'view dashboard', allowed: ALL, run: (a) => a.get('/dashboard') },
   { name: 'view patients (names)', allowed: ALL, run: (a) => a.get('/patients') },
   { name: 'view places', allowed: ALL, run: (a) => a.get('/places') },
@@ -121,17 +125,17 @@ const cases: Case[] = [
   { name: 'edit a patient', allowed: EDITORS, run: (a) => a.put(`/patients/${ids.patient}`, { ...patientBody(), active: false }) },
   { name: 'add a storage room', allowed: EDITORS, run: (a) => a.post('/places/storage', { name: `מחסן ${unique()}` }) },
   { name: 'rename a department', allowed: EDITORS, run: (a) => a.patch(`/places/departments/${ids.sapir}`, { name: 'ספיר' }) },
-  { name: 'view institution settings', allowed: ALL, run: (a) => a.get('/settings/institution') },
+  { name: 'view institution settings', allowed: EVERYONE, run: (a) => a.get('/settings/institution') },
   {
     name: 'edit institution settings',
     allowed: ADMINS,
     run: (a) => a.put('/settings/institution', { name: 'בית אבות הדגמה', stripColor: '#a9b7a0', departmentColor: '#8b1a1a' }),
   },
-  { name: 'view accessories', allowed: ALL, run: (a) => a.get('/accessories') },
+  { name: 'view accessories', allowed: EDITORS, run: (a) => a.get('/accessories') },
   { name: 'add an accessory', allowed: EDITORS, run: (a) => a.post('/accessories', { name: `ציוד בדיקה ${unique()}` }) },
   { name: 'print name labels', allowed: EDITORS, run: (a) => a.post('/patients/name-labels', { ids: [ids.patient] }) },
-  { name: 'see own notifications', allowed: ALL, run: (a) => a.get('/notifications') },
-  { name: 'star own departments ("המחלקות שלי")', allowed: ALL, run: (a) => a.put('/auth/me/departments', { departmentIds: [ids.sapir] }) },
+  { name: 'see own notifications', allowed: EVERYONE, run: (a) => a.get('/notifications') },
+  { name: 'star own departments ("המחלקות שלי")', allowed: EVERYONE, run: (a) => a.put('/auth/me/departments', { departmentIds: [ids.sapir] }) },
   { name: 'complete a patient name', allowed: EDITORS, run: (a) => a.patch(`/patients/${ids.patient}/names`, { lastNameEn: 'Hadgama' }) },
   {
     name: 'assign a chair',
@@ -157,7 +161,7 @@ const cases: Case[] = [
     allowed: EDITORS,
     run: (a, role) => a.post('/assignments/chain', { links: [{ patientId: ids.flow[role].transferTo, wheelchairId: ids.flow[role].transferChair }] }),
   },
-  { name: 'view open repairs ("תחזוקה")', allowed: ALL, run: (a) => a.get('/repairs') },
+  { name: 'view open repairs ("תחזוקה")', allowed: EDITORS, run: (a) => a.get('/repairs') },
   {
     name: 'open and close a repair',
     allowed: EDITORS,
@@ -179,7 +183,8 @@ const cases: Case[] = [
   },
   {
     name: 'mark a chair request "הוזמן"',
-    allowed: ADMINS,
+    // The physio manager only (2026-12-17: "מנהל/ת מוסד" sees the requests on the dashboard).
+    allowed: ['physio_manager'],
     run: async (a, role) => {
       // A request of the physio manager's own (every role sees it except other physiotherapists).
       const patient = await prisma.patient.create({ data: { firstName: `הזמנה ${role} ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir } });
@@ -243,16 +248,19 @@ const cases: Case[] = [
     },
   },
   // Phase 6a: reports – all three roles (user decision 2026-12-08).
-  { name: 'view reports', allowed: ALL, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1') },
-  { name: 'export a report to Excel', allowed: ALL, run: (a) => a.post('/reports/excel', { kind: 'purchases', year: 2026, period: 'q1' }) },
-  { name: 'export a report to PDF', allowed: ALL, run: (a) => a.post('/reports/pdf', { kind: 'requests', year: 2026, period: 'q1' }) },
-  { name: 'record a printed report', allowed: ALL, run: (a) => a.post('/reports/printed', { kind: 'purchases', year: 2026, period: 'q1' }) },
+  // "כולל שמות מטופלים": never for "הנהלה בכירה" (2026-12-17).
+  { name: 'a report with patient names', allowed: ALL, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1&includeNames=1') },
+  { name: 'an Excel report with patient names', allowed: ALL, run: (a) => a.post('/reports/excel', { kind: 'inventory', year: 2026, period: 'q1', includeNames: true }) },
+  { name: 'view reports', allowed: EVERYONE, run: (a) => a.get('/reports?kind=inventory&year=2026&period=q1') },
+  { name: 'export a report to Excel', allowed: EVERYONE, run: (a) => a.post('/reports/excel', { kind: 'purchases', year: 2026, period: 'q1' }) },
+  { name: 'export a report to PDF', allowed: EVERYONE, run: (a) => a.post('/reports/pdf', { kind: 'requests', year: 2026, period: 'q1' }) },
+  { name: 'record a printed report', allowed: EVERYONE, run: (a) => a.post('/reports/printed', { kind: 'purchases', year: 2026, period: 'q1' }) },
   {
     name: 'open a stocktake',
     allowed: ['physio_manager'],
     // A different department per role (one open stocktake per place).
     run: async (a, role) => {
-      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['אודם', 'אחלמה', 'לשם'][ALL.indexOf(role)]! }, include: { location: true } });
+      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['אודם', 'אחלמה', 'לשם', 'ספיר'][EVERYONE.indexOf(role)]! }, include: { location: true } });
       return a.post('/stocktakes', { locationId: department.location!.id });
     },
   },
@@ -272,7 +280,7 @@ const cases: Case[] = [
     allowed: ['physio_manager'],
     run: async (a, role) => {
       const user = await prisma.user.findFirstOrThrow({ where: { role: 'physio_manager' } });
-      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['ברקת', 'יהלום', 'תרשיש'][ALL.indexOf(role)]! }, include: { location: true } });
+      const department = await prisma.department.findUniqueOrThrow({ where: { name: ['ברקת', 'יהלום', 'תרשיש', 'ענבר'][EVERYONE.indexOf(role)]! }, include: { location: true } });
       const stocktake = await prisma.stocktake.create({ data: { locationId: department.location!.id, openedById: user.id } });
       return a.post(`/stocktakes/${stocktake.id}/close`, {});
     },
@@ -304,7 +312,7 @@ const cases: Case[] = [
 describe('permissions matrix (server-enforced)', () => {
   for (const c of cases) {
     it(`${c.name}: allowed for ${c.allowed.join(', ')}`, async () => {
-      for (const role of ALL) {
+      for (const role of EVERYONE) {
         const res = await c.run(agents[role], role);
         if (c.allowed.includes(role)) {
           expect(res.status, `${role} should be allowed (${res.status} ${JSON.stringify(res.body)})`).toBeLessThan(400);

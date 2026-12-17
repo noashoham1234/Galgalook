@@ -2,11 +2,12 @@ import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/commo
 import { FORGOT_PASSWORD_DONE, forgotPasswordSchema, type NotificationsResponse } from '@galgalook/shared';
 import type { Request } from 'express';
 import type { z } from 'zod';
-import { CurrentAuth, Public, type AuthContext } from '../auth/decorators.ts';
+import { AllowSeniorManagement, CurrentAuth, Public, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { NotificationsService } from './notifications.service.ts';
 
 /** The bell: every logged-in user sees only their own notifications. */
+@AllowSeniorManagement()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}

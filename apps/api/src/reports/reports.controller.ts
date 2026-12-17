@@ -1,5 +1,7 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post, Query, ServiceUnavailableException } from '@nestjs/common';
 import {
+  can,
+  FORBIDDEN_MESSAGE,
   REPORT_MESSAGES,
   reportFileName,
   reportQuerySchema,
@@ -10,7 +12,7 @@ import {
   type ReportView,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
-import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { AllowSeniorManagement, CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { PrismaService } from '../prisma/prisma.service.ts';
 import { PdfService, PdfUnavailableError } from './pdf.service.ts';
@@ -26,6 +28,7 @@ import { reportToHtml } from './report-html.ts';
  * A report with "כולל שמות מטופלים" is audited also when it is only shown (`report.viewed_with_names`);
  * without that option no report holds any identifying detail.
  */
+@AllowSeniorManagement()
 @RequirePermission('reports.view')
 @Controller('reports')
 export class ReportsController {
@@ -35,6 +38,8 @@ export class ReportsController {
   ) {}
 
   private async build(query: ReportQuery, auth: AuthContext): Promise<ReportView> {
+    // "כולל שמות מטופלים" – never for "הנהלה בכירה" (2026-12-17).
+    if (query.includeNames && !can(auth.role, 'reports.names')) throw new ForbiddenException(FORBIDDEN_MESSAGE);
     try {
       return await buildReport(this.prisma, query, auth.userId);
     } catch (error) {

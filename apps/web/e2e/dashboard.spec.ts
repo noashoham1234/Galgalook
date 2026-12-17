@@ -42,7 +42,8 @@ test('"מה דורש טיפול היום" is for the physio manager only (2026-1
     await expect(page.locator('[data-storage-counts]')).toBeVisible();
     await expect(page.locator('[data-attention]')).toHaveCount(0);
   }
-  await expect(page.locator('a[href="/requests"]').first()).toBeAttached();
+  // "מנהל/ת מוסד" has no "בקשות לכיסאות" screen since 2026-12-17 – no link to it.
+  await expect(page.locator('a[href="/requests"]')).toHaveCount(0);
   await loginViaApi(page, PHYSIO);
   await page.goto('/dashboard');
   await expect(page.locator('[data-storage-counts]')).toBeVisible();

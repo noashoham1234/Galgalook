@@ -25,7 +25,7 @@ describe('user audit wording', () => {
     const changes = describeChanges(
       entry({ before: { role: 'physiotherapist', fullName: 'יוסי' }, after: { role: 'management', fullName: 'יוסי כהן' } }),
     );
-    expect(changes).toEqual(['תפקיד: פיזיותרפיסט/ית ← הנהלה', 'שם מלא: יוסי ← יוסי כהן']);
+    expect(changes).toEqual(['תפקיד: פיזיותרפיסט/ית ← מנהל/ת מוסד', 'שם מלא: יוסי ← יוסי כהן']);
   });
 
   it('shows the initial values of a new user, and never technical fields', () => {

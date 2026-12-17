@@ -78,12 +78,14 @@ export const common = {
 export const roleLabels: Record<UserRole, string> = {
   physiotherapist: 'פיזיותרפיסט/ית',
   physio_manager: 'מנהל/ת פיזיותרפיה',
-  management: 'הנהלה',
+  management: 'מנהל/ת מוסד',
+  senior_management: 'הנהלה בכירה',
 };
 
 /** What each role means, shown when choosing a role. */
 export const roleDescriptions: Record<UserRole, string> = {
-  physiotherapist: 'עבודה שוטפת: כיסאות, שיוכים, מטופלים ומדבקות. בלי דוחות ובלי ניהול משתמשים.',
-  physio_manager: 'הכול, כולל הוצאת כיסא משימוש, דוחות וניהול משתמשים.',
-  management: 'צפייה בלבד בכל המסכים והדוחות. הפעולה היחידה: ניהול משתמשים.',
+  physiotherapist: 'עבודה שוטפת: כיסאות, שיוכים, מטופלים ומדבקות, פניות לפיזיותרפיה ודוחות. בלי ניהול משתמשים.',
+  physio_manager: 'הכול, כולל הוצאת כיסא משימוש, בקשות לכיסאות, דוחות וניהול משתמשים.',
+  management: 'פניות לפיזיותרפיה, הוספת כיסאות, דוחות, משתמשים והגדרות מוסד. רואה את הבקשות לכיסאות חדשים.',
+  senior_management: 'צפייה בלבד: לוח בקרה ודוחות, בלי פרטי מטופלים ובלי פעולות.',
 };

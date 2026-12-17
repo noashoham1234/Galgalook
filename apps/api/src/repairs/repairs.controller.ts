@@ -10,6 +10,8 @@ import { RepairsService } from './repairs.service.ts';
 export class RepairsController {
   constructor(private readonly repairs: RepairsService) {}
 
+  // "תחזוקה" (2026-12-17: not for "מנהל/ת מוסד").
+  @RequirePermission('maintenance.view')
   @Get('repairs')
   listOpen(): Promise<OpenRepairItem[]> {
     return this.repairs.listOpen();

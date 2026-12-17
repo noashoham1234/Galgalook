@@ -48,7 +48,7 @@ function valueLabel(field: string, value: unknown): string {
   return String(value);
 }
 
-/** Before → after lines, e.g. "תפקיד: פיזיותרפיסט/ית ← הנהלה". New users list their initial values. */
+/** Before → after lines, e.g. "תפקיד: פיזיותרפיסט/ית ← מנהל/ת מוסד". New users list their initial values. */
 export function describeChanges(entry: UserAuditEntry): string[] {
   const before = entry.before ?? {};
   const after = entry.after ?? {};

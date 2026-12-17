@@ -32,6 +32,7 @@ try {
       { loginName: normalizeLoginName('מנהלת בדיקות'), fullName: 'מנהלת בדיקות', role: 'physio_manager', passwordHash },
       { loginName: normalizeLoginName('פיזיותרפיסט בדיקות'), fullName: 'פיזיותרפיסט בדיקות', role: 'physiotherapist', passwordHash },
       { loginName: normalizeLoginName('הנהלת בדיקות'), fullName: 'הנהלת בדיקות', role: 'management', passwordHash },
+      { loginName: normalizeLoginName('הנהלה בכירה בדיקות'), fullName: 'הנהלה בכירה בדיקות', role: 'senior_management', passwordHash },
       // One per browser project: logs out of all devices (tests run in parallel).
       { loginName: normalizeLoginName('יציאה כללית מחשב'), fullName: 'יציאה כללית מחשב', role: 'physiotherapist', passwordHash },
       { loginName: normalizeLoginName('יציאה כללית טלפון'), fullName: 'יציאה כללית טלפון', role: 'physiotherapist', passwordHash },

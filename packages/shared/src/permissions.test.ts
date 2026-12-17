@@ -29,6 +29,15 @@ describe('permissions (spec matrix)', () => {
     for (const p of ['chairs.edit', 'chairs.retire', 'assignments.manage', 'patients.edit', 'labels.print', 'requests.create'] as const) {
       expect(can('management', p)).toBe(false);
     }
+    // "מנהל/ת מוסד" (2026-12-17): no "בקשות לכיסאות" screen, "ציוד נלווה" or "תחזוקה"; "הגדרות מוסד" and names in reports stay.
+    for (const p of ['requests.manage', 'accessories.view', 'maintenance.view'] as const) expect(can('management', p)).toBe(false);
+    for (const p of ['settings.edit', 'reports.names', 'physioRequests.send'] as const) expect(can('management', p)).toBe(true);
+  });
+
+  it('"הנהלה בכירה" (2026-12-17): reports only – without patient names – and nothing else', () => {
+    for (const p of Object.keys(PERMISSIONS) as Array<keyof typeof PERMISSIONS>) {
+      expect(can('senior_management', p), p).toBe(p === 'reports.view');
+    }
   });
 
   it('nobody without a role', () => {

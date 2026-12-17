@@ -4,7 +4,10 @@ import { E2E_PASSWORD } from './env.ts';
 /** Test users (TEST database only). Users log in with their full name. */
 export const ADMIN = { fullName: 'מנהלת בדיקות', password: E2E_PASSWORD };
 export const PHYSIO = { fullName: 'פיזיותרפיסט בדיקות', password: E2E_PASSWORD };
+/** "מנהל/ת מוסד" (the role value is `management`). */
 export const BOARD = { fullName: 'הנהלת בדיקות', password: E2E_PASSWORD };
+/** "הנהלה בכירה" (2026-12-17): the dashboard and the reports only. */
+export const SENIOR = { fullName: 'הנהלה בכירה בדיקות', password: E2E_PASSWORD };
 const projectWord = (testInfo: TestInfo) => (testInfo.project.name === 'phone' ? 'טלפון' : 'מחשב');
 /** Per browser project, for tests that end all of a user's sessions. */
 export const logoutAllUser = (testInfo: TestInfo) => ({ fullName: `יציאה כללית ${projectWord(testInfo)}`, password: E2E_PASSWORD });

@@ -8,7 +8,7 @@ import {
   type InstitutionSettings,
 } from '@galgalook/shared';
 import type { z } from 'zod';
-import { CurrentAuth, Public, RequirePermission, type AuthContext } from '../auth/decorators.ts';
+import { AllowSeniorManagement, CurrentAuth, Public, RequirePermission, type AuthContext } from '../auth/decorators.ts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.ts';
 import { SettingsService } from './settings.service.ts';
 
@@ -17,6 +17,8 @@ import { SettingsService } from './settings.service.ts';
 export class SettingsController {
   constructor(private readonly settings: SettingsService) {}
 
+  // The institution's name and logo (the report header) – "הנהלה בכירה" too.
+  @AllowSeniorManagement()
   @Get('institution')
   institution(): Promise<InstitutionSettings> {
     return this.settings.institution();
@@ -44,6 +46,8 @@ export class SettingsController {
 export class AccessoriesController {
   constructor(private readonly settings: SettingsService) {}
 
+  // The list behind "ציוד נלווה" (2026-12-17: not for "מנהל/ת מוסד").
+  @RequirePermission('accessories.view')
   @Get()
   list(): Promise<AccessoryRow[]> {
     return this.settings.accessories();

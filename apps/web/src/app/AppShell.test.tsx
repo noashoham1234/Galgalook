@@ -105,27 +105,23 @@ describe('AppShell', () => {
     ]);
     view.unmount();
 
-    // Management (2026-12-15): ראשי = לוח בקרה · פניות לפיזיותרפיה · כיסאות גלגלים · מחלקות; no "ספירת מלאי".
+    // "מנהל/ת מוסד" (2026-12-17, the approved mockup): no "בקשות לכיסאות", "ציוד נלווה", "תחזוקה", "ספירת מלאי".
     setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'management' } });
     view = renderShell();
     nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
-    expect(names(nav)).toEqual([
-      'לוח בקרה',
-      'פניות לפיזיותרפיה',
-      'כיסאות גלגלים',
-      'מחלקות',
-      'הוספת כיסאות',
-      'בקשות לכיסאות',
-      'ציוד נלווה',
-      'תחזוקה',
-      'דוחות',
-      'הגדרות מוסד',
-      'ניהול משתמשים',
-    ]);
+    expect(names(nav)).toEqual(['לוח בקרה', 'פניות לפיזיותרפיה', 'הוספת כיסאות', 'כיסאות גלגלים', 'מחלקות', 'דוחות', 'משתמשים', 'הגדרות מוסד']);
     expect(groups(nav)).toEqual(['ראשי', 'כלים', 'ניהול']);
     // The phone bottom bar (2026-12-15): three of them after "תפריט"; "מחלקות" is in the menu.
     const bar = screen.getByRole('navigation', { name: 'ניווט מהיר' });
     expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['תפריט', 'לוח בקרה', 'פניות לפיזיותרפיה', 'כיסאות גלגלים']);
+    view.unmount();
+
+    // "הנהלה בכירה" (2026-12-17): לוח בקרה · דוחות only.
+    setAuthStateForTests({ status: 'authenticated', user: { ...manager, role: 'senior_management' } });
+    view = renderShell();
+    nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(names(nav)).toEqual(['לוח בקרה', 'דוחות']);
+    expect(groups(nav)).toEqual(['ראשי']);
     view.unmount();
   });
 
