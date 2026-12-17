@@ -111,17 +111,23 @@ export function waitingText(from: string | Date, until: string | Date = new Date
   return d === 1 ? `${word} יום` : `${word} ${d} ימים`;
 }
 
-/** An average handling time in words: "יום ו-4 שעות", "5 שעות", "פחות משעה". */
-export function durationText(hours: number | null): string {
-  if (hours === null) return '–';
-  if (hours < 1) return 'פחות משעה';
-  const days = Math.floor(hours / 24);
-  const rest = Math.round(hours - days * 24);
-  const h = (n: number) => (n === 1 ? 'שעה' : `${n} שעות`);
-  const d = (n: number) => (n === 1 ? 'יום' : `${n} ימים`);
-  if (days === 0) return h(Math.round(hours));
-  return rest === 0 ? d(days) : `${d(days)} ו-${h(rest)}`;
+/**
+ * A length of time in words, rounded to half a day (user, 2026-12-17): "פחות מיום", "יום אחד", "יום וחצי",
+ * "יומיים", "יומיים וחצי", "3 ימים", "3 וחצי ימים"… The one place for every handling / waiting average.
+ */
+export function daysText(days: number | null): string {
+  if (days === null) return '–';
+  if (days < 0.75) return 'פחות מיום';
+  const halves = Math.round(days * 2);
+  const whole = Math.floor(halves / 2);
+  const half = halves % 2 === 1;
+  if (whole === 1) return half ? 'יום וחצי' : 'יום אחד';
+  if (whole === 2) return half ? 'יומיים וחצי' : 'יומיים';
+  return half ? `${whole} וחצי ימים` : `${whole} ימים`;
 }
+
+/** The same for a time kept in hours (the statistics of "פניות לפיזיותרפיה"). */
+export const durationText = (hours: number | null): string => daysText(hours === null ? null : hours / 24);
 
 /** Statistics of a period ("טופלו" = reached "טופל" in the period). */
 export interface PhysioRequestStatsRow {

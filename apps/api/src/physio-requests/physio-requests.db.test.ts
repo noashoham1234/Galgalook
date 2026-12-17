@@ -184,7 +184,7 @@ describe('"פניות לפיזיותרפיה" (2026-12-14)', () => {
     expect((plain.body.tables as typeof tables)[3]!.columns.map((c) => c.label)).not.toContain('מטופל/ת');
     expect(tables[0]!.rows[0]!.slice(0, 2)).toEqual([1, 1]);
     expect(tables[2]!.rows).toEqual([
-      ['בן/בת משפחה', 1, 'פחות משעה'],
+      ['בן/בת משפחה', 1, 'פחות מיום'],
       ['מטפל/ת פרטי/ת', 0, '–'],
     ]);
     const text = JSON.stringify(res.body);

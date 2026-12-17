@@ -4,7 +4,6 @@ import {
   type PhysioRequestStatsRow,
   physioRequestCharts,
   PHYSIO_REQUEST_SOURCE_LABELS,
-  waitingText,
   formatAssetCode,
   formatPatientName,
   parseChairCodeQuery,
@@ -491,7 +490,7 @@ async function physioRequestsReport(ctx: Ctx): Promise<Built> {
     formatReportDate(r.doneAt!),
     r.patient.department.name,
     PHYSIO_REQUEST_SOURCE_LABELS[r.source],
-    waitingText(r.createdAt, r.doneAt!, '').trim(),
+    durationText((r.doneAt!.getTime() - r.createdAt.getTime()) / 3_600_000),
     ...(ctx.includeNames ? [formatPatientName(r.patient)] : []),
   ]);
   const rowsOf = (rows: PhysioRequestStatsRow[]) => rows.map((r) => [r.label, r.handled, durationText(r.averageHours)]);
