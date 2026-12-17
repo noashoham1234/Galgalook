@@ -22,7 +22,7 @@ export function createHttpApi(): WheelitApi {
       return authedRequest(`/wheelchairs${params ? `?${params}` : ''}`);
     },
     getWheelchair: (id) => notFoundAware(authedRequest(`/wheelchairs/${encodeURIComponent(id)}`)),
-    createWheelchair: (values: WheelchairFormValues) => authedRequest('/wheelchairs', { method: 'POST', body: values }),
+    createWheelchair: (values: WheelchairFormValues & { requestId?: string | null }) => authedRequest('/wheelchairs', { method: 'POST', body: values }),
     updateWheelchair: (id, values) => notFoundAware(authedRequest(`/wheelchairs/${encodeURIComponent(id)}`, { method: 'PUT', body: values })),
     retireWheelchair: (id, reason) =>
       notFoundAware(authedRequest(`/wheelchairs/${encodeURIComponent(id)}/retire`, { method: 'POST', body: { reason } })),

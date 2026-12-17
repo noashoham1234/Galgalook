@@ -168,9 +168,9 @@ export class ReceiptsService {
         });
         added.push(...chairs.map((c) => ({ id: c.id, modelId: line.modelId, seatSizeId: line.seatSizeId })));
       }
-      // "הוזמן" requests of the same model + size become "התקבל" (one per chair, most urgent first); the
-      // rest of the chairs tell the others "כיסא מתאים התפנה" (2026-12-08).
-      const requestsReceived = await receiveRequestsForNewChairs(tx, added, auth.userId, at);
+      // The requests chosen for these chairs become "התקבל"; the rest of the chairs tell the others
+      // "כיסא מתאים התפנה" (2026-12-17).
+      const requestsReceived = await receiveRequestsForNewChairs(tx, added, lines.flatMap((l) => l.requestIds), auth.userId, at);
       await writeAudit(tx, {
         actorId: auth.userId,
         action: 'wheelchairs.added',

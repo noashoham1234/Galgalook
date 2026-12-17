@@ -8,10 +8,11 @@ import {
   URGENCY_MIN,
   urgencyLabel,
   type ChairRequestStatus,
+  type ChangeRequestStatusInput,
   type ChairRequestView,
   type PatientActiveRequest,
 } from '@galgalook/shared';
-import { Accessibility, ArrowRight, Ban, CheckCircle2, ClipboardList, Send, Truck } from 'lucide-react';
+import { Accessibility, ArrowRight, Ban, CheckCircle2, ClipboardList, Send } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useChangeRequestStatus, useCreateChairRequest } from '../../api/chairRequests.ts';
@@ -234,8 +235,7 @@ export function RequestDialog({
   );
 }
 
-const ACTION_WORDS: Record<Exclude<ChairRequestStatus, 'open'>, { label: string; done: string }> = {
-  ordered: { label: 'סימון "הוזמן"', done: 'סומן "הוזמן".' },
+const ACTION_WORDS: Record<ChangeRequestStatusInput['status'], { label: string; done: string }> = {
   received: { label: 'סימון "התקבל"', done: 'סומן "התקבל".' },
   cancelled: { label: 'ביטול הבקשה', done: 'הבקשה בוטלה.' },
 };
@@ -253,7 +253,7 @@ function useCanCancel(requestedById: string): boolean {
 function useStatusChange(id: string) {
   const change = useChangeRequestStatus();
   const toast = useToast();
-  return async (status: Exclude<ChairRequestStatus, 'open'>): Promise<boolean> => {
+  return async (status: ChangeRequestStatusInput['status']): Promise<boolean> => {
     try {
       await change.mutateAsync({ id, status });
       toast.show(ACTION_WORDS[status].done, 'success');
@@ -283,7 +283,7 @@ function CancelConfirm({ open, what, onConfirm, onCancel }: { open: boolean; wha
 /**
  * One request: patient, model · size, urgency, status, who asked and when, the note,
  * matching available chairs. Actions in ⋮ – only those the user may do: the physio
- * manager "הוזמן" / "התקבל" / ביטול, the requester only ביטול.
+ * manager "התקבל" / ביטול, the requester only ביטול.
  */
 export function RequestRow({ request: r, showPatient = true, highlight = false }: { request: ChairRequestView; showPatient?: boolean; highlight?: boolean }) {
   // Opened from the bell ("לבקשה", 2026-12-08): scrolled into view and marked.
@@ -296,7 +296,6 @@ export function RequestRow({ request: r, showPatient = true, highlight = false }
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   const items: ActionMenuItem[] = [];
-  if (manager && canChangeRequestStatus(r.status, 'ordered')) items.push({ label: ACTION_WORDS.ordered.label, icon: Truck, onSelect: () => void run('ordered') });
   if (manager && canChangeRequestStatus(r.status, 'received')) items.push({ label: ACTION_WORDS.received.label, icon: CheckCircle2, onSelect: () => void run('received') });
   if (canCancel && canChangeRequestStatus(r.status, 'cancelled'))
     items.push({ label: ACTION_WORDS.cancelled.label, icon: Ban, danger: true, onSelect: () => setConfirmCancel(true) });
@@ -369,7 +368,7 @@ export function RequestRow({ request: r, showPatient = true, highlight = false }
 
 /**
  * "נשלחה בקשה לכיסא" (2026-12-01): shown INSTEAD of "שיוך כיסא" for a patient without a chair
- * whose request nobody answered yet (no "הוזמן" / "התקבל" / "בוטלה", no "כיסא מתאים התפנה").
+ * whose request nobody answered yet (no "התקבל" / "בוטלה", no "כיסא מתאים התפנה").
  * Opens the request details with "שיוך בכל זאת" and "ביטול הבקשה".
  */
 export function RequestSentTag({
@@ -418,7 +417,7 @@ export function RequestSentTag({
   );
 }
 
-/** A small "הוזמן" tag next to "שיוך כיסא" (the request was ordered). */
+/** A small "הוזמן" tag next to "שיוך כיסא" – only old requests still have it (removed 2026-12-17). */
 export function OrderedTag() {
   return <RequestStatusTag status="ordered" />;
 }

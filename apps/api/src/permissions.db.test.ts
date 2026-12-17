@@ -173,6 +173,7 @@ const cases: Case[] = [
     },
   },
   { name: 'view chair requests', allowed: ALL, run: (a) => a.get('/chair-requests') },
+  { name: 'the waiting requests for new chairs ("הוספת כיסאות")', allowed: ALL, run: (a) => a.get('/chair-requests/waiting') },
   {
     name: 'create a chair request',
     allowed: EDITORS,
@@ -182,14 +183,14 @@ const cases: Case[] = [
     },
   },
   {
-    name: 'mark a chair request "הוזמן"',
+    name: 'mark a chair request "התקבל" by hand',
     // The physio manager only (2026-12-17: "מנהל/ת מוסד" sees the requests on the dashboard).
     allowed: ['physio_manager'],
     run: async (a, role) => {
       // A request of the physio manager's own (every role sees it except other physiotherapists).
       const patient = await prisma.patient.create({ data: { firstName: `הזמנה ${role} ${unique()}`, lastName: 'הרשאות', departmentId: ids.sapir } });
       const created = await agents.physio_manager.post('/chair-requests', { patientId: patient.id, modelId: ids.model, seatSizeId: ids.size });
-      const res = await a.post(`/chair-requests/${created.body.id}/status`, { status: 'ordered' });
+      const res = await a.post(`/chair-requests/${created.body.id}/status`, { status: 'received' });
       // A physiotherapist does not see another person's request at all (404) – that is also a refusal.
       return res.status === 404 ? Object.assign(res, { status: 403, body: { message: 'אין לך הרשאה לבצע את הפעולה הזו.' } }) : res;
     },

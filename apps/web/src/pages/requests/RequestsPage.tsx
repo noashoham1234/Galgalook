@@ -12,9 +12,8 @@ import { RequestDialog, RequestRow, RequestStatusTag } from './RequestParts.tsx'
 type Tab = 'active' | 'history';
 
 /**
- * "היסטוריה" (after the 4R review, 2026-12-03): every handled request ("הוזמן" / "התקבל" /
- * "בוטלה") with model, size, status and date, newest first; above it a summary per model and
- * size – how many were ordered (also those received later), how many of them arrived, cancelled. The bell no longer keeps old notices.
+ * "היסטוריה": every handled request ("התקבל" / "בוטלה") with model, size, status and date, newest
+ * first; above it a summary per model and size. The bell no longer keeps old notices.
  */
 function HistoryTab({ items }: { items: ChairRequestView[] }) {
   const { rows, summary } = requestHistory(items);
@@ -25,7 +24,7 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
       </section>
     );
   }
-  // Phones (2026-12-08): break only between words – `main` lets long words break anywhere ("הוז/מנו").
+  // Phones (2026-12-08): break only between words – `main` lets long words break anywhere ("התק/בלו").
   const cell = 'px-2 py-2 text-start [overflow-wrap:normal] sm:px-3';
   return (
     <div className="space-y-6">
@@ -38,8 +37,7 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
             <thead>
               <tr className="border-b border-navy-100 text-sm text-navy-600">
                 <th scope="col" className={cell}>דגם · מידה</th>
-                <th scope="col" className={cell}>הוזמנו</th>
-                <th scope="col" className={cell}>מתוכן התקבלו</th>
+                <th scope="col" className={cell}>התקבלו</th>
                 <th scope="col" className={cell}>בוטלו</th>
               </tr>
             </thead>
@@ -49,7 +47,6 @@ function HistoryTab({ items }: { items: ChairRequestView[] }) {
                   <th scope="row" className={`${cell} font-semibold`}>
                     {row.modelName} <span className="whitespace-nowrap">· <span className="ltr-nums">{row.seatSizeLabel}</span></span>
                   </th>
-                  <td className={`${cell} ltr-nums`}>{row.ordered}</td>
                   <td className={`${cell} ltr-nums`}>{row.received}</td>
                   <td className={`${cell} ltr-nums`}>{row.cancelled}</td>
                 </tr>

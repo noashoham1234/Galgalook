@@ -25,6 +25,7 @@ import { useFocusFirstError } from '../../lib/focusError.ts';
 import { todayIsoDate } from '../../lib/format.ts';
 import { PatientPicker, type PickedPatient } from '../assignments/Pickers.tsx';
 import { AppSelect } from '../../components/AppSelect.tsx';
+import { RequestChoice } from '../additions/RequestChoice.tsx';
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -112,12 +113,15 @@ function WheelchairForm({
   // A new private chair goes straight to its owner (4R-e).
   const [owner, setOwner] = useState<PickedPatient | null>(null);
   const newPrivate = !wheelchairId && ownership === 'private';
+  // A new institution chair may answer a waiting request of its model + size (2026-12-17).
+  const [requestIds, setRequestIds] = useState<string[]>([]);
+  const asksRequest = !wheelchairId && ownership === 'institution';
 
   useFocusFirstError(submitCount);
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      const saved = await save.mutateAsync(values);
+      const saved = await save.mutateAsync(asksRequest ? { ...values, requestId: requestIds[0] ?? null } : values);
       toast.show(wheelchairId ? 'נשמר.' : `${saved.assetCode} נוסף.`, 'success');
       navigate(`/wheelchairs/${saved.id}`);
     } catch (error) {
@@ -148,7 +152,10 @@ function WheelchairForm({
             <AppSelect
               {...p}
               value={watch('modelId') ?? ''}
-              onChange={(v) => setValue('modelId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+              onChange={(v) => {
+                setValue('modelId', v, { shouldDirty: true, shouldValidate: submitCount > 0 });
+                setRequestIds([]);
+              }}
               placeholder="בחרו דגם"
               options={catalogs.models.map((m) => ({ value: m.id, label: m.name }))}
             />
@@ -159,7 +166,10 @@ function WheelchairForm({
             <AppSelect
               {...p}
               value={watch('seatSizeId') ?? ''}
-              onChange={(v) => setValue('seatSizeId', v, { shouldDirty: true, shouldValidate: submitCount > 0 })}
+              onChange={(v) => {
+                setValue('seatSizeId', v, { shouldDirty: true, shouldValidate: submitCount > 0 });
+                setRequestIds([]);
+              }}
               placeholder="בחרו מידה"
               options={catalogs.seatSizes.map((size) => ({ value: size.id, label: formatSeatSize(size) }))}
             />
@@ -233,6 +243,11 @@ function WheelchairForm({
             )}
           </Field>
         )}
+        {asksRequest ? (
+          <div className="empty:hidden sm:col-span-2">
+            <RequestChoice modelId={watch('modelId') ?? ''} seatSizeId={watch('seatSizeId') ?? ''} max={1} value={requestIds} onChange={setRequestIds} />
+          </div>
+        ) : null}
         <Field label="תאריך רכישה" hint="גיל הכיסא מחושב מתאריך זה." error={errors.acquisitionDate?.message}>
           {(p) => <input {...p} {...register('acquisitionDate')} type="date" className={inputClass} />}
         </Field>

@@ -37,12 +37,13 @@ export function useWheelchair(id: string | undefined) {
 export function useSaveWheelchair(id: string | undefined) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (values: WheelchairFormValues) =>
+    mutationFn: (values: WheelchairFormValues & { requestId?: string | null }) =>
       id ? api.updateWheelchair(id, values) : api.createWheelchair(values),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.wheelchairs }),
         client.invalidateQueries({ queryKey: queryKeys.dashboard }),
+        client.invalidateQueries({ queryKey: ['chair-requests'] }),
       ]);
     },
   });

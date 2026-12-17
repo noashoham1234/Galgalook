@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { ADMIN, BOARD, loginViaApi, phoneMenuButton, PHYSIO, flowDialog, choose } from './fixtures.ts';
 
@@ -189,7 +190,7 @@ test('the assignment flow shows chairs matching the request first ("הכי מת�
   await expect(picker.locator(`[data-flow-chair="${chair.assetCode}"] [data-flow-badge]`)).toHaveCount(1);
 });
 
-test('the full flow (2026-12-08): new request → the manager bell → "הוזמן" → a new chair → "התקבל" → the requester assigns from the bell', async ({
+test('the full flow (2026-12-17): new request → the manager bell → a new chair, the request chosen for it → "התקבל" → the requester assigns from the bell', async ({
   page,
   browser,
 }, testInfo) => {
@@ -220,43 +221,39 @@ test('the full flow (2026-12-08): new request → the manager bell → "הוזמ
   await expect(row).toContainText('ביקש/ה פיזיותרפיסט בדיקות');
   await expect(row).toContainText('דחיפות 6');
   await row.getByRole('button', { name: `פעולות לבקשה של ${patient.displayName}` }).click();
-  await page.getByRole('button', { name: 'סימון "הוזמן"' }).click();
-  await expect(row).toContainText('הוזמן');
+  // "הוזמן" is gone (2026-12-17): only "התקבל" by hand and cancelling.
+  await expect(page.locator('[data-action-menu]').getByRole('button')).toHaveText(['סימון "התקבל"', 'ביטול הבקשה']);
+  await page.keyboard.press('Escape');
 
-  // "היסטוריה": the handled request with its status and date; the summary counts it per model and size.
-  await page.getByRole('tab', { name: 'היסטוריה' }).click();
-  await expect(page.locator('[data-history-rows] li').filter({ hasText: patient.displayName })).toContainText('הוזמן');
-  const summaryRow = page.locator('[data-history-summary] tr').filter({ hasText: `כורסת דיאליזה · ${sizeOf(testInfo).label}` });
-  await expect(summaryRow).toBeVisible();
-  await page.getByRole('tab', { name: 'בקשות פתוחות' }).click();
-
-  // The physiotherapist's bell.
-  const other = await browser.newContext(testInfo.project.use);
-  const physioPage = await other.newPage();
-  await loginViaApi(physioPage, PHYSIO);
-  await physioPage.goto('/locations');
-  const bell = await openBell(physioPage);
-  const notice = bell.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן" על ידי מנהלת בדיקות` });
-  await expect(notice).toBeVisible();
-  // A physiotherapist has no requests screen (2026-12-02): the notice leads to the patient.
-  await notice.getByRole('button', { name: 'לדף המטופל/ת' }).click();
-  await expect(physioPage).toHaveURL(new RegExp(`/patients/${patient.id}$`));
-  // Read = handled: the notice is gone from the bell (after the 4R review).
-  const bellAgain = await openBell(physioPage);
-  await expect(bellAgain.getByRole('listitem').filter({ hasText: `עבור ${patient.displayName} סומנה "הוזמן"` })).toHaveCount(0);
-
-  // The ordered chair arrives: "הוספת כיסאות" marks the request "התקבל".
+  // The chair arrives: in "הוספת כיסאות" the waiting requests of its model + size are offered, none marked.
   await page.goto('/wheelchairs/add');
   const line = page.locator('[data-addition-line="0"]');
   await choose(line, 'דגם', 'כורסת דיאליזה', { exact: true });
   await choose(line, 'מידה', sizeOf(testInfo).label, { exact: true });
+  const requests = line.locator('[data-request-choice]');
+  await expect(requests).toContainText('לאיזו בקשה הכיסא?');
+  const mine = requests.getByRole('checkbox', { name: new RegExp(patient.displayName) });
+  await expect(mine).not.toBeChecked();
+  await mine.check();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   await page.getByRole('radio', { name: 'מחסן מבואה' }).check();
   await page.getByRole('button', { name: 'הוספת כיסא אחד' }).click();
   await expect(page.locator('[data-requests-received]')).toContainText('סומנה "התקבל": בקשה אחת');
   const code = ((await page.locator('[data-addition-codes]').textContent()) ?? '').trim();
 
+  // "היסטוריה": the handled request with its status; the summary counts it per model and size.
+  await page.goto('/requests');
+  await page.getByRole('tab', { name: 'היסטוריה' }).click();
+  await expect(page.locator('[data-history-rows] li').filter({ hasText: patient.displayName })).toContainText('התקבל');
+  const summaryRow = page.locator('[data-history-summary] tr').filter({ hasText: `כורסת דיאליזה · ${sizeOf(testInfo).label}` });
+  await expect(summaryRow).toBeVisible();
+
+  const other = await browser.newContext(testInfo.project.use);
+  const physioPage = await other.newPage();
+  await loginViaApi(physioPage, PHYSIO);
+  await physioPage.goto('/locations');
   // The requester: "הכיסא שביקשת הגיע" with "שיוך ל…" – a confirmation, then saved.
-  await physioPage.reload();
   const arrivedBell = await openBell(physioPage);
   const arrived = arrivedBell.getByRole('listitem').filter({ hasText: `הכיסא שביקשת הגיע: ${code}` });
   await expect(arrived).toContainText(patient.displayName);
@@ -276,7 +273,7 @@ test('"מנהל/ת מוסד" has no "בקשות לכיסאות" screen (2026-12-
   await expect(page.getByRole('button', { name: /^התראות/ })).toBeVisible();
 });
 
-test('phone (2026-12-08): the physio manager handles requests from the menu – "הוזמן", "התקבל", cancel, history – on a narrow screen', async ({ page }, testInfo) => {
+test('phone (2026-12-08): the physio manager handles requests from the menu – "התקבל", cancel, history – on a narrow screen', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the phone menu and a narrow screen');
   const setup = await api(page, testInfo);
   const received = await setup.patient(unique(testInfo, 'מתקבל'));
@@ -313,8 +310,6 @@ test('phone (2026-12-08): the physio manager handles requests from the menu – 
     await row(p).getByRole('button', { name: `פעולות לבקשה של ${p.displayName}` }).click();
     await page.locator('[data-action-menu]').getByRole('button', { name: item }).click();
   };
-  await act(received, 'סימון "הוזמן"');
-  await expect(row(received)).toContainText('הוזמן');
   await act(received, 'סימון "התקבל"');
   await expect(row(received)).toHaveCount(0);
   await act(cancelled, 'ביטול הבקשה');
@@ -329,7 +324,7 @@ test('phone (2026-12-08): the physio manager handles requests from the menu – 
   await expect(page.locator('[data-history-summary]')).toContainText(sizeOf(testInfo).label);
   const fits = await page.evaluate(() => {
     const table = document.querySelector('[data-history-summary]')!;
-    // A one-word heading ("הוזמנו", "בוטלו") stays on one line – never broken inside the word.
+    // A one-word heading ("התקבלו", "בוטלו") stays on one line – never broken inside the word.
     const brokenWords = [...table.querySelectorAll('th')]
       .filter((th) => !th.textContent!.trim().includes(' '))
       .filter((th) => {

@@ -442,19 +442,22 @@ async function requests(ctx: Ctx): Promise<Built> {
     cancelled: r.status === 'cancelled' && inPeriod(r.statusChangedAt),
     openAtEnd: !((r.status === 'received' || r.status === 'cancelled') && r.statusChangedAt && r.statusChangedAt < asOf),
   }));
-  const columns = [text('דגם'), text('מידה'), num('נפתחו'), num('הוזמנו'), num('התקבלו'), num('בוטלו'), num('פתוחות בסוף התקופה')];
+  // "הוזמן" was removed on 2026-12-17: the column is shown only for a period that has such old requests.
+  const anyOrdered = items.some((i) => i.ordered);
+  const columns = [text('דגם'), text('מידה'), num('נפתחו'), ...(anyOrdered ? [num('הוזמנו')] : []), num('התקבלו'), num('בוטלו'), num('פתוחות בסוף התקופה')];
   const tableRows = byModelAndSize(items)
     .map((g) => [
       g.first.modelName,
       g.first.sizeLabel,
       g.items.filter((i) => i.opened).length,
-      g.items.filter((i) => i.ordered).length,
+      ...(anyOrdered ? [g.items.filter((i) => i.ordered).length] : []),
       g.items.filter((i) => i.received).length,
       g.items.filter((i) => i.cancelled).length,
       g.items.filter((i) => i.openAtEnd).length,
     ])
     .filter((r) => r.slice(2).some((v) => v !== 0));
-  const notes = ['"פתוחות" = בקשות בסטטוס "פתוחה" או "הוזמן".'];
+  const notes = ['"פתוחות" = בקשות שעדיין מחכות לכיסא.'];
+  if (anyOrdered) notes.push('"הוזמנו" = בקשות ישנות. הסימון הזה כבר לא בשימוש.');
   if (department) notes.push(`רק בקשות של מטופלים שנמצאים היום במחלקת ${department.name}.`);
   return {
     tables: [{ title: 'לפי דגם ומידה', columns, rows: tableRows, totals: tableRows.length ? totalsOf(columns, tableRows) : null, emptyText: 'אין בקשות בתקופה הזו.' }],

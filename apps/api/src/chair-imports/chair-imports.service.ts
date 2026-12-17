@@ -96,9 +96,9 @@ export class ChairImportsService {
         await tx.locationEvent.createMany({
           data: chairs.map((c) => ({ wheelchairId: c.id, toLocationId: c.storageLocationId!, at, reason: MOVE_REASONS.received, actorId: auth.userId })),
         });
-        // "הוזמן" requests of the same model + size become "התקבל" (one per chair); the other chairs tell the
-        // waiting requests "כיסא מתאים התפנה" – one notice per model + size of the file (2026-12-08).
-        const requestsReceived = await receiveRequestsForNewChairs(tx, chairs, auth.userId, at);
+        // The requests chosen for these chairs become "התקבל"; the other chairs tell the waiting requests
+        // "כיסא מתאים התפנה" – one notice per model + size of the file (2026-12-17).
+        const requestsReceived = await receiveRequestsForNewChairs(tx, chairs, input.requestIds, auth.userId, at);
         await writeAudit(tx, {
           actorId: auth.userId,
           action: 'wheelchairs.imported',

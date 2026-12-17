@@ -11,6 +11,7 @@ import {
   type ChairRequestStatus,
   type ChairRequestView,
   type PatientActiveRequest,
+  type WaitingChairRequest,
 } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
 import type { AuthContext } from '../auth/decorators.ts';
@@ -37,7 +38,7 @@ const requestInclude = {
 type RequestRow = Prisma.ChairRequestGetPayload<{ include: typeof requestInclude }>;
 
 /**
- * Answered = the manager changed its status (הוזמן / התקבל / בוטלה), or a "כיסא מתאים התפנה"
+ * Answered = its status changed (התקבל / בוטלה, or an old "הוזמן"), or a "כיסא מתאים התפנה"
  * notification was sent for it. Until then the patient shows "נשלחה בקשה לכיסא".
  */
 const isAnswered = (r: { status: ChairRequestStatus; notifications: Array<{ id: string }> }) => r.status !== 'open' || r.notifications.length > 0;
@@ -97,7 +98,6 @@ export class ChairRequestsService {
       requestedBy: r.requestedBy,
       createdAt: r.createdAt.toISOString(),
       statusChangedAt: r.statusChangedAt?.toISOString() ?? null,
-      orderedAt: r.orderedAt?.toISOString() ?? null,
       statusChangedBy: r.statusChangedBy?.fullName ?? null,
       matchingAvailable: (ACTIVE_REQUEST_STATUSES as readonly string[]).includes(r.status) ? (available.get(`${r.modelId}|${r.seatSizeId}`) ?? 0) : 0,
     }));
@@ -118,6 +118,25 @@ export class ChairRequestsService {
       orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
     });
     return this.view(rows);
+  }
+
+  /** "הוספת כיסאות": every request still waiting (an old "הוזמן" too), to choose which one each new chair answers. */
+  async waiting(): Promise<WaitingChairRequest[]> {
+    const rows = await this.prisma.chairRequest.findMany({
+      where: { ...activeRequestWhere, patient: { active: true } },
+      include: { patient: { include: { department: { select: { name: true } } } } },
+      orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      modelId: r.modelId,
+      seatSizeId: r.seatSizeId,
+      patientName: formatPatientName(r.patient),
+      departmentName: r.patient.department.name,
+      urgency: r.urgency,
+      note: r.note,
+      createdAt: r.createdAt.toISOString(),
+    }));
   }
 
   /** For the chair picker: the patient's active request, whoever created it. */
@@ -152,7 +171,7 @@ export class ChairRequestsService {
         entityId: created.id,
         after: { patientId: patient.id, model: model.name, seatSize: formatSeatSize(size), urgency: input.urgency, note: input.note },
       });
-      // The physio manager and management hear about it in the bell (2026-12-08).
+      // The physio manager hears about it in the bell.
       await notifyNewRequest(tx, created);
       return created.id;
     });
@@ -161,11 +180,11 @@ export class ChairRequestsService {
   }
 
   /**
-   * "הוזמן" / "התקבל": requests.manage (physio manager, management). "בוטלה": the
+   * "התקבל" by hand: requests.manage (the physio manager). "בוטלה": the
    * requester (own request, with requests.create) or requests.manage. Allowed transitions only; the requester gets a bell
    * notification when someone else changed it.
    */
-  async changeStatus(auth: AuthContext, id: string, status: Exclude<ChairRequestStatus, 'open'>): Promise<ChairRequestView> {
+  async changeStatus(auth: AuthContext, id: string, status: 'received' | 'cancelled'): Promise<ChairRequestView> {
     await this.prisma.$transaction(async (tx) => {
       const request = isUuid(id) ? await tx.chairRequest.findUnique({ where: { id } }) : null;
       // A physiotherapist does not even see other people's requests.
@@ -179,7 +198,7 @@ export class ChairRequestsService {
       const at = new Date();
       await tx.chairRequest.update({
         where: { id: current.id },
-        data: { status, statusChangedAt: at, statusChangedById: auth.userId, ...(status === 'ordered' ? { orderedAt: at } : {}) },
+        data: { status, statusChangedAt: at, statusChangedById: auth.userId },
       });
       await notifyRequestStatus(tx, current, status, auth.userId);
       await writeAudit(tx, {

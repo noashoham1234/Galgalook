@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ChairRequestQuery, ChairRequestStatus, ChairRequestView, CreateChairRequestInput, PatientActiveRequest } from '@galgalook/shared';
+import type { ChairRequestQuery, ChairRequestView, ChangeRequestStatusInput, CreateChairRequestInput, PatientActiveRequest, WaitingChairRequest } from '@galgalook/shared';
 import { authedRequest } from '../auth/session.ts';
 
 /** Chair requests (waiting list, Phase 4d) – always the real API. */
@@ -13,6 +13,15 @@ export function useChairRequests(query: ChairRequestQuery) {
   return useQuery({
     queryKey: ['chair-requests', query] as const,
     queryFn: () => authedRequest<ChairRequestView[]>(`/chair-requests${text ? `?${text}` : ''}`),
+  });
+}
+
+/** "הוספת כיסאות": the requests still waiting, to choose which one a new chair answers (2026-12-17). */
+export function useWaitingRequests(enabled = true) {
+  return useQuery({
+    queryKey: ['chair-requests', 'waiting'] as const,
+    queryFn: () => authedRequest<WaitingChairRequest[]>('/chair-requests/waiting'),
+    enabled,
   });
 }
 
@@ -37,7 +46,7 @@ export const useCreateChairRequest = () =>
   useRequestMutation((input: CreateChairRequestInput) => authedRequest<ChairRequestView>('/chair-requests', { method: 'POST', body: input }));
 
 export const useChangeRequestStatus = () =>
-  useRequestMutation(({ id, status }: { id: string; status: Exclude<ChairRequestStatus, 'open'> }) =>
+  useRequestMutation(({ id, status }: { id: string; status: ChangeRequestStatusInput['status'] }) =>
     authedRequest<ChairRequestView>(`/chair-requests/${encodeURIComponent(id)}/status`, {
       method: 'POST',
       body: { status },

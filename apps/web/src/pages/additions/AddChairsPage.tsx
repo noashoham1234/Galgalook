@@ -23,6 +23,7 @@ import { todayIsoDate } from '../../lib/format.ts';
 import { StorageChoice } from '../assignments/AssignmentFields.tsx';
 import { NewPrivateChairForm } from '../wheelchairs/WheelchairFormPage.tsx';
 import { ChairImportDialog } from './ChairImportDialog.tsx';
+import { RequestChoice } from './RequestChoice.tsx';
 import { ReceiptFilledBanner, ReceiptKeptNote, ReceiptScanButton } from './ScanParts.tsx';
 import { AppSelect } from '../../components/AppSelect.tsx';
 
@@ -40,6 +41,8 @@ interface Line {
   quantity: string;
   /** "יצרן" (optional) for every chair of the line. */
   manufacturer: string;
+  /** The waiting requests these chairs answer (2026-12-17). */
+  requestIds: string[];
   /** The text of the order document line this was filled from. */
   fromDocument?: string;
 }
@@ -81,7 +84,7 @@ export function AddChairsPage() {
   const add = useAddChairs();
   const navigate = useNavigate();
   const nextKey = useRef(1);
-  const newLine = (): Line => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', manufacturer: '' });
+  const newLine = (): Line => ({ key: nextKey.current++, modelId: '', seatSizeId: '', quantity: '1', manufacturer: '', requestIds: [] });
   const [way, setWay] = useState<'manual' | 'scan'>('manual');
   const [importing, setImporting] = useState(false);
   const [key, setKey] = useState(newIdempotencyKey);
@@ -106,6 +109,7 @@ export function AddChairsPage() {
         seatSizeId: l.seatSizeId ?? '',
         quantity: String(l.quantity ?? 1),
         manufacturer: '',
+        requestIds: [],
         fromDocument: l.description,
       }),
     );
@@ -119,7 +123,7 @@ export function AddChairsPage() {
       storageLocationId: storageLocationId ?? '',
       receivedOn,
       note,
-      lines: lines.map((l) => ({ modelId: l.modelId, seatSizeId: l.seatSizeId, quantity: l.quantity, manufacturer: l.manufacturer })),
+      lines: lines.map((l) => ({ modelId: l.modelId, seatSizeId: l.seatSizeId, quantity: l.quantity, manufacturer: l.manufacturer, requestIds: l.requestIds })),
       receiptFile: scan?.file ?? null,
     };
     const parsed = addChairsSchema.safeParse(input);
@@ -307,7 +311,7 @@ export function AddChairsPage() {
                         {...p}
                         value={line.modelId}
                         onChange={(v) => {
-                          setLine(i, { modelId: v });
+                          setLine(i, { modelId: v, requestIds: [] });
                           clear(`lines.${i}.modelId`);
                         }}
                         placeholder="בחירה"
@@ -321,7 +325,7 @@ export function AddChairsPage() {
                         {...p}
                         value={line.seatSizeId}
                         onChange={(v) => {
-                          setLine(i, { seatSizeId: v });
+                          setLine(i, { seatSizeId: v, requestIds: [] });
                           clear(`lines.${i}.seatSizeId`);
                         }}
                         placeholder="בחירה"
@@ -341,6 +345,7 @@ export function AddChairsPage() {
                         onChange={(e) => {
                           setLine(i, { quantity: e.target.value });
                           clear(`lines.${i}.quantity`);
+                          clear(`lines.${i}.requestIds`);
                           clear('lines');
                         }}
                         className={`${inputClass} ltr-nums`}
@@ -351,6 +356,18 @@ export function AddChairsPage() {
                     {(p) => <input {...p} value={line.manufacturer} onChange={(e) => setLine(i, { manufacturer: e.target.value })} className={inputClass} autoComplete="off" />}
                   </Field>
                 </div>
+                <RequestChoice
+                  modelId={line.modelId}
+                  seatSizeId={line.seatSizeId}
+                  max={count(line.quantity)}
+                  value={line.requestIds}
+                  taken={lines.filter((l) => l.key !== line.key).flatMap((l) => l.requestIds)}
+                  onChange={(requestIds) => {
+                    setLine(i, { requestIds });
+                    clear(`lines.${i}.requestIds`);
+                  }}
+                  error={err('requestIds')}
+                />
               </div>
             );
           })}

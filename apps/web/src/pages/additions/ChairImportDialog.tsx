@@ -21,6 +21,7 @@ import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import { buttonClass } from '../../components/ui.ts';
 import { formatDate } from '../../lib/format.ts';
 import { CsvFileButton, CsvProblems } from './CsvParts.tsx';
+import { RequestChoice } from './RequestChoice.tsx';
 
 interface Confirm {
   kind: 'repeat' | 'serial';
@@ -44,6 +45,8 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<ChairImportResult | null>(null);
+  // "לאיזו בקשה הכיסא?" per model + size of the file (2026-12-17).
+  const [requestIds, setRequestIds] = useState<Record<string, string[]>>({});
 
   const models = new Map((catalogs.data?.models ?? []).map((m) => [m.id, m.name]));
   const sizes = new Map((catalogs.data?.seatSizes ?? []).map((s) => [s.id, formatSeatSize(s)]));
@@ -56,6 +59,7 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
 
   const read = (rows: string[][], name: string) => {
     setRaw({ name, rows });
+    setRequestIds({});
     setAllowed({ repeat: false, serial: false });
     setConfirm(null);
     setError(null);
@@ -66,7 +70,7 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       setDone(
-        await importChairs.mutateAsync({ fileName: file.name, rows: file.chairs, allowRepeatFile: allow.repeat, allowDuplicateSerials: allow.serial }),
+        await importChairs.mutateAsync({ fileName: file.name, rows: file.chairs, allowRepeatFile: allow.repeat, allowDuplicateSerials: allow.serial, requestIds: Object.values(requestIds).flat() }),
       );
       setConfirm(null);
     } catch (e) {
@@ -112,6 +116,11 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
   }
 
   const count = file?.chairs.length ?? 0;
+  const kinds = new Map<string, { modelId: string; seatSizeId: string; count: number }>();
+  for (const c of file?.chairs ?? []) {
+    const key = `${c.modelId}|${c.seatSizeId}`;
+    kinds.set(key, { modelId: c.modelId, seatSizeId: c.seatSizeId, count: (kinds.get(key)?.count ?? 0) + 1 });
+  }
   return (
     <Modal open onClose={onClose} title="ייבוא כיסאות מקובץ" size="lg">
       <ModalBody className="space-y-4 pt-2">
@@ -165,6 +174,17 @@ export function ChairImportDialog({ onClose }: { onClose: () => void }) {
                 {count > 50 ? <p className="mt-1 text-sm text-navy-600">ועוד {count - 50} שורות.</p> : null}
               </div>
             ) : null}
+            {[...kinds].map(([key, k]) => (
+              <RequestChoice
+                key={key}
+                modelId={k.modelId}
+                seatSizeId={k.seatSizeId}
+                max={k.count}
+                value={requestIds[key] ?? []}
+                onChange={(ids) => setRequestIds((all) => ({ ...all, [key]: ids }))}
+                what={`${models.get(k.modelId)} · ${sizes.get(k.seatSizeId)}`}
+              />
+            ))}
           </>
         ) : null}
         {confirm ? (

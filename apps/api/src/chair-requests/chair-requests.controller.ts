@@ -4,6 +4,7 @@ import {
   createChairRequestSchema,
   type ChairRequestView,
   type PatientActiveRequest,
+  type WaitingChairRequest,
 } from '@galgalook/shared';
 import type { z } from 'zod';
 import { CurrentAuth, RequirePermission, type AuthContext } from '../auth/decorators.ts';
@@ -15,7 +16,7 @@ import { ChairRequestsService } from './chair-requests.service.ts';
  * Chair requests (waiting list). Viewing needs a login and is filtered by role in
  * the service (a physiotherapist sees only their own). Creating and cancelling
  * need requests.create; a status change is checked in the service: requests.manage
- * (physio manager, management) for any change, or the requester cancelling their own.
+ * (the physio manager) for any change, or the requester cancelling their own.
  */
 @Controller()
 export class ChairRequestsController {
@@ -29,6 +30,13 @@ export class ChairRequestsController {
     @Query('department') department?: string | string[],
   ): Promise<ChairRequestView[]> {
     return this.requests.list(auth, { status: status === 'all' ? 'all' : 'active', patientId, departmentIds: queryList(department) });
+  }
+
+  /** For "הוספת כיסאות": the waiting requests a new chair may answer. */
+  @RequirePermission('chairs.add')
+  @Get('chair-requests/waiting')
+  waiting(): Promise<WaitingChairRequest[]> {
+    return this.requests.waiting();
   }
 
   @RequirePermission('requests.create')

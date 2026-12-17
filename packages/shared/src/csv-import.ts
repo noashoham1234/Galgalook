@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requestIdsField } from './receipts.ts';
 import { noteField } from './assignments.ts';
 import { formatSeatSize } from './rules.ts';
 
@@ -178,6 +179,8 @@ export const importChairsSchema = z.object({
   allowRepeatFile: z.boolean().optional().default(false),
   /** A serial number that already exists (or twice in the file) – import anyway. */
   allowDuplicateSerials: z.boolean().optional().default(false),
+  /** The waiting requests these chairs answer (2026-12-17) – matched to the rows by model + size. */
+  requestIds: requestIdsField,
 });
 export type ImportChairsInput = z.input<typeof importChairsSchema>;
 

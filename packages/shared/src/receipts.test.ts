@@ -20,4 +20,12 @@ describe('addChairsSchema', () => {
     expect(addChairsSchema.safeParse({ ...base, lines: [{ modelId: 'm', seatSizeId: 's', quantity: 150 }, { modelId: 'm', seatSizeId: 't', quantity: 51 }] }).success).toBe(false);
     expect(addChairsSchema.safeParse({ ...base, lines: [{ modelId: 'm', seatSizeId: 's', quantity: 1, serialNumbers: ['1', '2'] }] }).success).toBe(false);
   });
+
+  it('waiting requests chosen for a line (2026-12-17): none by default, each once, at most one per chair', () => {
+    const line = { modelId: 'm', seatSizeId: 's', quantity: 1 };
+    expect(addChairsSchema.parse({ ...base, lines: [line] }).lines[0]!.requestIds).toEqual([]);
+    expect(addChairsSchema.parse({ ...base, lines: [{ ...line, requestIds: ['a', 'a'] }] }).lines[0]!.requestIds).toEqual(['a']);
+    const tooMany = addChairsSchema.safeParse({ ...base, lines: [{ ...line, requestIds: ['a', 'b'] }] });
+    expect(tooMany.error?.issues[0]?.path).toEqual(['lines', 0, 'requestIds']);
+  });
 });

@@ -364,6 +364,8 @@ export class WheelchairsService {
    */
   async create(actorId: string, raw: unknown): Promise<Wheelchair> {
     const values = new ZodValidationPipe(wheelchairFormSchema).transform(raw);
+    // The waiting request this chair answers (optional, only when adding – not a field of the chair).
+    const requestId = (raw as { requestId?: unknown } | null)?.requestId;
     const id = await this.prisma.$transaction(async (tx) => {
       const isPrivate = values.ownership === 'private';
       await this.assertReferences(tx, values, !isPrivate);
@@ -391,11 +393,11 @@ export class WheelchairsService {
       }
       // Received already in repair: in repair ⇔ an open repair (Phase 4b).
       if (values.condition === 'in_repair') await openRepairRecord(tx, { wheelchairId: created.id, actorId, note: null, at });
-      // A new chair that is ready (2026-12-08, like "הוספת כיסאות"): it answers the most urgent / oldest
-      // "הוזמן" request of exactly this model + size ("התקבל" + "הכיסא שביקשת הגיע"); with none, whoever
-      // waits for it hears "כיסא מתאים התפנה".
+      // A new chair that is ready (like "הוספת כיסאות"): the request chosen for it becomes "התקבל" +
+      // "הכיסא שביקשת הגיע"; with none, whoever waits for such a chair hears "כיסא מתאים התפנה".
       if (!owner && values.condition === 'ready') {
-        await receiveRequestsForNewChairs(tx, [{ id: created.id, modelId: created.modelId, seatSizeId: created.seatSizeId }], actorId, at);
+        const chosen = typeof requestId === 'string' && requestId ? [requestId] : [];
+        await receiveRequestsForNewChairs(tx, [{ id: created.id, modelId: created.modelId, seatSizeId: created.seatSizeId }], chosen, actorId, at);
       }
       await writeAudit(tx, {
         actorId,

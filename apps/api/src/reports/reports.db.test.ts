@@ -217,11 +217,11 @@ describe('reports – a timeline with known dates (2026)', () => {
     expect(JSON.stringify(view)).not.toContain('בעליםפלוני');
   });
 
-  it('chair requests per model + size: opened / ordered / received / cancelled in the period, open at its end', async () => {
+  it('chair requests per model + size: opened / received / cancelled in the period, open at its end; "הוזמנו" only where old ones exist', async () => {
     const q1 = await report(manager, 'kind=requests&year=2026&period=q1');
     expect(table(q1, 'לפי דגם ומידה').rows).toEqual([['TIS', '45X40', 1, 1, 0, 0, 1]]);
     const q2 = await report(manager, 'kind=requests&year=2026&period=q2');
-    expect(table(q2, 'לפי דגם ומידה').rows).toEqual([['TIS', '45X40', 0, 0, 1, 0, 0]]);
+    expect(table(q2, 'לפי דגם ומידה').rows).toEqual([['TIS', '45X40', 0, 1, 0, 0]]);
     expect(table(await report(manager, 'kind=requests&year=2026&period=q3'), 'לפי דגם ומידה').rows).toEqual([]);
   });
 

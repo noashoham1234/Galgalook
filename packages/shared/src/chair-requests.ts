@@ -5,10 +5,11 @@ import { noteField } from './assignments.ts';
  * Chair requests – the waiting list (Phase 4d, decided 2026-11-25):
  * a physiotherapist asks for a chair of a model + seat size for a patient,
  * with an urgency from 1 (not urgent) to 10 (very urgent; since 2026-12-01 –
- * before it was "דחוף" yes / no). States: "פתוחה" → "הוזמן" → "התקבל", or
- * "בוטלה" while not received. A physiotherapist sees only their own requests;
- * the physio manager sees all (most urgent first, then the oldest) and changes
- * the status; management sees all, view only. A patient has at most one active request.
+ * before it was "דחוף" yes / no). States: "פתוחה" → "התקבל" (when a chair is added and the
+ * request is chosen for it, or by hand), or "בוטלה". "הוזמן" was removed on 2026-12-17: old
+ * requests in that state stay as they are and are treated like open ones, but nothing moves into it.
+ * A physiotherapist sees only their own requests; the physio manager sees all (most urgent first,
+ * then the oldest) and changes the status. A patient has at most one active request.
  */
 
 export const URGENCY_MIN = 1;
@@ -40,9 +41,9 @@ export const REQUEST_STATUS_LABELS: Record<ChairRequestStatus, string> = {
   cancelled: 'בוטלה',
 };
 
-/** Which status may follow which. */
+/** Which status may follow which ("הוזמן" can no longer be chosen). */
 export const REQUEST_TRANSITIONS: Record<ChairRequestStatus, readonly ChairRequestStatus[]> = {
-  open: ['ordered', 'received', 'cancelled'],
+  open: ['received', 'cancelled'],
   ordered: ['received', 'cancelled'],
   received: [],
   cancelled: [],
@@ -59,6 +60,8 @@ export const REQUEST_MESSAGES = {
   badTransition: 'אי אפשר לשנות כך את מצב הבקשה (בקשה שהתקבלה או בוטלה נשארת כך).',
   modelMissing: 'יש לבחור דגם מהרשימה.',
   sizeMissing: 'יש לבחור מידה מהרשימה.',
+  notWaiting: 'אחת הבקשות שנבחרו כבר לא מחכה לכיסא. יש לבדוק שוב את הבחירה.',
+  noChairForRequest: 'נבחרה בקשה שאין לה כיסא מתאים (דגם ומידה) ברשימה.',
 } as const;
 
 /** POST /chair-requests – "בקשה לכיסא". */
@@ -71,11 +74,27 @@ export const createChairRequestSchema = z.object({
 });
 export type CreateChairRequestInput = z.input<typeof createChairRequestSchema>;
 
-/** POST /chair-requests/:id/status – "הוזמן" / "התקבל" (physio manager) or "בוטלה" (requester or manager). */
+/** POST /chair-requests/:id/status – "התקבל" (physio manager) or "בוטלה" (requester or manager). */
 export const changeRequestStatusSchema = z.object({
-  status: z.enum(['ordered', 'received', 'cancelled'], { error: 'מצב לא מוכר' }),
+  status: z.enum(['received', 'cancelled'], { error: 'מצב לא מוכר' }),
 });
 export type ChangeRequestStatusInput = z.input<typeof changeRequestStatusSchema>;
+
+/**
+ * GET /chair-requests/waiting – the requests still waiting for a chair, for whoever adds chairs
+ * (chairs.add): the person chooses which request each new chair answers. Most urgent first, then
+ * the oldest.
+ */
+export interface WaitingChairRequest {
+  id: string;
+  modelId: string;
+  seatSizeId: string;
+  patientName: string;
+  departmentName: string;
+  urgency: number;
+  note: string | null;
+  createdAt: string;
+}
 
 export interface ChairRequestView {
   id: string;
@@ -89,7 +108,7 @@ export interface ChairRequestView {
   note: string | null;
   status: ChairRequestStatus;
   /**
-   * Someone answered it: the physio manager marked it "הוזמן" / "התקבל" / "בוטלה", or a
+   * Someone answered it: its status changed ("התקבל" / "בוטלה"), or a
    * "כיסא מתאים התפנה" notification was sent for it. Until then the patient shows the
    * "נשלחה בקשה לכיסא" tag instead of "שיוך כיסא".
    */
@@ -98,8 +117,6 @@ export interface ChairRequestView {
   createdAt: string;
   statusChangedAt: string | null;
   statusChangedBy: string | null;
-  /** When it was marked "הוזמן" (kept after "התקבל"). */
-  orderedAt: string | null;
   /** Available chairs of exactly this model and size right now (for active requests; 0 otherwise). */
   matchingAvailable: number;
 }
@@ -146,44 +163,37 @@ export function groupRequestsByModelAndSize<T extends { modelId: string; seatSiz
   return [...groups.values()];
 }
 
-/**
- * One row of the "היסטוריה" summary, per model + size: every request ever marked "הוזמן"
- * (also when it was received later), how many of THOSE were received, and how many were cancelled.
- */
+/** One row of the "היסטוריה" summary, per model + size. */
 export interface RequestHistorySummaryRow {
   modelId: string;
   modelName: string;
   seatSizeId: string;
   seatSizeLabel: string;
-  ordered: number;
   received: number;
   cancelled: number;
 }
 
 /**
- * "בקשות לכיסאות" → "היסטוריה" (after the 4R review, 2026-12-03): the requests that were handled
- * ("הוזמן", "התקבל", "בוטלה"), newest change first, and a summary per model + size. "הוזמנו" counts
- * every request that was ever ordered (`orderedAt`), also when it was received later; "התקבלו" =
- * how many of those already arrived (user decision 2026-12-03).
+ * "בקשות לכיסאות" → "היסטוריה": the requests that were handled ("התקבל", "בוטלה"), newest change
+ * first, and a summary per model + size. An old "הוזמן" request is still waiting, so it is in the open
+ * list, not here (2026-12-17).
  */
 export function requestHistory<
-  T extends Pick<ChairRequestView, 'modelId' | 'modelName' | 'seatSizeId' | 'seatSizeLabel' | 'status' | 'statusChangedAt' | 'createdAt' | 'orderedAt'>,
+  T extends Pick<ChairRequestView, 'modelId' | 'modelName' | 'seatSizeId' | 'seatSizeLabel' | 'status' | 'statusChangedAt' | 'createdAt'>,
 >(
   items: T[],
 ): { rows: T[]; summary: RequestHistorySummaryRow[] } {
   const rows = items
-    .filter((r) => r.status !== 'open')
+    .filter((r) => r.status === 'received' || r.status === 'cancelled')
     .sort((a, b) => (b.statusChangedAt ?? b.createdAt).localeCompare(a.statusChangedAt ?? a.createdAt));
   const summary = groupRequestsByModelAndSize(rows).map((group) => {
     const first = group[0]!;
-    const ordered = group.filter((r) => r.orderedAt !== null);
     return {
       modelId: first.modelId,
       modelName: first.modelName,
       seatSizeId: first.seatSizeId,
       seatSizeLabel: first.seatSizeLabel,
-      ordered: ordered.length,
-      received: ordered.filter((r) => r.status === 'received').length,
+      received: group.filter((r) => r.status === 'received').length,
       cancelled: group.filter((r) => r.status === 'cancelled').length,
     };
   });

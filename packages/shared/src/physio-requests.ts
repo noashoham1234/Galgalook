@@ -126,6 +126,9 @@ export function daysText(days: number | null): string {
   return half ? `${whole} וחצי ימים` : `${whole} ימים`;
 }
 
+/** Whole days since `from` (a request that is waiting). */
+export const daysSince = (from: string | Date, now: Date = new Date()): number => Math.max(0, Math.floor((now.getTime() - new Date(from).getTime()) / 86_400_000));
+
 /** The same for a time kept in hours (the statistics of "פניות לפיזיותרפיה"). */
 export const durationText = (hours: number | null): string => daysText(hours === null ? null : hours / 24);
 

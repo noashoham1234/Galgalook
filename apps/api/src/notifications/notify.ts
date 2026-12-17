@@ -1,5 +1,7 @@
-import { PERMISSIONS, type ChairRequestStatus } from '@galgalook/shared';
+import { ConflictException } from '@nestjs/common';
+import { ACTIVE_REQUEST_STATUSES, PERMISSIONS, REQUEST_MESSAGES, type ChairRequestStatus } from '@galgalook/shared';
 import { writeAudit } from '../audit/write-audit.ts';
+import { isUuid } from '../common/uuid.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
 
 /**
@@ -83,53 +85,52 @@ export async function notifyNewRequest(tx: Tx, request: { id: string; requestedB
 }
 
 /**
- * New chairs ("הוספת כיסאות", 2026-12-08): each new chair answers ONE "הוזמן" request of exactly its
- * model + size (patient still in the institution) – the most urgent first, then the oldest. That request
- * becomes "התקבל" (audited, `via: 'addition'`) and its requester gets "הכיסא שביקשת הגיע" with that
- * chair. Chairs left over tell the other waiting requests "כיסא מתאים התפנה" (one notice per model +
- * size, as before). Returns how many requests were marked "התקבל".
+ * New chairs (by hand, a scanned document, a CSV file or the single-chair form): the person who adds
+ * them chose which waiting requests they answer (2026-12-17 – before it was automatic for "הוזמן"
+ * requests). Each chosen request takes one new chair of exactly its model + size and becomes "התקבל"
+ * (audited, `via: 'addition'`); its requester gets "הכיסא שביקשת הגיע" with that chair. Chairs left
+ * over tell the other waiting requests "כיסא מתאים התפנה" (one notice per model + size). A chosen
+ * request that is no longer waiting, or has no chair, refuses the whole addition.
+ * Returns how many requests were marked "התקבל".
  */
 export async function receiveRequestsForNewChairs(
   tx: Tx,
   chairs: ReadonlyArray<{ id: string; modelId: string; seatSizeId: string }>,
+  requestIds: readonly string[],
   actorId: string,
   at: Date,
 ): Promise<number> {
-  const groups = new Map<string, Array<{ id: string; modelId: string; seatSizeId: string }>>();
+  const ids = [...new Set(requestIds)];
+  if (!ids.every(isUuid)) throw new ConflictException(REQUEST_MESSAGES.notWaiting);
+  // Locked in id order, so two additions at the same moment never take the same request.
+  for (const id of [...ids].sort()) await tx.$queryRaw`SELECT id FROM chair_requests WHERE id = ${id}::uuid FOR UPDATE`;
+  const requests = await tx.chairRequest.findMany({
+    where: { id: { in: ids }, status: { in: [...ACTIVE_REQUEST_STATUSES] }, patient: { active: true } },
+    select: { id: true, status: true, modelId: true, seatSizeId: true, requestedById: true, requestedBy: { select: { active: true } } },
+    orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
+  });
+  if (requests.length !== ids.length) throw new ConflictException(REQUEST_MESSAGES.notWaiting);
+
+  const free = new Map<string, string[]>();
   for (const c of chairs) {
     const key = `${c.modelId}|${c.seatSizeId}`;
-    groups.set(key, [...(groups.get(key) ?? []), c]);
+    free.set(key, [...(free.get(key) ?? []), c.id]);
   }
-  let received = 0;
-  for (const group of groups.values()) {
-    const { modelId, seatSizeId } = group[0]!;
-    const requests = await tx.chairRequest.findMany({
-      where: { status: 'ordered', modelId, seatSizeId, patient: { active: true } },
-      select: { id: true, requestedById: true, requestedBy: { select: { active: true } } },
-      orderBy: [{ urgency: 'desc' }, { createdAt: 'asc' }],
-      take: group.length,
+  for (const r of requests) {
+    const wheelchairId = free.get(`${r.modelId}|${r.seatSizeId}`)?.shift();
+    if (!wheelchairId) throw new ConflictException(REQUEST_MESSAGES.noChairForRequest);
+    await tx.chairRequest.update({ where: { id: r.id }, data: { status: 'received', statusChangedAt: at, statusChangedById: actorId } });
+    await writeAudit(tx, {
+      actorId,
+      action: 'chair_request.status_changed',
+      entityType: 'chair_request',
+      entityId: r.id,
+      before: { status: r.status },
+      after: { status: 'received', via: 'addition', wheelchairId },
     });
-    for (const [i, r] of requests.entries()) {
-      const chair = group[i]!;
-      // Conditional: a change made by hand at the same moment wins.
-      const { count } = await tx.chairRequest.updateMany({
-        where: { id: r.id, status: 'ordered' },
-        data: { status: 'received', statusChangedAt: at, statusChangedById: actorId },
-      });
-      if (count === 0) continue;
-      received++;
-      await writeAudit(tx, {
-        actorId,
-        action: 'chair_request.status_changed',
-        entityType: 'chair_request',
-        entityId: r.id,
-        before: { status: 'ordered' },
-        after: { status: 'received', via: 'addition', wheelchairId: chair.id },
-      });
-      if (r.requestedBy.active) await tx.notification.create({ data: { userId: r.requestedById, kind: 'requested_chair_arrived', chairRequestId: r.id, wheelchairId: chair.id } });
-    }
-    const leftover = group[requests.length];
-    if (leftover) await notifyMatchingChair(tx, leftover.id);
+    if (r.requestedBy.active) await tx.notification.create({ data: { userId: r.requestedById, kind: 'requested_chair_arrived', chairRequestId: r.id, wheelchairId } });
   }
+  for (const [leftover] of free.values()) if (leftover) await notifyMatchingChair(tx, leftover);
+  const received = requests.length;
   return received;
 }

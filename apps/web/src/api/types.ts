@@ -34,7 +34,8 @@ export interface WheelitApi {
   getCatalogs(): Promise<Catalogs>;
   listWheelchairs(query: WheelchairQuery): Promise<Paginated<WheelchairListItem>>;
   getWheelchair(id: string): Promise<WheelchairDetail>;
-  createWheelchair(values: WheelchairFormValues): Promise<Wheelchair>;
+  /** `requestId`: the waiting chair request the new chair answers (2026-12-17). */
+  createWheelchair(values: WheelchairFormValues & { requestId?: string | null }): Promise<Wheelchair>;
   updateWheelchair(id: string, values: WheelchairFormValues): Promise<Wheelchair>;
   /** Physio manager only. A chair that is assigned to a patient cannot be retired. */
   retireWheelchair(id: string, reason: string): Promise<Wheelchair>;
